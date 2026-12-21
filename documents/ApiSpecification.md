@@ -286,12 +286,15 @@ Problem Details (RFC 9457) biçimi kullanılır. Gövdede `code` ve `correlation
 | `INVALID_CREDENTIALS` | 401 | `POST /auth/login` | Hatalı e-posta veya parola |
 | `ACCESS_DENIED` | 403 | `/admin/*` | Rol yetersiz |
 | `CSRF_TOKEN_INVALID` | 403 | Durum değiştiren istekler | CSRF token'ı eksik veya geçersiz |
+| `RESOURCE_NOT_FOUND` | 404 | Tümü | İstenen yol yok |
 | `PRODUCT_NOT_FOUND` | 404 | Ürün endpoint'leri, `POST /reservations` | Ürün yok |
 | `CAMPAIGN_NOT_FOUND` | 404 | Kampanya endpoint'leri, `POST /reservations` | Kampanya yok; storefront için `DRAFT` de yok sayılır |
 | `RESERVATION_NOT_FOUND` | 404 | `GET /reservations/{id}`, `POST /orders` | Kayıt yok veya kullanıcının değil |
 | `ORDER_NOT_FOUND` | 404 | `GET /orders/{id}` | Kayıt yok veya kullanıcının değil |
 | `PAYMENT_NOT_FOUND` | 404 | Admin payments | |
 | `EVENT_NOT_FOUND` | 404 | Admin events | |
+| `METHOD_NOT_ALLOWED` | 405 | Tümü | Yol bu HTTP metodunu desteklemiyor |
+| `NOT_ACCEPTABLE` | 406 | Tümü | İstenen yanıt biçimi üretilemiyor |
 | `INSUFFICIENT_STOCK` | 409 | `POST /reservations` | Kullanılabilir stok yetersiz |
 | `CUSTOMER_LIMIT_EXCEEDED` | 409 | `POST /reservations` | Müşteri başına limit aşıldı (CAM-003) |
 | `CAMPAIGN_NOT_ACTIVE` | 409 | `POST /reservations` | Kampanya rezervasyona açık değil |
@@ -304,6 +307,7 @@ Problem Details (RFC 9457) biçimi kullanılır. Gövdede `code` ve `correlation
 | `PAYMENT_NOT_RECONCILABLE` | 409 | Manuel mutabakat | Attempt `UNKNOWN` değil |
 | `RECONCILIATION_IN_PROGRESS` | 409 | Manuel mutabakat | Attempt şu anda bir worker'da |
 | `EVENT_NOT_REPLAYABLE` | 409 | Olay replay | Olay `DEAD_LETTER` değil |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | Body alan endpoint'ler | `Content-Type` desteklenmiyor |
 | `SERVICE_BUSY` | 503 | Tümü | Bağlantı havuzu dolu, kilit/statement zaman aşımı veya geçici DB hatası retry'dan sonra da sürüyor; `Retry-After: 1` ile döner |
 | `INTERNAL_ERROR` | 500 | Tümü | Beklenmeyen hata; detay loglanır, yanıtta gösterilmez |
 

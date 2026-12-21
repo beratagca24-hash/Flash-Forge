@@ -67,8 +67,8 @@
   - Kabul kriterleri:
     - Phase 2'de kod alan modüllerin (catalog, campaign, inventory, reservation, identity, outbox, shared) sınırları tanımlı (ADR-002); anlamlı olduğu yerde `package-info.java` ile.
     - Boş Java sınıfı veya yer tutucu oluşturulmaz. Order, Payment, Operations ve `paymentsimulator` paketleri kendi görevlerinde açılır; sınırları `Architecture.md` §5'tedir.
-- [ ] **BE-003 — Ortak API hata formatını kur**
-  - Priority: P1 | Status: TODO | Dependencies: BE-001, BE-005
+- [x] **BE-003 — Ortak API hata formatını kur**
+  - Priority: P1 | Status: DONE (21.12.2026): `ErrorCode` kataloğu, `ApiExceptionHandler`, `ApiErrorController`; `./mvnw clean verify` başarılı | Dependencies: BE-001, BE-005
   - Kabul kriterleri: Problem Details + `code` + `correlationId`; `ApiSpecification.md` §7 hata kataloğu tek bir yerde tanımlı.
 - [ ] **BE-004 — OpenAPI/Swagger dokümantasyonunu ekle**
   - Priority: P1 | Status: TODO | Dependencies: BE-001

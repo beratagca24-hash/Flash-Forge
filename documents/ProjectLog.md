@@ -360,6 +360,25 @@ Yalnızca dokümantasyon değişikliği. Kod, SQL migration veya Git işlemi yap
 
 ---
 
+## 2026-12-21 — BE-003: Ortak API hata formatı
+
+### Görevler
+- `BE-003` — Status: TODO → DONE
+  - Yapılan: `ErrorCode` (tek katalog), `Problems`, `ApiExceptionHandler`, `ApiErrorController`; `BusinessException` artık `ErrorCode` alıyor.
+  - Doğrulama: `./mvnw -B clean verify`; 28 unit + 60 integration testi, hata ve atlanan yok. Yeni testler: `ErrorCodeTest`, `ApiErrorIT`.
+
+### Kararlar
+- Kataloğa, framework'ün ürettiği durumlar için `RESOURCE_NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405), `NOT_ACCEPTABLE` (406) ve `UNSUPPORTED_MEDIA_TYPE` (415) eklendi.
+- Diğer 4xx framework hataları HTTP durumu korunarak `VALIDATION_FAILED`, 5xx hataları `INTERNAL_ERROR` olarak döner.
+
+### Sınırlar
+- Veritabanı zaman aşımı ve havuz hataları henüz `INTERNAL_ERROR` döner; `503 SERVICE_BUSY` ve `Retry-After` `BE-006` kapsamındadır.
+
+### Sonraki adımlar
+- `BE-002` (modüler paket yapısı).
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.
