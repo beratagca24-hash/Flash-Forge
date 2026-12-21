@@ -165,6 +165,68 @@ Yalnızca dokümantasyon değişikliği. Kod, SQL migration veya Git işlemi yap
 
 ---
 
+## 2026-12-21 — Phase 1: Backend temeli ve envanter eşzamanlılık motoru
+
+Çalışma yerel `feature/backend-foundation-inventory` branch'inde yapıldı. Commit ve push yapılmadı.
+
+### Görevler
+
+**`TODO → DONE`**
+
+- `ENV-002` — Maven Wrapper 3.3.4 (Maven 3.9.16) ve Java 25 kuruldu.
+- `ENV-004` — `compose.yaml` hazırlandı: `postgres:18.7`, `pg_isready` healthcheck, `max_connections=50`; `.env.example` eklendi.
+- `BE-001` — Spring Boot 4.2.1 iskeleti kuruldu; `/actuator/health` çalışıyor.
+- `DB-002` — Flyway kuruldu; tablolar `flashforge` şemasında.
+- `DB-003` — `V2` migration: `products`, `campaigns`, `campaign_products`.
+- `DB-004` — `V3` migration: `inventory`.
+- `INV-002` — Tek koşullu `UPDATE` ile atomik rezervasyon (`JdbcClient`, READ COMMITTED).
+- `TEST-001` — surefire ile unit testler.
+- `TEST-002` — failsafe ve Testcontainers (`postgres:18.7`), `InvariantAssertions`.
+
+**`TODO → IN_PROGRESS`**
+
+- `ENV-001` — `frontend/`, `infrastructure/` ve `tests/` henüz yok.
+- `BE-006` — Yalnızca `@CommandTransaction` ve `BusinessException` var.
+- `TEST-003` — Envanter seviyesi hazır; rezervasyon seviyesi RES-001'i bekliyor.
+
+**Doğrulama**
+
+- `./mvnw verify` → `BUILD SUCCESS`: 7 unit, 41 integration test; 0 hata, 0 atlanan.
+- `InventoryConcurrencyIT`: 100 stok ve 1.000 eşzamanlı tekil istekte tam 100 başarılı, 900 yetersiz stok. Veritabanında `reserved = 100`. Test 5 tekrarın hepsinde geçti.
+- Mutasyon kontrolü: rezervasyon geçici olarak atomik olmayan "oku, sonra yaz" biçimine çevrildiğinde aynı test 1.000 "başarılı" rezervasyon raporladı ve başarısız oldu. Değişiklik geri alındı.
+- `docker compose up -d --wait`: container `healthy`, `max_connections` 50. Uygulama bu veritabanına karşı başladı, V2 ve V3 uygulandı, `/actuator/health` → `200 UP`, `/actuator/env` → `404`.
+
+### Kararlar
+
+- Envanter yalnızca JDBC ile yazılıyor (ADR-011). JPA bağımlılığı henüz eklenmedi; JPA ile yazılan ilk use case (CAT-001) ile gelecek.
+- Flyway V1, DB-012 için boş bırakıldı (`DatabaseDesign.md` §7). V1 eklendiğinde yerel veritabanı sıfırlanacak (`docker compose down -v`).
+- Yeni ADR gerekmedi. Kabul edilmiş ADR'ler değiştirilmedi.
+
+### Engeller ve riskler
+
+- Bazı `DONE` görevlerin planlama bağımlılıkları resmen kapanmadı: PL-001, PL-002 ve DB-001 (ER onayı). Bu görevler kullanıcının açık uygulama talimatıyla yapıldı.
+- Spring Boot Actuator `ProjectTechnology.md` §7'de hâlâ `PROPOSED`. BE-001'in health kabul kriteri için kullanıldı.
+- Hiçbir performans ölçümü yapılmadı. Test süreleri performans verisi değildir.
+
+### Sonraki adımlar
+
+- Kullanıcı onayı: PL-001, PL-002, DB-001 ve Actuator.
+- Branch'in commit edilmesi ve gözden geçirilmesi (kullanıcı onayıyla).
+- DB-012 (V1), CAT-001 ve RES-001.
+
+---
+
+## 2026-12-21 — Phase 1 onayı ve migration sürüm kuralı düzeltmesi
+
+### Kararlar
+- Flyway `V1` artık DB-012 için ayrılmıyor. Yeni migration'lar en yüksek sürümün devamını alır; DB-012 `V4` veya sonrası olacak. Yerel veritabanını sıfırlama gerekliliği kalktı. `DatabaseDesign.md` §7, `ProjectRules.md` §4 ve `ProjectToDoList.md` güncellendi. `V2`/`V3` dosyaları ve veritabanı geçmişi değiştirilmedi. Bu kayıt, bir önceki kayıttaki `V1` notunun yerine geçer.
+- Kullanıcı Spring Boot Actuator'ı onayladı (`ProjectTechnology.md`: `ACCEPTED`); yalnızca `health` açık.
+
+### Görevler
+- `PL-001`, `PL-002`, `DB-001` — Status: TODO → DONE (kullanıcı onayı).
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

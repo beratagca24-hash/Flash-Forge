@@ -1,0 +1,30 @@
+# Local development environment (ENV-002).
+# Start: docker compose up -d --wait   (values come from .env; copy .env.example first)
+name: flashforge
+
+services:
+  postgres:
+    image: postgres:18.7
+    container_name: flashforge-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${FLASHFORGE_DB_NAME:-flashforge}
+      POSTGRES_USER: ${FLASHFORGE_DB_USERNAME:-flashforge}
+      POSTGRES_PASSWORD: ${FLASHFORGE_DB_PASSWORD:?FLASHFORGE_DB_PASSWORD must be set in .env}
+    # ADR-011 connection budget: 26 connections per application instance; 50 leaves room for
+    # a second instance during development and for admin sessions.
+    command: ["postgres", "-c", "max_connections=50"]
+    ports:
+      - "${FLASHFORGE_DB_PORT:-5432}:5432"
+    volumes:
+      # PostgreSQL 18 images keep data under /var/lib/postgresql/<major>/; mount the parent directory.
+      - flashforge-postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  flashforge-postgres-data:

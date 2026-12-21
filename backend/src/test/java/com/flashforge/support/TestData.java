@@ -1,0 +1,65 @@
+package com.flashforge.support;
+
+import java.math.BigDecimal;
+import java.util.UUID;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+/**
+ * Inserts test fixtures directly with SQL. Product creation as a use case (CAT-001) is not built yet;
+ * fixtures mirror what it will write: one product row and its inventory row.
+ */
+public class TestData {
+
+    private static final BigDecimal DEFAULT_PRICE = new BigDecimal("199.90");
+    private static final String DEFAULT_CURRENCY = "TRY";
+
+    private final JdbcClient jdbcClient;
+
+    public TestData(JdbcClient jdbcClient) {
+        this.jdbcClient = jdbcClient;
+    }
+
+    public UUID createProduct() {
+        UUID productId = UUID.randomUUID();
+        jdbcClient.sql("""
+                        INSERT INTO products (id, sku, name, unit_price, currency, status)
+                        VALUES (:id, :sku, :name, :unitPrice, :currency, 'ACTIVE')
+                        """)
+                .param("id", productId)
+                .param("sku", "SKU-" + productId)
+                .param("name", "Test product " + productId)
+                .param("unitPrice", DEFAULT_PRICE)
+                .param("currency", DEFAULT_CURRENCY)
+                .update();
+        return productId;
+    }
+
+    public UUID createProductWithStock(long onHandQuantity) {
+        return createProductWithStock(onHandQuantity, 0);
+    }
+
+    public UUID createProductWithStock(long onHandQuantity, long reservedQuantity) {
+        UUID productId = createProduct();
+        jdbcClient.sql("""
+                        INSERT INTO inventory (product_id, on_hand_quantity, reserved_quantity)
+                        VALUES (:productId, :onHand, :reserved)
+                        """)
+                .param("productId", productId)
+                .param("onHand", onHandQuantity)
+                .param("reserved", reservedQuantity)
+                .update();
+        return productId;
+    }
+
+    public UUID createDraftCampaign() {
+        UUID campaignId = UUID.randomUUID();
+        jdbcClient.sql("""
+                        INSERT INTO campaigns (id, name, starts_at, ends_at, status)
+                        VALUES (:id, 'Test campaign', clock_timestamp(), clock_timestamp() + interval '1 day', 'DRAFT')
+                        """)
+                .param("id", campaignId)
+                .update();
+        return campaignId;
+    }
+}

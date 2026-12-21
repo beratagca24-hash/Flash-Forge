@@ -56,6 +56,7 @@ Bu kurallar geliştirme boyunca tutarlılığı, test edilebilirliği ve bakım 
 
 - Şema değişiklikleri Flyway migration dosyalarıyla yapılır; uygulama açılışında otomatik şema üretimi production ayarında kullanılmaz.
 - Migration dosyaları uygulandıktan sonra geçmiş migration dosyaları değiştirilmez; düzeltme yeni migration ile yapılır.
+- Flyway sürüm numarası önceden ayrılmaz ve atlanan numara sonradan doldurulmaz. Yeni migration, depodaki en yüksek sürümün bir fazlasını alır (`V3`'ten sonra `V4`). `outOfOrder` açılmaz. Paralel branch'lerde numara çakışırsa sonra birleştirilen migration, birleştirilmeden önce yeniden numaralandırılır.
 - Foreign key, unique, check ve not-null kısıtları mümkün olduğunca veritabanında tanımlanır.
 - Stok güncellemesi uygulama tarafında yalnızca `read -> calculate -> write` şeklinde yapılmaz; atomik koşullu SQL/locking ve constraint kullanılır.
 - Transaction süresi kısa tutulur; kullanıcı veya harici servis yanıtı beklenirken transaction açık tutulmaz.

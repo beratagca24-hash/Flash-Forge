@@ -503,8 +503,22 @@ Tam liste ve kilit sırası `Architecture.md` §6.0 ve §8'dedir.
 **Kurallar:**
 
 - Sıra, FK bağımlılıklarını izler. Görev bağımlılıkları `ProjectToDoList.md` ile aynıdır.
-- Flyway sürüm numaraları bu tablodaki sıraya göre önceden ayrılır. İlk release'e kadar geliştirme ve test veritabanları her zaman sıfırdan kurulur; bu yüzden `outOfOrder` gerekmez.
+- Tablodaki sıra, migration'ların mantıksal bağımlılık sırasıdır; Flyway sürüm numarası değildir. Sürüm numaraları önceden ayrılmaz: her yeni migration, o tarihte depodaki en yüksek sürümün devamı olan numarayı alır (`ProjectRules.md` §4). `outOfOrder` kapalıdır.
 - Sonraki şema değişiklikleri yeni Flyway migration'larıyla yapılır; uygulanmış migration düzenlenmez.
 - Migration'lar temiz bir PostgreSQL container'ında baştan sona test edilir.
 - Seed/demo verisi (demo kullanıcıları dahil) migration'dan ayrı bir mekanizmayla yüklenir.
 - Büyük tablo değişiklikleri ve kilit etkileri ayrıca değerlendirilir.
+
+### 7.1 Uygulama durumu (21.12.2026)
+
+| Flyway dosyası | İçerik | Durum |
+|---|---|---|
+| `V2__create_catalog_and_campaign_tables.sql` | `products`, `campaigns`, `campaign_products` | Uygulandı |
+| `V3__create_inventory_table.sql` | `inventory` | Uygulandı |
+
+Testcontainers ve Docker Compose üzerindeki PostgreSQL 18.7'de doğrulandı.
+
+- **Şema adı.** Tablolar `flashforge` şemasındadır. Flyway şemayı kendisi oluşturur (`spring.flyway.schemas`, `default-schema`). Uygulama bağlantıları da bu şemayı kullanır (Hikari `schema`).
+- **Kısıt adları.** İsimlendirme `pk_`, `fk_`, `uq_`, `ck_` önekleriyle yapıldı; integration testler hataları kısıt adıyla doğrular.
+- **Tasarıma eklenen tek kural.** Para birimi kolonu `currency ~ '^[A-Z]{3}$'` kontrolünü taşır (`ck_products_currency_iso4217`). Bu kural, §3.1'deki "ISO 4217" notunun biçim kısmını uygular. Geçerli kod listesi uygulama katmanında denetlenir.
+- **Sürüm numaraları.** `V1` kullanılmadı ve ayrılmış değildir. DB-012'nin `users` ve Spring Session migration'ı `V4` veya o tarihte sıradaki en yüksek sürüm olacaktır. Bunun için mevcut veritabanlarının sıfırlanması gerekmez. `V2` dosyasının başındaki "Version 1 is reserved" yorumu geçersizdir; uygulanmış migration değiştirilmediği için (checksum) yerinde bırakıldı.

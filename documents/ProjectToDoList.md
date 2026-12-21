@@ -2,9 +2,9 @@
 
 **Doküman durumu:** Başlangıç iş listesi
 **Sürüm:** 0.4
-**Son güncelleme:** 21.12.2026 (v0.4: DB-007, DB-009, DB-013, PAY-001 – PAY-004, OUT-002, OPS-005, TEST-005, TEST-009 ve ADV-003 kabul kriterleri güncellendi; yeni görev ve bağımlılık değişikliği yok)
+**Son güncelleme:** 21.12.2026 (Phase 1 onayı: PL-001, PL-002 ve DB-001 `DONE`. Phase 1 durum güncellemesi: ENV-002, ENV-004, BE-001, DB-002, DB-003, DB-004, INV-002, TEST-001 ve TEST-002 `DONE`; ENV-001, BE-006 ve TEST-003 `IN_PROGRESS`. Önceki v0.4 değişikliği: kabul kriteri güncellemeleri.)
 
-> Bu liste bir planlama taslağıdır. Hiçbir geliştirme işi yalnızca bu listenin hazırlanmış olması nedeniyle `DONE` sayılmaz. Görev durumları gerçek çalışma ve test kanıtına göre güncellenir. **PL-004 `IN_PROGRESS`, diğer tüm görevler `TODO` durumundadır.**
+> Bu liste bir planlama taslağıdır. Hiçbir geliştirme işi yalnızca bu listenin hazırlanmış olması nedeniyle `DONE` sayılmaz. Görev durumları gerçek çalışma ve test kanıtına göre güncellenir. **Güncel durumlar her görevin `Status` satırındadır.** PL-001, PL-002 ve DB-001 21.12.2026'da kullanıcı tarafından onaylandı.
 
 ## Durum ve öncelik sözlüğü
 
@@ -17,11 +17,11 @@
 
 ## 1. Planlama ve dokümantasyon
 
-- [ ] **PL-001 — Proje kapsamını onayla**
-  - Priority: P0 | Status: TODO | Dependencies: None
+- [x] **PL-001 — Proje kapsamını onayla**
+  - Priority: P0 | Status: DONE (21.12.2026: kullanıcı onayı; `ProjectInfo.md` §5 MVP kapsamı) | Dependencies: None
   - Kabul kriterleri: MVP ve kapsam dışı maddeler net; `ProjectInfo.md` onaylı.
-- [ ] **PL-002 — Teknoloji seçimlerini kesinleştir**
-  - Priority: P0 | Status: TODO | Dependencies: PL-001
+- [x] **PL-002 — Teknoloji seçimlerini kesinleştir**
+  - Priority: P0 | Status: DONE (21.12.2026: kullanıcı onayı; backend sürümleri `verify` ile doğrulandı (`ProjectTechnology.md` §10.1). Frontend sürümleri ENV-003 kurulumunda yeniden doğrulanacak) | Dependencies: PL-001
   - Kabul kriterleri: Sürüm uyumlulukları kontrol edilmiş; `ProjectTechnology.md` güncel.
 - [ ] **PL-003 — Frontend tasarım referanslarını projeye yerleştir**
   - Priority: P1 | Status: TODO | Dependencies: PL-001
@@ -39,16 +39,16 @@
 ## 2. Repository ve geliştirme ortamı
 
 - [ ] **ENV-001 — Monorepo/repository yapısını oluştur**
-  - Priority: P0 | Status: TODO | Dependencies: PL-001
+  - Priority: P0 | Status: IN_PROGRESS (21.12.2026, `feature/backend-foundation-inventory`): `backend/`, `documents/` ve kök dosyalar (`compose.yaml`, `.env.example`, `.gitignore`, `.gitattributes`, `README.md`) hazır. `frontend/`, `infrastructure/` ve `tests/`, ilgili görevler başlayana kadar bilerek boş bırakıldı | Dependencies: PL-001
   - Kabul kriterleri: `backend/`, `frontend/`, `documents/`, `infrastructure/`, `tests/` ve gerekli kök dosyalar oluşturulmuş.
-- [ ] **ENV-002 — Java ve Maven Wrapper ortamını kur**
-  - Priority: P0 | Status: TODO | Dependencies: ENV-001, PL-002
+- [x] **ENV-002 — Java ve Maven Wrapper ortamını kur**
+  - Priority: P0 | Status: DONE (21.12.2026, `feature/backend-foundation-inventory`): Maven Wrapper 3.3.4 → Maven 3.9.16 (SHA-256 doğrulamalı). `./mvnw verify` ve `mvnw.cmd` çalışıyor. Java 25 `README.md` ve `ProjectTechnology.md` §10.1'de belgelendi | Dependencies: ENV-001, PL-002
   - Kabul kriterleri: Temiz ortamda `./mvnw verify` çalışır; Java sürümü belgelenmiş.
 - [ ] **ENV-003 — React/TypeScript/Vite ortamını kur**
   - Priority: P1 | Status: TODO | Dependencies: ENV-001, PL-002
   - Kabul kriterleri: `npm ci`, typecheck, lint ve production build başarılı. Vite dev proxy, API'yi aynı origin'den sunar (ADR-012).
-- [ ] **ENV-004 — Docker Compose yerel altyapısını kur**
-  - Priority: P0 | Status: TODO | Dependencies: ENV-001
+- [x] **ENV-004 — Docker Compose yerel altyapısını kur**
+  - Priority: P0 | Status: DONE (21.12.2026, `feature/backend-foundation-inventory`): `docker compose up -d --wait` ile `postgres:18.7` sağlıklı (`pg_isready`). `max_connections=50`; `.env` git-ignored, `.env.example` mevcut | Dependencies: ENV-001
   - Kabul kriterleri: PostgreSQL container'ı healthcheck ile ayağa kalkar; `max_connections` bağlantı bütçesine uygun (ADR-011); secret içeren dosyalar Git'e girmez.
 - [ ] **ENV-005 — Git branch ve commit kurallarını uygula**
   - Priority: P1 | Status: TODO | Dependencies: ENV-001
@@ -59,8 +59,8 @@
 
 ## 3. Backend temel iskeleti
 
-- [ ] **BE-001 — Spring Boot uygulama iskeletini oluştur**
-  - Priority: P0 | Status: TODO | Dependencies: ENV-002
+- [x] **BE-001 — Spring Boot uygulama iskeletini oluştur**
+  - Priority: P0 | Status: DONE (21.12.2026, `feature/backend-foundation-inventory`): Spring Boot 4.2.1 Compose veritabanına karşı başladı. `/actuator/health` → `200 UP` (manuel kontrol ve `ApplicationStartupIT`). Yapılandırma `application.yaml` + `test` profili. Actuator onaylandı | Dependencies: ENV-002
   - Kabul kriterleri: Uygulama başlar; profile/config yapısı ve health endpoint'i bulunur.
 - [ ] **BE-002 — Modüler paket yapısını oluştur**
   - Priority: P0 | Status: TODO | Dependencies: BE-001, PL-004
@@ -75,7 +75,7 @@
   - Priority: P1 | Status: TODO | Dependencies: BE-001
   - Kabul kriterleri: Her istek bir correlation ID taşır ve bu ID yanıtta döner; worker'lar MDC'ye ID koyar; secret ve hassas veri loglanmaz.
 - [ ] **BE-006 — Persistence ve veritabanı çalışma politikası altyapısını kur** *(yeni — F-10, F-11, F-12)*
-  - Priority: P0 | Status: TODO | Dependencies: BE-001, BE-003, DB-002, PL-004
+  - Priority: P0 | Status: IN_PROGRESS (21.12.2026, `feature/backend-foundation-inventory`): yalnızca `@CommandTransaction` ve `BusinessException` var; ayrı havuzlar, retry, `503` eşlemesi ve D-01 – D-09 açık | Dependencies: BE-001, BE-003, DB-002, PL-004
   - Kabul kriterleri:
     - `@CommandTransaction` (READ COMMITTED, `rollbackFor = Exception.class`) tanımlı; `BusinessException extends RuntimeException`.
     - HTTP, worker ve simülatör için ayrı Hikari havuzları ve oturum zaman aşımları (ADR-011 §4).
@@ -87,19 +87,19 @@
 
 ## 4. Database ve migration
 
-Migration sırası `DatabaseDesign.md` §7'dedir. Aşağıdaki bağımlılıklar bu sırayla tutarlıdır.
+Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `ProjectRules.md` §4). Aşağıdaki bağımlılıklar bu sırayla tutarlıdır.
 
-- [ ] **DB-001 — ER modelini gözden geçir ve onayla**
-  - Priority: P0 | Status: TODO | Dependencies: PL-001, PL-004
+- [x] **DB-001 — ER modelini gözden geçir ve onayla**
+  - Priority: P0 | Status: DONE (21.12.2026: kullanıcı onayı; ER diyagramı `V2`/`V3` şemasıyla karşılaştırıldı. Ürün–stok 1:1 zorunluluğu veritabanında değil uygulamada sağlanacak (CAT-001). PL-004 bağımlılığı hâlâ `IN_PROGRESS`) | Dependencies: PL-001, PL-004
   - Kabul kriterleri: Temel tablolar, FK ilişkileri, aggregate sahipliği ve durum alanları net (`DatabaseDesign.md` v0.3).
-- [ ] **DB-002 — Flyway migration altyapısını kur**
-  - Priority: P0 | Status: TODO | Dependencies: BE-001, ENV-004
+- [x] **DB-002 — Flyway migration altyapısını kur**
+  - Priority: P0 | Status: DONE (21.12.2026, `feature/backend-foundation-inventory`): migration'lar her test çalıştırmasında temiz bir Testcontainers PostgreSQL'e ve boş Compose veritabanına otomatik uygulandı (`ApplicationStartupIT`) | Dependencies: BE-001, ENV-004
   - Kabul kriterleri: Migration temiz bir PostgreSQL container'ında otomatik ve tekrarlanabilir biçimde çalışır.
-- [ ] **DB-003 — Catalog ve campaign tablolarını oluştur**
-  - Priority: P0 | Status: TODO | Dependencies: DB-001, DB-002
+- [x] **DB-003 — Catalog ve campaign tablolarını oluştur**
+  - Priority: P0 | Status: DONE (21.12.2026, `feature/backend-foundation-inventory`): `V2__create_catalog_and_campaign_tables.sql`; kısıtlar ve Q-05 DB kısmı `SchemaConstraintsIT` ile doğrulandı. ER değişirse yeni bir migration gerekir | Dependencies: DB-001, DB-002
   - Kabul kriterleri: PK/FK/unique/check kuralları; `campaigns.status ∈ {DRAFT, PUBLISHED, ENDED}`; `max_quantity_per_customer IS NULL OR > 0` kontrolü; Q-05 DB kısmı geçer.
-- [ ] **DB-004 — Inventory tablosu ve invariant kısıtlarını oluştur**
-  - Priority: P0 | Status: TODO | Dependencies: DB-003
+- [x] **DB-004 — Inventory tablosu ve invariant kısıtlarını oluştur**
+  - Priority: P0 | Status: DONE (21.12.2026, `feature/backend-foundation-inventory`): `V3__create_inventory_table.sql`; negatif değerler, `reserved > on_hand`, FK ve `version` kolonunun yokluğu `SchemaConstraintsIT` ile doğrulandı | Dependencies: DB-003
   - Kabul kriterleri: Negatif stok ve ayrılmış miktarı aşan stok DB tarafından reddedilir; `version` kolonu yok.
 - [ ] **DB-005 — Reservation ve reservation item tablolarını oluştur**
   - Priority: P0 | Status: TODO | Dependencies: DB-003, DB-012
@@ -168,8 +168,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir. Aşağıdaki bağımlılıklar
 - [ ] **INV-001 — Stok görüntüleme use case'ini geliştir**
   - Priority: P1 | Status: TODO | Dependencies: DB-004
   - Kabul kriterleri: Kullanılabilir miktar `on_hand - reserved` olarak hesaplanır.
-- [ ] **INV-002 — Atomik koşullu stok rezervasyon SQL'ini geliştir**
-  - Priority: P0 | Status: TODO | Dependencies: DB-004
+- [x] **INV-002 — Atomik koşullu stok rezervasyon SQL'ini geliştir**
+  - Priority: P0 | Status: DONE (21.12.2026, `feature/backend-foundation-inventory`): `InventoryRepository.tryReserve`, `InventoryService.reserve`. Yetersiz stokta 0 satır döner. `InventoryServiceIT` ve `InventoryConcurrencyIT` geçti | Dependencies: DB-004
   - Kabul kriterleri: Yetersiz stokta UPDATE satır döndürmez; stok invariant'ları korunur.
 - [ ] **INV-003 — Admin stok düzeltme akışını geliştir**
   - Priority: P1 | Status: TODO | Dependencies: INV-001, DB-008, DB-010, SEC-002, OUT-001, BE-006
@@ -324,14 +324,14 @@ Migration sırası `DatabaseDesign.md` §7'dedir. Aşağıdaki bağımlılıklar
 
 ## 11. Test ve kalite
 
-- [ ] **TEST-001 — Backend unit test temelini kur**
-  - Priority: P0 | Status: TODO | Dependencies: BE-001
+- [x] **TEST-001 — Backend unit test temelini kur**
+  - Priority: P0 | Status: DONE (21.12.2026, `feature/backend-foundation-inventory`): surefire (`*Test`) `verify` içinde çalışıyor; `InventoryServiceTest` (7 test) | Dependencies: BE-001
   - Kabul kriterleri: Domain ve application testleri Maven verify içinde çalışır.
-- [ ] **TEST-002 — PostgreSQL Testcontainers integration testlerini kur**
-  - Priority: P0 | Status: TODO | Dependencies: DB-002
+- [x] **TEST-002 — PostgreSQL Testcontainers integration testlerini kur**
+  - Priority: P0 | Status: DONE (21.12.2026, `feature/backend-foundation-inventory`): failsafe (`*IT`) ve `postgres:18.7` hazır. `InvariantAssertions` mevcut; şu an envanter sınırlarını kapsıyor, invariant 5 DB-005 ile eklenecek | Dependencies: DB-002
   - Kabul kriterleri: Testler gerçek PostgreSQL major sürümüyle çalışır; `InvariantAssertions` yardımcısı hazır.
 - [ ] **TEST-003 — Overselling concurrency testini yaz**
-  - Priority: P0 | Status: TODO | Dependencies: INV-002, RES-001, TEST-002
+  - Priority: P0 | Status: IN_PROGRESS (21.12.2026, `feature/backend-foundation-inventory`): envanter seviyesindeki kısım hazır (`InventoryConcurrencyIT`: 1.000 istek / 100 stok → tam 100 başarılı). Rezervasyon use case seviyesindeki test RES-001'i bekliyor | Dependencies: INV-002, RES-001, TEST-002
   - Kabul kriterleri: Kontrollü eşzamanlı talepte overselling ihlali sıfır (`TestingStrategy.md` §3.2).
 - [ ] **TEST-004 — Idempotency ve durum geçiş testlerini yaz**
   - Priority: P0 | Status: TODO | Dependencies: RES-003, ORD-001, PAY-002, TEST-002

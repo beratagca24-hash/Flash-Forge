@@ -130,7 +130,7 @@ Redis ve Kafka ilk MVP'nin ön koşulu değildir. Önce PostgreSQL üzerinde do�
 
 | Teknoloji | Kullanım amacı | Durum |
 |---|---|---|
-| Spring Boot Actuator | Uygulama health ve temel operational endpoint'leri | PROPOSED |
+| Spring Boot Actuator | Uygulama health ve temel operational endpoint'leri; şu an yalnızca `health` açık, detaylar gizli | ACCEPTED (21.12.2026 — kullanıcı onayı) |
 | Micrometer | Uygulama metrikleri | PROPOSED |
 | Prometheus | Metrics scraping ve saklama | DEFERRED |
 | Grafana | Teknik/iş metrikleri dashboard'u | DEFERRED |
@@ -171,6 +171,25 @@ Redis ve Kafka ilk MVP'nin ön koşulu değildir. Önce PostgreSQL üzerinde do�
 - Java tarafında Spring Boot dependency management/BOM tercih edilir; bağımlılık sürümleri gereksiz yere tek tek override edilmez.
 - Frontend tarafında `package-lock.json` repository'ye eklenir ve CI'da `npm ci` kullanılır.
 - Sürüm yükseltmeleri ayrı commit/PR içinde yapılır ve test paketi çalıştırılır.
+
+### 10.1 Backend'de sabitlenen sürümler (21.12.2026, Phase 1)
+
+`backend/pom.xml` ve `backend/.mvn/wrapper/maven-wrapper.properties` dosyalarında sabitlendi. Doğrulama `./mvnw verify` ile yapıldı.
+
+| Bileşen | Sabitlenen sürüm | Kaynak |
+|---|---|---|
+| Java | 25 (`java.version`; doğrulandığı JDK: Temurin 25.0.5.1) | `pom.xml` |
+| Spring Boot | 4.2.1 | `spring-boot-starter-parent` |
+| Maven / Maven Wrapper | 3.9.16 / 3.3.4 (`only-script`, SHA-256 doğrulamalı) | `maven-wrapper.properties` |
+| PostgreSQL (Compose ve Testcontainers) | `postgres:18.7` imajı | `compose.yaml`, `PostgresContainerConfiguration` |
+| Flyway | 12.11.0 (Boot BOM) + `flyway-database-postgresql` | Boot BOM |
+| PostgreSQL JDBC | 42.7.15 (Boot BOM) | Boot BOM |
+| Testcontainers | 2.0.5 (Boot BOM) | Boot BOM |
+| JUnit / AssertJ | 6.1.3 / 3.27.7 (Boot BOM) | Boot BOM |
+
+- Spring Boot Actuator yalnızca `health` endpoint'ini açmak için eklendi (BE-001 kabul kriteri). Kullanıcı onayıyla `ACCEPTED`. Ek monitoring endpoint'i açılmadı.
+- Spring Data JPA ve Hibernate henüz eklenmedi. JPA ile yazılacak ilk use case (CAT-001) geldiğinde eklenecek.
+- Lombok kullanılmıyor.
 
 ## 11. Resmî kaynaklar
 

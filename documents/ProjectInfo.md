@@ -1,6 +1,6 @@
 # FlashForge — Project Information
 
-**Doküman durumu:** Taslak / Planlama  
+**Doküman durumu:** Kapsam onaylandı (21.12.2026, PL-001); §9'daki `PROPOSED` satırlar PL-004 onayını bekler\
 **Sürüm:** 0.3  
 **Son güncelleme:** 21.12.2026  
 **Ürün adı:** FlashForge  
