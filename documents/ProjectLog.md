@@ -430,6 +430,26 @@ Yalnızca dokümantasyon değişikliği. Kod, SQL migration veya Git işlemi yap
 
 ---
 
+## 2026-12-21 — SEC-002: Spring Security yapılandırması
+
+### Görevler
+- `SEC-002` — Status: TODO → DONE
+  - Yapılan: `spring-boot-starter-security`; `SecurityConfiguration`; `401`/`403`/CSRF hatalarının `ApiExceptionHandler` üzerinden ortak biçimde dönmesi; `application-prod.yaml`.
+  - Doğrulama: `./mvnw -B clean verify`; 47 unit + 89 integration testi. Yeni test: `SecurityIT`. `ApiErrorIT`'in durum değiştiren istekleri artık CSRF cookie ve header'ı gönderiyor.
+
+### Kararlar
+- SPA CSRF yapılandırması `csrf.spa()`; Spring Security 7.2.1 referans dokümanından doğrulandı.
+- Varsayılan reddetme `/api/**` kapsamındadır; bunun dışında yalnızca actuator `health` ve `/error` vardır.
+- Anonim istekler oturum oluşturmaz (`NullRequestCache`). Boot'un varsayılan kullanıcısı kapatıldı.
+
+### Sınırlar
+- `GET /auth/csrf`, giriş, çıkış ve A-06/A-07/A-09 `SEC-003` kapsamındadır. Referans dokümana göre token cookie'si giriş ve çıkışta silinir; istemci `/auth/csrf`'i yeniden çağırmalıdır.
+
+### Commit
+- `DB-012` ve `SEC-002` değişiklikleri henüz commit edilmedi (günde en fazla 3 commit kararı).
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

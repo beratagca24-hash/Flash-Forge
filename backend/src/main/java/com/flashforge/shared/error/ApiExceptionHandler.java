@@ -11,6 +11,9 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.transaction.TransactionException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -35,6 +38,20 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     ResponseEntity<Object> handleBusiness(BusinessException exception, HttpServletRequest request) {
         ErrorCode code = exception.errorCode();
         return respond(Problems.of(code, HttpStatusCode.valueOf(code.status()), exception.getMessage()), request);
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    ResponseEntity<Object> handleAuthentication(AuthenticationException exception, HttpServletRequest request) {
+        return respond(Problems.of(ErrorCode.AUTHENTICATION_REQUIRED, HttpStatus.UNAUTHORIZED,
+                "Authentication is required."), request);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    ResponseEntity<Object> handleAccessDenied(AccessDeniedException exception, HttpServletRequest request) {
+        boolean csrf = exception instanceof CsrfException;
+        ErrorCode code = csrf ? ErrorCode.CSRF_TOKEN_INVALID : ErrorCode.ACCESS_DENIED;
+        return respond(Problems.of(code, HttpStatus.FORBIDDEN,
+                csrf ? "The CSRF token is missing or invalid." : "Access is denied."), request);
     }
 
     /**

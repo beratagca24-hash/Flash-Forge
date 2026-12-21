@@ -289,8 +289,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 - [x] **SEC-001 — Authentication/authorization modelini kararlaştır**
   - Priority: P0 | Status: DONE (21.12.2026: ADR-012 kullanıcı tarafından kabul edilmişti; görev durumu bu tarihte güncellendi) | Dependencies: PL-001
   - Kabul kriterleri: ADR-012 (session, CSRF, CORS, roller, sahiplik) kullanıcı tarafından onaylanmış veya revize edilmiş.
-- [ ] **SEC-002 — Spring Security yapılandırmasını geliştir**
-  - Priority: P0 | Status: TODO | Dependencies: SEC-001, BE-001, BE-003, DB-012
+- [x] **SEC-002 — Spring Security yapılandırmasını geliştir**
+  - Priority: P0 | Status: DONE (21.12.2026): `SecurityConfiguration`, `csrf.spa()` (Spring Security 7.2.1 referansıyla doğrulandı), cookie ayarları; A-01, A-04, A-05 `SecurityIT` ile geçti | Dependencies: SEC-001, BE-001, BE-003, DB-012
   - Kabul kriterleri:
     - Security filter chain, Spring Session JDBC, cookie ayarları.
     - `CookieCsrfTokenRepository`; SPA için önerilen yapılandırma kullanılan sürümün resmi dokümantasyonuyla doğrulanmış.

@@ -107,7 +107,9 @@ class ApiErrorIT extends PostgresIntegrationTest {
     }
 
     private HttpRequest.Builder post(String path, String contentType, String body) {
-        return get(path).header("Content-Type", contentType).POST(HttpRequest.BodyPublishers.ofString(body));
+        return get(path).header("Content-Type", contentType)
+                .header("Cookie", "XSRF-TOKEN=test-token").header("X-XSRF-TOKEN", "test-token")
+                .POST(HttpRequest.BodyPublishers.ofString(body));
     }
 
     private static HttpResponse<String> send(HttpRequest.Builder request) throws IOException, InterruptedException {

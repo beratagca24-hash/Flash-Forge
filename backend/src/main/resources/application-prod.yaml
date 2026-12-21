@@ -1,0 +1,6 @@
+# Production profile: cookies are sent over HTTPS only (ADR-012).
+server:
+  servlet:
+    session:
+      cookie:
+        secure: true

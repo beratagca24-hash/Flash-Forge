@@ -51,14 +51,15 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- Server-side sessions in PostgreSQL (ADR-012, DB-012); password hashing for the demo users. -->
+        <!-- Server-side sessions in PostgreSQL (ADR-012, DB-012); see DemoUserSeeder. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-session-jdbc</artifactId>
         </dependency>
+        <!-- Filter chain, CSRF and roles (SEC-002); brings spring-security-crypto for the demo users. -->
         <dependency>
-            <groupId>org.springframework.security</groupId>
-            <artifactId>spring-security-crypto</artifactId>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
         </dependency>
 
         <!-- Tests: JUnit/AssertJ/Mockito, Testcontainers with a real PostgreSQL (no H2, ProjectRules §4). -->
