@@ -1,0 +1,327 @@
+# FlashForge — API Specification
+
+**Doküman durumu:** Taslak / Sözleşme başlangıcı
+**Sürüm:** 0.3
+**Son güncelleme:** 21.12.2026
+**API tipi:** REST + JSON
+**Base path:** `/api/v1`
+
+> Bu belge endpoint ve payload taslağıdır. Nihai OpenAPI sözleşmesi controller ve DTO'lar tasarlandıktan sonra üretilir ve bu belgeyle senkron tutulur. ADR-006–ADR-012'ye dayanan kurallar 21.12.2026 itibarıyla **ACCEPTED**'tır; §10'da ADR'ye bağlı olmayan satırlar PROPOSED kalır.
+
+## 1. Genel kurallar
+
+- **İçerik:** Content type `application/json`. Tarih/saat değerleri ISO-8601 UTC formatındadır (`Z` ile biter).
+- **Kimlikler:** UUID kullanılır. Kullanıcıya gösterilen sipariş numarası (`orderNumber`) ayrı bir alandır.
+- **Para:** Tutarlar JSON **string** olarak gönderilir (ör. `"1299.90"`), para birimi ayrı bir `currency` alanındadır. Backend `BigDecimal` kullanır.
+- **Sayılar:** Miktar alanları JSON integer'dır. Ondalıklı sayı (`1.5`, `1.0`) ve string (`"2"`) reddedilir. Jackson'ın sayı ve string dönüştürme (coercion) özellikleri kapatılır.
+- **Liste endpoint'leri** sayfalama kullanır (§6).
+- **Kimlik doğrulama:** Tüm `POST /reservations`, `POST /orders`, `GET /reservations/*`, `GET /orders/*` ve `/admin/*` endpoint'leri oturum gerektirir (ADR-012).
+- **Principal:** Müşteri kimliği yalnızca oturumdan alınır. Request içinde `customerId` alanı yoktur; gönderilse bile yok sayılır.
+- **Doğrulama:** Backend fiyatı, kampanya uygunluğunu ve stok miktarını kendi kayıtlarından doğrular.
+
+### 1.1 Idempotency (ADR-007)
+
+- `POST /reservations`, `POST /orders` ve `POST /admin/inventory/{productId}/adjustments` istekleri `Idempotency-Key` header'ı gerektirir.
+- **Anahtar formatı:** 1–255 karakter, `[A-Za-z0-9_-]`. UUID önerilir.
+  - Header yoksa → `400 IDEMPOTENCY_KEY_MISSING`.
+  - Format geçersizse → `400 IDEMPOTENCY_KEY_INVALID`.
+- **Kapsam:** `(scope, principal, key)`. Farklı kullanıcıların aynı anahtarı kullanması birbirini etkilemez.
+- **Hash:** `request_hash`, kanonik request body ve path parametrelerinden hesaplanan SHA-256 değeridir.
+- **Garanti:** Bir anahtar **en fazla bir iş etkisi** üretir.
+- **Davranış:**
+  - **Aynı anahtar ve aynı içerik**, önceki istek başarılıysa: Saklanan yanıt aynen döner ve `Idempotent-Replayed: true` header'ı eklenir.
+  - **Aynı anahtar ve farklı içerik:** `409 IDEMPOTENCY_KEY_REUSED`.
+  - **Yalnızca başarılı (2xx) yanıtlar saklanır.** İş hatası alan istek aynı anahtarla tekrar gönderilirse yeniden çalıştırılır ve farklı sonuç alabilir.
+  - **Eşzamanlı aynı anahtar:** İkinci istek birincinin sonucunu bekler; ardından replay edilir veya normal işlenir.
+- **Saklama süresi:** En az 24 saat. Kayıt tabloda durduğu sürece replay edilir.
+- **Replay'de `Location`:** Header saklanmaz; body'deki kimlikten yeniden üretilir.
+
+## 2. Ortak header'lar
+
+| Header | Yön | Açıklama |
+|---|---|---|
+| `Content-Type: application/json` | İstek | Body taşıyan isteklerde |
+| `Idempotency-Key` | İstek | §1.1 |
+| `X-XSRF-TOKEN` | İstek | Durum değiştiren tüm isteklerde (POST, PUT, PATCH, DELETE); değer `XSRF-TOKEN` cookie'sinden okunur |
+| Session cookie | İstek | `HttpOnly`, `SameSite=Lax`, production'da `Secure` (ADR-012) |
+| `X-Correlation-ID` | İstek/Yanıt | İsteğe bağlı; gönderilmezse backend üretir; yanıtta her zaman döner |
+| `Idempotent-Replayed: true` | Yanıt | Saklanan sonucun replay'i |
+| `Location` | Yanıt | `201 Created` yanıtlarında |
+| `Retry-After` | Yanıt | `503 SERVICE_BUSY` yanıtlarında (saniye) |
+
+## 3. Kimlik doğrulama endpoint'leri (SEC-003)
+
+| Method | Endpoint | Açıklama | Yanıt |
+|---|---|---|---|
+| `GET` | `/auth/csrf` | CSRF token cookie'sinin oluşturulmasını sağlar | `204` |
+| `POST` | `/auth/login` | `{ "email", "password" }`. CSRF gerekir. Başarılı girişte oturum ID'si yenilenir | `200 { id, email, displayName, role }`; hatalı bilgide `401 INVALID_CREDENTIALS` |
+| `POST` | `/auth/logout` | Oturumu sonlandırır | `204` |
+| `GET` | `/auth/me` | Mevcut kullanıcıyı döndürür | `200` veya `401 AUTHENTICATION_REQUIRED` |
+
+- Müşterinin kendi kendine kayıt olması MVP kapsamı dışındadır; demo hesapları seed ile oluşturulur.
+- Girişin kaba kuvvete karşı korunması (rate limiting) MVP dışındadır ve risk olarak not edilmiştir.
+
+## 4. Storefront endpoint'leri
+
+### 4.1 Ürün listeleme
+
+`GET /products?page=0&size=20&sort=name,asc&q=...`
+
+Örnek yanıt:
+
+```json
+{
+  "items": [
+    { "id": "7b84b7a2-8f17-4d93-ae3c-9cf7a1d128d1", "sku": "FF-1001", "name": "Demo Product",
+      "unitPrice": "1299.90", "currency": "TRY", "status": "ACTIVE" }
+  ],
+  "page": 0, "size": 20, "totalElements": 1, "totalPages": 1
+}
+```
+
+### 4.2 Ürün detayı
+
+`GET /products/{productId}`
+
+- Bulunamazsa `404 PRODUCT_NOT_FOUND`.
+- İç stok alanları expose edilmez.
+
+### 4.3 Aktif kampanyalar
+
+`GET /campaigns/active`
+
+- `effectiveStatus = ACTIVE` olan kampanyaları ve ürün tekliflerini döndürür.
+- Etkin durum backend'de DB saatine göre hesaplanır (`Architecture.md` §6.11).
+
+### 4.4 Kampanya detayı
+
+`GET /campaigns/{campaignId}`
+
+- Yanıt: `effectiveStatus` (`SCHEDULED`, `ACTIVE`, `ENDED`), `startsAt`, `endsAt` ve ürün teklifleri.
+- `DRAFT` kampanyalar storefront'ta görünmez; bu durumda `404 CAMPAIGN_NOT_FOUND` döner.
+
+### 4.5 Rezervasyon oluşturma (T1)
+
+`POST /reservations` — oturum, CSRF ve `Idempotency-Key` gerekir.
+
+```json
+{
+  "campaignId": "2e4e47c2-4a96-4a75-b7ed-ec2c6c2f0d4c",
+  "items": [ { "productId": "7b84b7a2-8f17-4d93-ae3c-9cf7a1d128d1", "quantity": 1 } ]
+}
+```
+
+Yanıt: `201 Created` ve `Location: /api/v1/reservations/{reservationId}`.
+
+```json
+{
+  "reservationId": "b71e77c9-9427-44b9-962f-fc2cded23f11",
+  "campaignId": "2e4e47c2-4a96-4a75-b7ed-ec2c6c2f0d4c",
+  "status": "ACTIVE",
+  "expiresAt": "2026-12-21T18:30:00Z",
+  "orderId": null,
+  "items": [ { "productId": "7b84b7a2-8f17-4d93-ae3c-9cf7a1d128d1", "quantity": 1,
+               "unitPrice": "1199.90", "currency": "TRY" } ]
+}
+```
+
+**Validation kuralları** (hepsi `400 VALIDATION_FAILED`):
+
+| Girdi | Sonuç |
+|---|---|
+| `items` eksik veya boş | 400 |
+| Bir eleman, geçerli miktar | Validation geçer |
+| İki veya daha fazla eleman (farklı ürünler) | 400 (MVP tek ürün) |
+| İki veya daha fazla eleman (aynı ürün) | 400 (MVP tek ürün; birleştirme yapılmaz) |
+| `quantity` = 0 | 400 |
+| `quantity` negatif | 400 |
+| `quantity` = 5 (varsayılan üst sınır) | Validation geçer |
+| `quantity` = 6 | 400 |
+| `quantity` ondalıklı (`1.5`, `1.0`) veya string (`"2"`) | 400 |
+| `quantity` null veya eksik | 400 |
+
+Üst sınır `flashforge.reservation.max-quantity` ile değiştirilebilir (varsayılan 5). Bu sınır, müşteri başına kampanya limitinden bağımsızdır.
+
+**İş kuralları:**
+
+- Kampanya rezervasyona açık olmalı ve ürün kampanyada bulunmalıdır. Değilse → `409 CAMPAIGN_NOT_ACTIVE`.
+- Kullanılabilir stok yeterli olmalıdır. Değilse → `409 INSUFFICIENT_STOCK`. Kampanya ayrı bir stok kotası tutmaz.
+- **Müşteri limiti (CAM-003):** Limit tanımlıysa, oturumdaki kullanıcıya göre atomik olarak uygulanır. Aşılırsa → `409 CUSTOMER_LIMIT_EXCEEDED`.
+- Rezervasyon, stok güncellemesi, Outbox kaydı ve idempotency kaydı tek bir transaction'dadır. Bir iş hatası idempotency kaydı bırakmaz.
+- `expiresAt = DB saati + TTL` (varsayılan 10 dk).
+
+### 4.6 Rezervasyon durumu
+
+`GET /reservations/{reservationId}`
+
+- Yalnızca rezervasyonun sahibi erişebilir. Kayıt yoksa veya başkasına aitse → `404 RESERVATION_NOT_FOUND`.
+- Yanıt, §4.5'teki gövdeyle aynıdır.
+- **`orderId`:** Sipariş oluşturulduysa doludur, aksi hâlde `null`'dır. Kullanım: T2 yanıtı kaybolursa istemci bu alandan siparişi bulur.
+- **`status`:** `ACTIVE`, `PAYMENT_PENDING`, `CONFIRMED`, `EXPIRED`, `RELEASED` (`Architecture.md` §6.0).
+
+### 4.7 Sipariş oluşturma (T2)
+
+`POST /orders` — oturum, CSRF ve `Idempotency-Key` gerekir.
+
+```json
+{ "reservationId": "b71e77c9-9427-44b9-962f-fc2cded23f11" }
+```
+
+Yanıt: `201 Created` ve `Location: /api/v1/orders/{orderId}`.
+
+```json
+{
+  "orderId": "c35e9d4e-c87c-4c7a-8dd5-2f9201c87f39",
+  "orderNumber": "FF-2026-000001",
+  "reservationId": "b71e77c9-9427-44b9-962f-fc2cded23f11",
+  "status": "PENDING_PAYMENT",
+  "paymentStatus": "PENDING",
+  "totalAmount": "1199.90",
+  "currency": "TRY"
+}
+```
+
+**İş kuralları:**
+
+1. Rezervasyon satırı kilitlenir ve sahipliği doğrulanır. Rezervasyon yoksa veya başkasına aitse → `404 RESERVATION_NOT_FOUND`.
+2. Kilit alındıktan sonra `status = 'ACTIVE' AND expires_at > clock_timestamp()` koşulu kontrol edilir (ADR-009):
+   - Durum `ACTIVE` değilse (zaten siparişe dönüşmüş veya kapanmışsa) → `409 RESERVATION_NOT_ACTIVE`.
+   - Süre dolmuşsa → `409 RESERVATION_EXPIRED`.
+3. Bir rezervasyon en fazla bir siparişe dönüşür: koşullu geçiş + `orders.reservation_id UNIQUE`.
+4. Tutar, rezervasyondaki fiyat snapshot'ından hesaplanır.
+5. Ödeme bu istek içinde yapılmaz. `OrderCreated` olayının handler'ı simülatörü asenkron çağırır. İstemci sonucu `GET /orders/{orderId}` ile izler.
+6. Kampanya sona ermiş olsa bile, `ACTIVE` rezervasyon TTL boyunca siparişe dönüştürülebilir.
+
+### 4.8 Sipariş detayı
+
+`GET /orders/{orderId}`
+
+- Yalnızca siparişin sahibi erişebilir; aksi hâlde → `404 ORDER_NOT_FOUND`.
+- **Order `status`:** `PENDING_PAYMENT`, `CONFIRMED`, `PAYMENT_FAILED`.
+- **`paymentStatus`:** `PENDING`, `UNKNOWN`, `SUCCEEDED`, `FAILED`, `VOIDED`.
+  - `UNKNOWN`: Sonuç mutabakatla netleştiriliyor. İstemci "Ödeme doğrulanıyor" mesajı gösterir.
+  - `VOIDED`: Ödeme alınmadan iptal edildi. Order `PAYMENT_FAILED` olur. İstemci `FAILED` durumuyla aynı mesajı gösterir: "Ödeme tamamlanamadı, ücret alınmadı."
+
+## 5. Admin endpoint'leri
+
+Tüm Admin endpoint'leri `ADMIN` rolü gerektirir. Durum değiştiren isteklerde CSRF de gerekir.
+
+| Method | Endpoint | Amaç | Not |
+|---|---|---|---|
+| `POST` | `/admin/products` | Ürün oluşturma (+ `inventory` satırı) | |
+| `PATCH` | `/admin/products/{productId}` | Ürün güncelleme veya pasifleştirme | |
+| `POST` | `/admin/campaigns` | Kampanya oluşturma (`DRAFT`) | |
+| `PATCH` | `/admin/campaigns/{campaignId}` | Kampanya güncelleme (yalnızca `DRAFT`) | |
+| `POST` | `/admin/campaigns/{campaignId}/publish` | `DRAFT → PUBLISHED` | Geçersizse `409 CAMPAIGN_INVALID_TRANSITION` |
+| `POST` | `/admin/campaigns/{campaignId}/end` | `PUBLISHED`/`DRAFT → ENDED` (erken bitirme) | Audit log `CAMPAIGN_ENDED` |
+| `PUT` | `/admin/campaigns/{campaignId}/products/{productId}` | Kampanya fiyatı ve `maxQuantityPerCustomer` | `maxQuantityPerCustomer` dolu ve özellik kapalıysa `400 VALIDATION_FAILED` |
+| `POST` | `/admin/inventory/{productId}/adjustments` | Gerekçeli stok düzeltmesi: `{ "delta", "reason" }` | `Idempotency-Key` zorunlu; `reserved` altına düşerse `409 INVENTORY_ADJUSTMENT_CONFLICT` |
+| `GET` | `/admin/inventory` | Stok listesi | |
+| `GET` | `/admin/reservations` | Rezervasyon listesi ve filtreleri | |
+| `GET` | `/admin/orders` | Sipariş listesi ve filtreleri | |
+| `GET` | `/admin/payments` | Ödeme denemeleri; filtreler: `status`, `overdue=true` | Overdue tanımı: `Architecture.md` §6.10 |
+| `POST` | `/admin/payments/{paymentAttemptId}/reconcile` | Mutabakatı hemen tetikler (OPS-005) | Aşağıda |
+| `GET` | `/admin/operations/summary` | Operasyon özeti (overdue sayısı dahil) | |
+| `GET` | `/admin/events` | Outbox olay geçmişi | |
+| `POST` | `/admin/events/{eventId}/replay` | `DEAD_LETTER` olayını yeniden kuyruğa alır | Diğer durumlarda `409 EVENT_NOT_REPLAYABLE`; audit log |
+
+**`POST /admin/payments/{paymentAttemptId}/reconcile`:**
+
+- **Ön koşul:** Attempt `UNKNOWN` olmalı ve lease'i başka bir worker'da olmamalı.
+- **Çağrı:** Deadline geçmediyse `query` (`NOT_FOUND` ise aynı `paymentAttemptId` ile `authorize` yeniden gönderilir), geçtiyse `void`. Sonuç, worker ile aynı lease, token ve eşleme kurallarıyla uygulanır (`Architecture.md` §6.6, §6.6.1).
+- **Yanıt:** `200 { "paymentAttemptId", "outcome": "SUCCEEDED" | "FAILED" | "VOIDED" | "STILL_UNKNOWN", "nextReconcileAt" }`.
+- **Hatalar:** `404 PAYMENT_NOT_FOUND`, `409 PAYMENT_NOT_RECONCILABLE` (durum `UNKNOWN` değil), `409 RECONCILIATION_IN_PROGRESS` (lease başkasında).
+- **Audit:** `PAYMENT_RECONCILE_TRIGGERED`.
+- **Sınırlar:** Ödemeyi elle `FAILED` yapan veya stoğu elle serbest bırakan bir endpoint **yoktur**.
+- Tekrarlanan çağrı güvenlidir; `Idempotency-Key` gerekmez.
+
+**Simülatör senaryo kontrolü:**
+
+- Yalnızca `test` ve `demo` profillerinde: `PUT /admin/simulator/default-scenario` (`SUCCEED`, `FAIL`, `HOLD`).
+- Production profilinde bu endpoint bulunmaz.
+
+## 6. Pagination ve filtreleme
+
+- **MVP:** Offset sayfalama. `page` 0 tabanlıdır; `size` varsayılan 20, en fazla 100. Yanıt alanları: `items`, `page`, `size`, `totalElements`, `totalPages`.
+- **Keyset pagination**, Admin listeleri ölçüldükten sonra gerekirse eklenir (DEFERRED).
+- **Filtreler ve sıralama:** Allowlist dışındaki sort alanları reddedilir (`400 VALIDATION_FAILED`). Admin filtreleri tarih aralığı, durum ve ilgili entity ID'leriyle sınırlıdır.
+
+## 7. Hata sözleşmesi
+
+Problem Details (RFC 9457) biçimi kullanılır. Gövdede `code` ve `correlationId` alanları bulunur.
+
+```json
+{
+  "type": "https://flashforge.local/problems/insufficient-stock",
+  "title": "Insufficient stock",
+  "status": 409,
+  "detail": "Requested quantity is not available.",
+  "instance": "/api/v1/reservations",
+  "code": "INSUFFICIENT_STOCK",
+  "correlationId": "3bfc3b8d-6eae-4d36-9d63-8ab8c4db91a1"
+}
+```
+
+**Hata kataloğu** (tek yetkili liste):
+
+| `code` | HTTP | Endpoint | Anlamı |
+|---|---|---|---|
+| `VALIDATION_FAILED` | 400 | Tümü | Payload veya parametre geçersiz |
+| `IDEMPOTENCY_KEY_MISSING` | 400 | Idempotent endpoint'ler | `Idempotency-Key` header'ı yok |
+| `IDEMPOTENCY_KEY_INVALID` | 400 | Idempotent endpoint'ler | Anahtar formatı veya uzunluğu geçersiz |
+| `AUTHENTICATION_REQUIRED` | 401 | Korumalı endpoint'ler | Oturum yok veya süresi dolmuş |
+| `INVALID_CREDENTIALS` | 401 | `POST /auth/login` | Hatalı e-posta veya parola |
+| `ACCESS_DENIED` | 403 | `/admin/*` | Rol yetersiz |
+| `CSRF_TOKEN_INVALID` | 403 | Durum değiştiren istekler | CSRF token'ı eksik veya geçersiz |
+| `PRODUCT_NOT_FOUND` | 404 | Ürün endpoint'leri | |
+| `CAMPAIGN_NOT_FOUND` | 404 | Kampanya endpoint'leri | |
+| `RESERVATION_NOT_FOUND` | 404 | `GET /reservations/{id}`, `POST /orders` | Kayıt yok veya kullanıcının değil |
+| `ORDER_NOT_FOUND` | 404 | `GET /orders/{id}` | Kayıt yok veya kullanıcının değil |
+| `PAYMENT_NOT_FOUND` | 404 | Admin payments | |
+| `EVENT_NOT_FOUND` | 404 | Admin events | |
+| `INSUFFICIENT_STOCK` | 409 | `POST /reservations` | Kullanılabilir stok yetersiz |
+| `CUSTOMER_LIMIT_EXCEEDED` | 409 | `POST /reservations` | Müşteri başına limit aşıldı (CAM-003) |
+| `CAMPAIGN_NOT_ACTIVE` | 409 | `POST /reservations` | Kampanya rezervasyona açık değil veya ürün kampanyada değil |
+| `RESERVATION_EXPIRED` | 409 | `POST /orders` | Rezervasyonun süresi doldu |
+| `RESERVATION_NOT_ACTIVE` | 409 | `POST /orders` | Rezervasyon `ACTIVE` değil |
+| `IDEMPOTENCY_KEY_REUSED` | 409 | Idempotent endpoint'ler | Aynı anahtar farklı içerikle kullanıldı |
+| `INVENTORY_ADJUSTMENT_CONFLICT` | 409 | Stok düzeltme | Düzeltme, `on_hand` değerini `reserved` altına düşürür |
+| `CAMPAIGN_INVALID_TRANSITION` | 409 | Kampanya publish/end | Geçersiz kampanya durum geçişi |
+| `PAYMENT_NOT_RECONCILABLE` | 409 | Manuel mutabakat | Attempt `UNKNOWN` değil |
+| `RECONCILIATION_IN_PROGRESS` | 409 | Manuel mutabakat | Attempt şu anda bir worker'da |
+| `EVENT_NOT_REPLAYABLE` | 409 | Olay replay | Olay `DEAD_LETTER` değil |
+| `SERVICE_BUSY` | 503 | Tümü | Bağlantı havuzu dolu, kilit/statement zaman aşımı veya geçici DB hatası retry'dan sonra da sürüyor; `Retry-After: 1` ile döner |
+| `INTERNAL_ERROR` | 500 | Tümü | Beklenmeyen hata; detay loglanır, yanıtta gösterilmez |
+
+**Kodlar hakkında:**
+
+- `422` kullanılmaz: biçim hataları `400`, durum veya iş kuralı çakışmaları `409` döner.
+- `429` (rate limit) MVP kapsamı dışındadır.
+- **`503 SERVICE_BUSY` sonrası istemci davranışı:** Aynı `Idempotency-Key` ile tekrar denemek güvenlidir, çünkü başarısız transaction hiçbir kayıt bırakmaz.
+
+## 8. Güvenlik ve istemci davranışı
+
+- Admin endpoint'leri `ADMIN` rolü gerektirir. Storefront sorgularında sahiplik kontrolü yapılır ve yetkisiz erişimde `404` döner.
+- Frontend ile API aynı origin'den sunulur; CORS kapalıdır (ADR-012).
+- Frontend hiçbir gizli anahtar taşımaz. Oturum cookie'si JavaScript tarafından okunamaz.
+- Correlation ID, loglar ve trace'lerle ilişkilendirilir.
+
+## 9. OpenAPI
+
+- Spring Boot API sözleşmesi OpenAPI 3 biçiminde yayımlanır.
+- DTO'lar, validation kuralları, hata yanıtları ve auth gereksinimleri şemada gösterilir.
+- OpenAPI dokümanı ile bu belge birlikte güncel tutulur. Mümkün olduğunda CI'da drift kontrolü yapılır.
+
+## 10. API kararları
+
+| Konu | Öneri | Durum |
+|---|---|---|
+| `POST /reservations`, `POST /orders` yanıt kodu | `201 Created` + `Location` | PROPOSED |
+| Kimlik doğrulama | Session cookie + CSRF (ADR-012) | ACCEPTED |
+| Idempotency kapsamı ve saklama süresi | `(scope, principal, key)`, 24 saat (ADR-007) | ACCEPTED |
+| Rezervasyon kapsamı | Tek ürün, `1 ≤ quantity ≤ 5` | PROPOSED |
+| Para formatı | JSON string | PROPOSED |
+| Pagination | Offset (`size` ≤ 100); keyset ileride | PROPOSED |
+| Simülatör senaryo kontrolü | Yalnızca test/demo profilinde Admin endpoint'i + `scenario_overrides` | PROPOSED |
+| Admin event replay | Yalnızca `DEAD_LETTER`; audit log; ek onay adımı yok | PROPOSED |
+| Rate limit (login dahil) | MVP dışı | DEFERRED |

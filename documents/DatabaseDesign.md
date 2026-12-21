@@ -1,0 +1,510 @@
+# FlashForge — Database Design
+
+**Doküman durumu:** Taslak / Mantıksal model
+**Sürüm:** 0.4
+**Son güncelleme:** 21.12.2026 (v0.4: `payment_attempts.authorization_started_at`, `authorize_request_count`; iki tabloda `locked_at`; T6' index'i)
+**Primary database:** PostgreSQL
+
+> Bu belge mantıksal tasarımdır; doğrudan production migration değildir. Kolon tipleri, nullable kuralları, silme davranışları ve index'ler migration yazılmadan önce gözden geçirilir ve integration testlerle doğrulanır. ADR-006–ADR-012'ye dayanan kurallar 21.12.2026 itibarıyla **ACCEPTED**'tır.
+
+## 1. Tasarım ilkeleri
+
+1. **Tek doğruluk kaynağı:** PostgreSQL stok miktarının tek doğruluk kaynağıdır.
+2. **Stok alanları:**
+   - `on_hand_quantity`: satılabilir toplam miktar.
+   - `reserved_quantity`: aktif rezervasyonlar ve sonucu bekleyen ödemeler için geçici olarak ayrılmış miktar.
+3. **Kullanılabilir stok** `on_hand_quantity - reserved_quantity` olarak hesaplanır; ayrı bir kolon olarak saklanmaz.
+4. **Stok sınırları:** `reserved_quantity` hiçbir zaman negatif olamaz ve `on_hand_quantity` değerini aşamaz.
+5. **Stok ayırma** koşullu atomik SQL ile ve transaction içinde yapılır.
+6. **Durum geçişleri** yalnızca bir kez uygulanabilir.
+   - Geçerli durumlar ve geçişler `Architecture.md` §6.0'da tanımlıdır (ADR-006).
+   - Her geçiş, `WHERE status IN (...)` koşullu UPDATE ile yapılır.
+   - Durum kolonları, izinli değerleri sınırlayan bir `CHECK` kısıtı taşır.
+7. **Tutarlar** `NUMERIC(12,2)` ve Java tarafında `BigDecimal` ile yönetilir; `float/double` kullanılmaz.
+8. **Zaman alanları** `TIMESTAMPTZ` tipindedir.
+   - Değerler **PostgreSQL sunucu saatinden** üretilir (ADR-009).
+   - Kilitli satır üzerindeki kararlar ve yazılan zamanlar `clock_timestamp()` kullanır.
+   - Tarama ve claim sorguları `statement_timestamp()` kullanır.
+   - `now()` kullanılmaz.
+9. **Kampanya stoğu (MVP):**
+   - Kampanyalar ayrı bir stok kotası tutmaz. Bir flash sale'in satılabilir stoğu, ürünün `inventory` bakiyesidir.
+   - Zamanı çakışan kampanyalar aynı bakiyeyi paylaşır.
+   - Kampanyasız satış MVP kapsamı dışındadır; her rezervasyonun bir kampanyası vardır.
+   - Kampanyaya ayrılmış kota ileri aşamadır (DEFERRED).
+10. **Yazma yolu:**
+    - `inventory`, `reservations`, `reservation_items`, `orders`, `order_items`, `payment_attempts`, `customer_campaign_quotas`, `idempotency_records`, `outbox_events` ve `audit_logs` tablolarına **yalnızca JDBC** ile yazılır.
+    - `products`, `campaigns`, `campaign_products` ve `users` tablolarına JPA ile yazılabilir.
+    - Bir tabloya iki yoldan yazılmaz (ADR-011).
+11. **İzolasyon:** READ COMMITTED (ADR-011, `Architecture.md` §9.2).
+
+## 2. Ana ilişkiler
+
+```mermaid
+erDiagram
+    USERS ||--o{ RESERVATIONS : owns
+    USERS ||--o{ ORDERS : owns
+    USERS ||--o{ IDEMPOTENCY_RECORDS : scopes
+    USERS ||--o{ AUDIT_LOGS : acts
+    PRODUCTS ||--o{ CAMPAIGN_PRODUCTS : appears_in
+    CAMPAIGNS ||--o{ CAMPAIGN_PRODUCTS : contains
+    PRODUCTS ||--|| INVENTORY : has
+    CAMPAIGNS ||--o{ RESERVATIONS : sells
+    RESERVATIONS ||--|| RESERVATION_ITEMS : contains
+    PRODUCTS ||--o{ RESERVATION_ITEMS : reserved
+    RESERVATIONS ||--o| ORDERS : creates
+    ORDERS ||--|{ ORDER_ITEMS : contains
+    PRODUCTS ||--o{ ORDER_ITEMS : sold_as
+    ORDERS ||--|| PAYMENT_ATTEMPTS : has
+    USERS ||--o{ CUSTOMER_CAMPAIGN_QUOTAS : holds
+```
+
+**Diyagramda bilinçli olarak gösterilmeyenler:**
+
+- `outbox_events` tablosunun `aggregate_id` alanı polimorfiktir ve hiçbir tabloya foreign key ile bağlanmaz (§3.11).
+- `payment_simulator` şeması çekirdek tablolarla ilişkili değildir (§3.16).
+
+## 3. Tablolar
+
+### 3.1 `products`
+
+| Alan | Tip | Kural |
+|---|---|---|
+| `id` | UUID PK | |
+| `sku` | VARCHAR(64) UNIQUE NOT NULL | |
+| `name` | VARCHAR(200) NOT NULL | |
+| `description` | TEXT NULL | |
+| `unit_price` | NUMERIC(12,2) NOT NULL | `CHECK (unit_price >= 0)` |
+| `currency` | CHAR(3) NOT NULL | ISO 4217 |
+| `status` | VARCHAR(16) NOT NULL | `CHECK (status IN ('ACTIVE','INACTIVE','ARCHIVED'))` |
+| `created_at`, `updated_at` | TIMESTAMPTZ NOT NULL | |
+
+Ürünler fiziksel olarak silinmez; geçmiş siparişleri korumak için pasifleştirilir.
+
+### 3.2 `campaigns`
+
+| Alan | Tip | Kural |
+|---|---|---|
+| `id` | UUID PK | |
+| `name` | VARCHAR(200) NOT NULL | |
+| `starts_at` | TIMESTAMPTZ NOT NULL | |
+| `ends_at` | TIMESTAMPTZ NOT NULL | `CHECK (ends_at > starts_at)` |
+| `status` | VARCHAR(16) NOT NULL | `CHECK (status IN ('DRAFT','PUBLISHED','ENDED'))` |
+| `created_at`, `updated_at` | TIMESTAMPTZ NOT NULL | |
+
+- **İzinli geçişler:**
+  - `DRAFT → PUBLISHED`: yayınlama; en az bir kampanya ürünü gerekir.
+  - `PUBLISHED → ENDED`: erken bitirme.
+  - `DRAFT → ENDED`: taslağı kapatma.
+- `CANCELLED` durumu ve kampanya iptali MVP kapsamı dışındadır.
+- **Etkin durum** (`SCHEDULED` / `ACTIVE` / `ENDED`) saklanmaz; zaman aralığından türetilir (`Architecture.md` §6.11).
+- **Rezervasyona açık olma koşulu:** `status = 'PUBLISHED' AND starts_at <= clock_timestamp() AND clock_timestamp() < ends_at`.
+
+### 3.3 `campaign_products`
+
+| Alan | Tip | Kural |
+|---|---|---|
+| `campaign_id` | UUID FK → campaigns NOT NULL | |
+| `product_id` | UUID FK → products NOT NULL | |
+| `sale_price` | NUMERIC(12,2) NOT NULL | `CHECK (sale_price >= 0)` |
+| `max_quantity_per_customer` | INTEGER NULL | `CHECK (max_quantity_per_customer IS NULL OR max_quantity_per_customer > 0)` |
+| `created_at` | TIMESTAMPTZ NOT NULL | |
+
+- PK: `(campaign_id, product_id)`.
+- `max_quantity_per_customer = NULL`, "limit yok" demektir.
+- `flashforge.campaign.customer-limit.enabled = false` iken (CAM-003 tamamlanana kadar), Admin API dolu bir değeri `400 VALIDATION_FAILED` ile reddeder.
+- Bu tabloda ayrı bir stok miktarı yoktur (bkz. §1, madde 9).
+- Açık ürün kuralı: Kampanya fiyatının normal fiyatı aşıp aşamayacağı (CAM-002).
+
+### 3.4 `inventory`
+
+| Alan | Tip | Kural |
+|---|---|---|
+| `product_id` | UUID PK, FK → products | |
+| `on_hand_quantity` | BIGINT NOT NULL | `CHECK (on_hand_quantity >= 0)` |
+| `reserved_quantity` | BIGINT NOT NULL DEFAULT 0 | `CHECK (reserved_quantity >= 0)`, `CHECK (reserved_quantity <= on_hand_quantity)` |
+| `updated_at` | TIMESTAMPTZ NOT NULL | |
+
+- Tabloda `version` kolonu **yoktur**. Tablo JDBC ile yazılır ve Hibernate optimistic locking kullanılmaz (ADR-011).
+- **Atomik rezervasyon:**
+
+```sql
+UPDATE inventory
+SET reserved_quantity = reserved_quantity + :quantity,
+    updated_at = clock_timestamp()
+WHERE product_id = :productId
+  AND on_hand_quantity - reserved_quantity >= :quantity;
+```
+
+  Etkilenen satır `1` değilse stok yetersizdir (`INSUFFICIENT_STOCK`).
+- **Satış kesinleşirse (T4):** `on_hand_quantity` ve `reserved_quantity` satılan miktar kadar azaltılır.
+- **Serbest bırakmada (T3, T5, T7):** Yalnızca `reserved_quantity` azaltılır.
+- **Admin düzeltmesi:**
+
+```sql
+UPDATE inventory
+SET on_hand_quantity = on_hand_quantity + :delta,
+    updated_at = clock_timestamp()
+WHERE product_id = :productId
+  AND on_hand_quantity + :delta >= reserved_quantity;
+```
+
+  `0` satır dönerse `409 INVENTORY_ADJUSTMENT_CONFLICT`.
+
+### 3.5 `reservations`
+
+| Alan | Tip | Kural |
+|---|---|---|
+| `id` | UUID PK | |
+| `customer_id` | UUID FK → users NOT NULL | Kimliği doğrulanmış principal'dan alınır; istemciden asla alınmaz |
+| `campaign_id` | UUID FK → campaigns NOT NULL | Kampanyasız satış MVP dışıdır |
+| `status` | VARCHAR(20) NOT NULL | `CHECK (status IN ('ACTIVE','PAYMENT_PENDING','CONFIRMED','EXPIRED','RELEASED'))` |
+| `expires_at` | TIMESTAMPTZ NOT NULL | `clock_timestamp() + ttl`; yalnızca `ACTIVE` durumunda anlamlıdır |
+| `correlation_id` | VARCHAR(64) NULL | Oluşturan isteğin correlation ID'si |
+| `created_at`, `updated_at` | TIMESTAMPTZ NOT NULL | |
+
+- Geçişler `Architecture.md` §6.0'a göre yapılır.
+- Ödeme sonucundaki belirsizlik rezervasyonda tutulmaz; `payment_attempts.status = 'UNKNOWN'` alanındadır.
+- T2, satırı önce `FOR UPDATE` ile kilitler, sonra koşullu geçişi yapar (ADR-009).
+- Bir rezervasyon için birden fazla sipariş oluşması iki katmanda engellenir: T2'nin koşullu geçişi ve `orders.reservation_id UNIQUE` kısıtı.
+
+### 3.6 `reservation_items`
+
+| Alan | Tip | Kural |
+|---|---|---|
+| `id` | UUID PK | |
+| `reservation_id` | UUID FK → reservations NOT NULL | `UNIQUE` (MVP tek ürün) |
+| `product_id` | UUID FK → products NOT NULL | |
+| `quantity` | INTEGER NOT NULL | `CHECK (quantity >= 1)` |
+| `unit_price` | NUMERIC(12,2) NOT NULL | Kampanya fiyatı snapshot'ı |
+| `currency` | CHAR(3) NOT NULL | |
+
+- Miktarın üst sınırı (`flashforge.reservation.max-quantity`, varsayılan 5) konfigüre edilebilir olduğu için uygulamada denetlenir. DB yalnızca alt sınırı (`>= 1`) zorlar.
+- Çok ürünlü rezervasyon ileride eklenirse `UNIQUE (reservation_id)` kaldırılır ve `inventory` kilitleri `product_id` sırasıyla alınır.
+
+### 3.7 `orders`
+
+| Alan | Tip | Kural |
+|---|---|---|
+| `id` | UUID PK | |
+| `order_number` | VARCHAR(32) UNIQUE NOT NULL | Kullanıcıya gösterilen numara |
+| `reservation_id` | UUID UNIQUE FK → reservations NOT NULL | |
+| `customer_id` | UUID FK → users NOT NULL | Rezervasyonun `customer_id` değeriyle aynıdır |
+| `status` | VARCHAR(20) NOT NULL | `CHECK (status IN ('PENDING_PAYMENT','CONFIRMED','PAYMENT_FAILED'))` |
+| `total_amount` | NUMERIC(12,2) NOT NULL | `CHECK (total_amount >= 0)` |
+| `currency` | CHAR(3) NOT NULL | |
+| `created_at`, `updated_at` | TIMESTAMPTZ NOT NULL | |
+
+MVP'de sipariş iptali yoktur.
+
+### 3.8 `order_items`
+
+| Alan | Tip | Kural |
+|---|---|---|
+| `id` | UUID PK | |
+| `order_id` | UUID FK → orders NOT NULL | |
+| `product_id` | UUID FK → products NOT NULL | |
+| `quantity` | INTEGER NOT NULL | `CHECK (quantity >= 1)` |
+| `unit_price` | NUMERIC(12,2) NOT NULL | Rezervasyon snapshot'ından kopyalanır |
+| `line_total` | NUMERIC(12,2) NOT NULL | |
+
+### 3.9 `payment_attempts`
+
+| Alan | Tip | Kural |
+|---|---|---|
+| `id` | UUID PK | Simülatörde idempotency anahtarı |
+| `order_id` | UUID FK → orders NOT NULL | |
+| `attempt_number` | INTEGER NOT NULL | `UNIQUE (order_id, attempt_number)`; MVP'de `1` |
+| `provider` | VARCHAR(32) NOT NULL | MVP'de `SIMULATED` |
+| `status` | VARCHAR(16) NOT NULL | `CHECK (status IN ('PENDING','UNKNOWN','SUCCEEDED','FAILED','VOIDED'))` |
+| `amount` | NUMERIC(12,2) NOT NULL | |
+| `currency` | CHAR(3) NOT NULL | |
+| `failure_code` | VARCHAR(64) NULL | Yalnızca `FAILED` |
+| `next_reconcile_at` | TIMESTAMPTZ NULL | `UNKNOWN` iken zorunlu |
+| `reconcile_deadline_at` | TIMESTAMPTZ NULL | `UNKNOWN` iken zorunlu; `UNKNOWN` başlangıcı + 15 dk |
+| `reconcile_attempts` | INTEGER NOT NULL DEFAULT 0 | |
+| `last_reconcile_error` | VARCHAR(500) NULL | Secret içermez |
+| `authorization_started_at` | TIMESTAMPTZ NULL | İlk gönderim kaydı (D0, `Architecture.md` §6.3). `NULL` = ödeme hiç gönderilmedi (A0). Bir kez yazılır, değişmez |
+| `authorize_request_count` | INTEGER NOT NULL DEFAULT 0 | Aynı ID ile gönderilen `authorize` isteği sayısı (handler + yeniden teslim + mutabakat) |
+| `locked_by` | VARCHAR(100) NULL | Lease sahiplik token'ı, claim başına benzersiz: `<instanceId>:<uuid>` (ADR-010) |
+| `locked_at` | TIMESTAMPTZ NULL | Lease başlangıcı (claim anı, `clock_timestamp()`) |
+| `locked_until` | TIMESTAMPTZ NULL | Lease sonu; yalnızca token sahibi yenileyebilir |
+| `correlation_id` | VARCHAR(64) NULL | |
+| `created_at`, `updated_at` | TIMESTAMPTZ NOT NULL | |
+
+```sql
+CHECK (status <> 'UNKNOWN' OR (next_reconcile_at IS NOT NULL AND reconcile_deadline_at IS NOT NULL))
+CHECK ((locked_by IS NULL) = (locked_until IS NULL) AND (locked_by IS NULL) = (locked_at IS NULL))
+CHECK (status <> 'FAILED' OR failure_code IS NOT NULL)
+CHECK (status = 'PENDING' OR authorization_started_at IS NOT NULL)        -- gönderilmemiş attempt PENDING dışına çıkamaz
+CHECK ((authorization_started_at IS NULL) = (authorize_request_count = 0))
+```
+
+- `VOIDED` durumunda `failure_code` NULL'dur.
+- Terminal geçişler (T4, T5, T7) lease alanlarını temizler.
+- `authorization_started_at` ile `authorize_request_count` handler'daki D0 transaction'ında yazılır. Mutabakattaki yeniden `authorize` yalnızca sayacı artırır (`Architecture.md` §6.6).
+- Mutabakattaki tüm yazımlar `locked_by = :leaseToken` koşulunu taşır. Lease yenileme ayrıca `locked_until > clock_timestamp()` koşulunu taşır; süresi dolmuş bir lease hiçbir zaman yeniden canlandırılmaz.
+- Gerçek kart bilgisi veya hassas ödeme verisi saklanmaz.
+
+### 3.10 `idempotency_records`
+
+| Alan | Tip | Kural |
+|---|---|---|
+| `id` | UUID PK | |
+| `scope` | VARCHAR(64) NOT NULL | `CREATE_RESERVATION`, `CREATE_ORDER`, `ADJUST_INVENTORY` |
+| `principal_id` | UUID FK → users NOT NULL | |
+| `idempotency_key` | VARCHAR(255) NOT NULL | `CHECK (char_length(idempotency_key) BETWEEN 1 AND 255)` |
+| `request_hash` | CHAR(64) NOT NULL | Kanonik request body'nin SHA-256 hex değeri (path parametreleri dahil) |
+| `response_status` | SMALLINT NULL | INSERT anında NULL; commit anında dolu olmak zorunda |
+| `response_body` | JSONB NULL | INSERT anında NULL; commit anında dolu olmak zorunda |
+| `created_at` | TIMESTAMPTZ NOT NULL | |
+| `expires_at` | TIMESTAMPTZ NOT NULL | `created_at + 24 saat` |
+
+**Kısıtlar ve kurallar (ADR-007):**
+
+- `UNIQUE (scope, principal_id, idempotency_key)`.
+- **Claim:** `INSERT ... ON CONFLICT (scope, principal_id, idempotency_key) DO NOTHING`. Bu, iş transaction'ının ilk yazma işlemidir.
+- **Tamamlama:** `UPDATE ... SET response_status, response_body WHERE id = :id`. Aynı transaction'da, commit'ten önce yapılır.
+- **`state` kolonu yoktur.** Commit edilmiş bir kaydın varlığı, işlemin başarıyla tamamlandığı anlamına gelir.
+- **Commit anı garantisi:**
+  - **Uygulama katmanı:** Yalnızca `IdempotentCommandExecutor` şablonu bu tabloya yazar.
+  - **Veritabanı katmanı:** Bir constraint trigger yanıt alanlarını commit anında denetler:
+
+```sql
+CREATE CONSTRAINT TRIGGER idempotency_response_required
+AFTER INSERT ON idempotency_records
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION assert_idempotency_response_present();
+-- Fonksiyon satırı NEW'den değil, id ile yeniden okur:
+--   SELECT response_status, response_body FROM idempotency_records WHERE id = NEW.id;
+-- Satır hâlâ mevcutsa ve alanlardan biri NULL ise exception fırlatır.
+```
+
+  Doğrulama noktası: Fonksiyonun commit anında satırın güncel hâlini gördüğü, DB-008'de integration testiyle kanıtlanır (`TestingStrategy.md` §3.3, I-11). Test başarısız olursa alternatif tasarım değerlendirilir: Yanıt sütunlarını NOT NULL yapıp kaydı sona insert etmek. Bu alternatifin ödünleşimi ADR-007'dedir.
+- **Hata durumu:** İş hatası veya beklenmeyen hata olursa transaction geri alınır ve kayıt kalmaz.
+- **Saklama süresi:** Kayıtlar 24 saat saklanır. Cleanup worker (OPS-006) süresi dolmuş kayıtları siler:
+  `DELETE ... WHERE id IN (SELECT id ... WHERE expires_at < statement_timestamp() LIMIT 1000 FOR UPDATE SKIP LOCKED)`.
+  Kayıt tabloda durduğu sürece replay edilir.
+
+### 3.11 `outbox_events`
+
+| Alan | Tip | Kural |
+|---|---|---|
+| `id` | UUID PK | Event ID |
+| `aggregate_type` | VARCHAR(32) NOT NULL | `CHECK (aggregate_type IN ('RESERVATION','ORDER','PAYMENT','INVENTORY'))` |
+| `aggregate_id` | UUID NOT NULL | Polimorfik; **FK yoktur** |
+| `event_type` | VARCHAR(64) NOT NULL | `Architecture.md` §6.9'daki tiplerden biri (`CHECK` ile sınırlanır) |
+| `schema_version` | INTEGER NOT NULL | |
+| `payload` | JSONB NOT NULL | Kişisel veri, secret veya ödeme bilgisi içermez |
+| `correlation_id` | VARCHAR(64) NULL | |
+| `status` | VARCHAR(20) NOT NULL | `CHECK (status IN ('PENDING','PROCESSING','PROCESSED','RETRY_SCHEDULED','DEAD_LETTER'))` |
+| `attempt_count` | INTEGER NOT NULL DEFAULT 0 | Claim anında artırılır |
+| `next_attempt_at` | TIMESTAMPTZ NOT NULL | Insert'te `clock_timestamp()` |
+| `locked_by` | VARCHAR(100) NULL | Lease sahiplik token'ı, claim başına benzersiz |
+| `locked_at` | TIMESTAMPTZ NULL | Lease başlangıcı |
+| `locked_until` | TIMESTAMPTZ NULL | Lease sonu |
+| `created_at`, `updated_at` | TIMESTAMPTZ NOT NULL | |
+| `processed_at` | TIMESTAMPTZ NULL | |
+| `last_error` | VARCHAR(1000) NULL | Secret içermez |
+
+```sql
+CHECK (status <> 'PROCESSING' OR (locked_by IS NOT NULL AND locked_at IS NOT NULL AND locked_until IS NOT NULL))
+CHECK ((locked_by IS NULL) = (locked_until IS NULL) AND (locked_by IS NULL) = (locked_at IS NULL))
+CHECK (status <> 'PROCESSED' OR processed_at IS NOT NULL)
+```
+
+- `aggregate_version` kolonu kaldırılmıştır. MVP'deki handler'lar olay sırasına bağlı değildir (`Architecture.md` §6.8).
+- Claim, completion ve retry SQL'leri `Architecture.md` §6.8'dedir.
+
+### 3.12 `audit_logs`
+
+| Alan | Tip | Kural |
+|---|---|---|
+| `id` | UUID PK | |
+| `actor_user_id` | UUID FK → users NULL | NULL = sistem/worker |
+| `action` | VARCHAR(64) NOT NULL | `INVENTORY_ADJUSTED`, `PAYMENT_RECONCILE_TRIGGERED`, `OUTBOX_EVENT_REPLAYED`, `CAMPAIGN_ENDED` vb. |
+| `entity_type` | VARCHAR(32) NOT NULL | |
+| `entity_id` | UUID NOT NULL | |
+| `reason` | TEXT NULL | Stok düzeltmesinde zorunlu (uygulama kuralı) |
+| `metadata` | JSONB NULL | Hassas olmayan ek bilgi |
+| `correlation_id` | VARCHAR(64) NULL | |
+| `created_at` | TIMESTAMPTZ NOT NULL | |
+
+### 3.13 `customer_campaign_quotas` (CAM-003)
+
+Bu tablo, müşteri başına kampanya limitini eşzamanlılığa karşı güvenli biçimde zorlar. "Önce say, sonra ekle" yöntemi eşzamanlı isteklerde limiti aştırır; bu da overselling ile aynı türden bir yarıştır.
+
+| Alan | Tip | Kural |
+|---|---|---|
+| `campaign_id` | UUID FK → campaigns NOT NULL | |
+| `product_id` | UUID FK → products NOT NULL | |
+| `customer_id` | UUID FK → users NOT NULL | Principal'dan alınır |
+| `held_quantity` | BIGINT NOT NULL | `CHECK (held_quantity >= 0)` |
+| `updated_at` | TIMESTAMPTZ NOT NULL | |
+
+PK: `(campaign_id, product_id, customer_id)`.
+
+**T1 — kota inventory'den önce, aynı transaction'da güncellenir:**
+
+```sql
+INSERT INTO customer_campaign_quotas AS q (campaign_id, product_id, customer_id, held_quantity, updated_at)
+VALUES (:campaignId, :productId, :customerId, :quantity, clock_timestamp())
+ON CONFLICT (campaign_id, product_id, customer_id)
+DO UPDATE SET held_quantity = q.held_quantity + EXCLUDED.held_quantity,
+              updated_at = EXCLUDED.updated_at
+WHERE q.held_quantity + EXCLUDED.held_quantity <= :limit;
+```
+
+- Limit `NULL` ise kota satırı yazılmaz.
+- `:quantity > :limit` ise istek bu SQL'den önce reddedilir.
+- `0` satır dönerse `409 CUSTOMER_LIMIT_EXCEEDED` döner ve transaction geri alınır.
+- **T3, T5, T7:** Kota, stoğun serbest bırakıldığı transaction'da aynı miktar kadar azaltılır. **T4'te kota değişmez**, çünkü satın alınan ürün limite sayılmaya devam eder.
+
+### 3.14 `users` (DB-012)
+
+| Alan | Tip | Kural |
+|---|---|---|
+| `id` | UUID PK | |
+| `email` | VARCHAR(254) NOT NULL | `UNIQUE (lower(email))` |
+| `password_hash` | VARCHAR(255) NOT NULL | `DelegatingPasswordEncoder` formatı (`{bcrypt}...`) |
+| `display_name` | VARCHAR(100) NOT NULL | |
+| `role` | VARCHAR(16) NOT NULL | `CHECK (role IN ('CUSTOMER','ADMIN'))` |
+| `enabled` | BOOLEAN NOT NULL DEFAULT true | |
+| `created_at`, `updated_at` | TIMESTAMPTZ NOT NULL | |
+
+- MVP'de müşteri kendi kendine kayıt olamaz. Demo hesapları seed mekanizmasıyla oluşturulur; seed migration'dan ayrıdır.
+- Kullanıcılar fiziksel olarak silinmez; `enabled = false` yapılır.
+
+### 3.15 Spring Session tabloları (DB-012)
+
+- `spring_session` ve `spring_session_attributes` tabloları kullanılır.
+- Şema, Spring Session JDBC'nin PostgreSQL betiğinden **kullanılan sürüme uygun olarak** Flyway migration'ına alınır.
+- Spring Session'ın şemayı otomatik oluşturması (`initialize-schema`) kapatılır.
+- Süresi dolan oturumlar Spring Session'ın kendi cleanup görevine bırakılır.
+
+### 3.16 `payment_simulator.simulated_payments` (DB-013, ADR-008)
+
+| Alan | Tip | Kural |
+|---|---|---|
+| `payment_attempt_id` | UUID PK | Çekirdek tabloya FK yoktur (ayrı sistem) |
+| `status` | VARCHAR(16) NOT NULL | `CHECK (status IN ('PENDING','SUCCEEDED','FAILED','VOIDED'))` |
+| `amount` | NUMERIC(12,2) NULL | Void tombstone'unda NULL |
+| `currency` | CHAR(3) NULL | Void tombstone'unda NULL |
+| `failure_code` | VARCHAR(64) NULL | |
+| `authorize_calls` | INTEGER NOT NULL DEFAULT 0 | Bu ID için alınan `authorize` isteği sayısı; yalnızca gözlem/test içindir, kararı etkilemez (ADR-008 §5a). Tombstone'da 0 ile başlar |
+| `created_at`, `updated_at` | TIMESTAMPTZ NOT NULL | |
+
+- `authorize`: `INSERT ... ON CONFLICT (payment_attempt_id) DO UPDATE SET authorize_calls = simulated_payments.authorize_calls + 1 RETURNING *`. İlk insert'te `authorize_calls = 1`. Çakışma kolu durum ve tutar alanlarına dokunmaz.
+
+**`payment_simulator.scenario_overrides`** (yalnızca test/demo):
+
+| Alan | Tip | Kural |
+|---|---|---|
+| `payment_attempt_id` | UUID PK | |
+| `outcome` | VARCHAR(16) NOT NULL | `SUCCEED`, `FAIL`, `HOLD` |
+| `failure_code` | VARCHAR(64) NULL | |
+
+Bu şemaya yalnızca simülatörün kendi bağlantı havuzu yazar. Atomik işlemlerin SQL'i `Architecture.md` §6.7'dedir.
+
+## 4. Index ve constraint'ler
+
+| Index | Amaç |
+|---|---|
+| `products(sku)` UNIQUE | |
+| `users(lower(email))` UNIQUE | Giriş |
+| `campaign_products` PK `(campaign_id, product_id)` | |
+| `reservations(expires_at) WHERE status = 'ACTIVE'` | Expiry taraması (T3) |
+| `reservations(customer_id, created_at DESC)` | Müşteri rezervasyon listesi |
+| `reservation_items(reservation_id)` UNIQUE | MVP tek ürün |
+| `orders(order_number)` UNIQUE, `orders(reservation_id)` UNIQUE | |
+| `orders(customer_id, created_at DESC)` | Müşteri sipariş listesi |
+| `payment_attempts(order_id, attempt_number)` UNIQUE | |
+| `payment_attempts(next_reconcile_at) WHERE status = 'UNKNOWN'` | Mutabakat claim'i |
+| `payment_attempts(reconcile_deadline_at) WHERE status = 'UNKNOWN'` | Overdue sorgusu ve metrik |
+| `payment_attempts(authorization_started_at) WHERE status = 'PENDING' AND authorization_started_at IS NOT NULL` | Stale PENDING taraması (T6') |
+| `payment_attempts(created_at) WHERE status = 'PENDING' AND authorization_started_at IS NULL` | Gönderilmemiş attempt metriği (`flashforge_payment_not_dispatched_oldest_age_seconds`) |
+| `idempotency_records(scope, principal_id, idempotency_key)` UNIQUE | |
+| `idempotency_records(expires_at)` | Cleanup |
+| `outbox_events(next_attempt_at) WHERE status IN ('PENDING','RETRY_SCHEDULED')` | Outbox claim'i |
+| `outbox_events(locked_until) WHERE status = 'PROCESSING'` | Lease'i dolmuş kayıtların geri alınması |
+| `outbox_events(aggregate_type, aggregate_id)` | Admin olay geçmişi |
+
+- **FK silme politikası:** Tüm FK'ler `ON DELETE RESTRICT`'tir. Geçmiş kayıtlar silinmez.
+- **Index tasarımının dayandığı kural:** Tarama sorguları `statement_timestamp()` kullanır. Bu fonksiyon volatile olmadığı için index koşulunda kullanılabilir. `clock_timestamp()` yalnızca kilitli tek satır kararlarında kullanılır.
+- Index kararları DB-011'de `EXPLAIN` ile doğrulanır.
+
+## 5. Transaction senaryoları (veritabanı açısından)
+
+Tam liste ve kilit sırası `Architecture.md` §6.0 ve §8'dedir.
+
+**T1 — Rezervasyon oluşturma:**
+
+1. Idempotency claim yapılır. `0` satır dönerse mevcut kayıt okunur; replay edilir veya `409` döner.
+2. Kampanya ve ürün koşulu okunur (kilit alınmaz).
+3. (CAM-003) Kota upsert edilir.
+4. Inventory koşullu UPDATE edilir.
+5. Reservation (`expires_at = clock_timestamp() + ttl`) ve item eklenir.
+6. Outbox kaydı eklenir.
+7. Idempotency kaydı tamamlanır ve commit edilir.
+
+**T2 — Sipariş oluşturma:**
+
+1. Idempotency claim yapılır.
+2. `SELECT ... FOR UPDATE` (sahiplik koşuluyla).
+3. `UPDATE ... WHERE status = 'ACTIVE' AND expires_at > clock_timestamp()`.
+4. Order, item ve attempt (`PENDING`) eklenir.
+5. Outbox kaydı eklenir.
+6. Idempotency kaydı tamamlanır ve commit edilir.
+
+**T3 / T5 / T7 — Serbest bırakma:**
+
+1. Kapı geçişi yapılır.
+2. Kapı `1` satır etkilediyse kota (CAM-003) ve `reserved_quantity` azaltılır.
+3. Outbox kaydı eklenir ve commit edilir.
+
+**T4 — Satış:**
+
+1. Attempt kapısı.
+2. Order ve reservation `CONFIRMED` yapılır; ikisinin de `1` satır etkilemesi zorunludur.
+3. `on_hand_quantity` ve `reserved_quantity` azaltılır.
+4. Outbox kaydı eklenir ve commit edilir.
+
+**Belirsiz sonuç:** Belirsiz bir ödeme sonucu `UNKNOWN` olarak saklanır. Rezervasyon; kesin bir sonuç, simülatörün `VOIDED` cevabı veya `ALREADY_*` cevabı gelmeden serbest bırakılmaz (ADR-006).
+
+## 6. Açık veritabanı kararları
+
+| Konu | Öneri | Durum |
+|---|---|---|
+| Kimlik modeli | `users` tablosu + Spring Session JDBC (ADR-012) | ACCEPTED |
+| Rezervasyon TTL | 10 dk (aralık 1–30) | PROPOSED |
+| Idempotency saklama süresi | 24 saat (ADR-007) | ACCEPTED |
+| Deferred constraint trigger | Commit anında yanıt alanı denetimi | ACCEPTED (ADR-007); DB-008 testiyle doğrulanacak |
+| Çok depolu stok | MVP'de tek bakiye | DEFERRED |
+| Outbox payload şeması evrimi | `schema_version` + geriye uyumlu alan ekleme | PROPOSED |
+| Audit log saklama süresi | Belirlenmedi | TBD |
+| Kampanya fiyatının normal fiyatı aşması | Belirlenmedi | TBD (CAM-002) |
+
+## 7. Migration sırası ve kuralları
+
+| Sıra | Migration içeriği | Görev |
+|---|---|---|
+| 1 | `users`, Spring Session tabloları | DB-012 |
+| 2 | `products`, `campaigns`, `campaign_products` | DB-003 |
+| 3 | `inventory` | DB-004 |
+| 4 | `reservations`, `reservation_items` | DB-005 |
+| 5 | `orders`, `order_items` | DB-006 |
+| 6 | `payment_attempts` | DB-007 |
+| 7 | `idempotency_records` + deferred constraint trigger | DB-008 |
+| 8 | `outbox_events` | DB-009 |
+| 9 | `audit_logs` | DB-010 |
+| 10 | `payment_simulator` şeması | DB-013 |
+| 11 | DB-011 sonucunda eklenen veya değiştirilen index'ler | DB-011 |
+| 12 | `customer_campaign_quotas` | CAM-003 |
+
+**Kurallar:**
+
+- Sıra, FK bağımlılıklarını izler. Görev bağımlılıkları `ProjectToDoList.md` ile aynıdır.
+- Flyway sürüm numaraları bu tablodaki sıraya göre önceden ayrılır. İlk release'e kadar geliştirme ve test veritabanları her zaman sıfırdan kurulur; bu yüzden `outOfOrder` gerekmez.
+- Sonraki şema değişiklikleri yeni Flyway migration'larıyla yapılır; uygulanmış migration düzenlenmez.
+- Migration'lar temiz bir PostgreSQL container'ında baştan sona test edilir.
+- Seed/demo verisi (demo kullanıcıları dahil) migration'dan ayrı bir mekanizmayla yüklenir.
+- Büyük tablo değişiklikleri ve kilit etkileri ayrıca değerlendirilir.

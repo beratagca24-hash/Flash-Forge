@@ -1,0 +1,379 @@
+# FlashForge — Testing Strategy
+
+**Doküman durumu:** Taslak / Planlama
+**Sürüm:** 0.4 (21.12.2026: R-14 – R-17, P-08 – P-11, O-14 – O-17 eklendi; R-03, P-01 – P-05 güncellendi; O-13 kaldırıldı)
+**Son güncelleme:** 21.12.2026
+
+> Test kimlikleri (`I-01`, `L-07` vb.) görev kabul kriterlerinde ve `ProjectToDoList.md`'de bu belgeye referans vermek için kullanılır. ADR-006–ADR-012'ye dayanan beklentiler 21.12.2026 itibarıyla **ACCEPTED**'tır.
+
+## 1. Test hedefleri
+
+FlashForge testlerinin asıl amacı, endpoint'lerin cevap verdiğini göstermek değildir. Stok, rezervasyon, sipariş ve ödeme akışlarının eşzamanlılık ve hata koşullarında da iş kurallarını koruduğunu kanıtlamaktır.
+
+**Öncelik sırası:**
+
+1. Veri tutarlılığı ve overselling olmaması.
+2. Idempotency ve tekrarlanan isteklerin güvenli yönetimi.
+3. Rezervasyon, sipariş ve ödeme durum geçişlerinin doğruluğu.
+4. Transaction rollback ve Outbox atomikliği.
+5. Worker lease, retry ve crash recovery.
+6. API sözleşmesi, kimlik ve sahiplik kontrolü.
+7. Yük ve performans davranışı.
+8. Frontend kullanıcı akışları.
+
+## 2. Test piramidi
+
+| Seviye | Araç | Ne doğrulanır? |
+|---|---|---|
+| Unit | JUnit 5, Mockito | Domain kuralları, backoff/jitter hesabı, validator'lar |
+| Repository / integration | Spring Boot Test + Testcontainers PostgreSQL | SQL, transaction, constraint, kilit, migration |
+| API integration | MockMvc veya Spring test client + PostgreSQL | HTTP sözleşmesi, validation, hata eşlemesi, auth, CSRF |
+| Concurrency | JUnit + gerçek PostgreSQL + bariyer/latch | Eşzamanlı rezervasyon, yarışlar, invariant'lar |
+| Worker / fault | Integration test + chaos decorator + test hook'ları | Lease, retry, çökme sonrası kurtarma, idempotent handler |
+| Load | k6 | Throughput, latency, hata oranı, doygunluk |
+| Frontend component | Vitest + React Testing Library | Form ve UI durumları |
+| E2E | Playwright | Storefront ve Admin uçtan uca akışları |
+
+## 3. Kritik iş invariant testleri
+
+### 3.1 Stok ve durum invariant'ları
+
+Her concurrency, worker ve fault testinin sonunda şu koşullar doğrulanır:
+
+- `on_hand_quantity >= 0`, `reserved_quantity >= 0`, `reserved_quantity <= on_hand_quantity`.
+- Ürün bazında `reserved_quantity` = durumu {`ACTIVE`, `PAYMENT_PENDING`} olan rezervasyonların miktar toplamı.
+- Kesinleşmiş satış miktarı, başlangıç stoğu ile net Admin düzeltmelerinin toplamını aşmaz.
+- `Architecture.md` §6.0'daki varlıklar arası invariant'lar 1–6 sağlanır. Özellikle: `RELEASED` ⇔ `PAYMENT_FAILED` ⇔ {`FAILED`, `VOIDED`}.
+- (CAM-003) `held_quantity` = {`ACTIVE`, `PAYMENT_PENDING`, `CONFIRMED`} rezervasyonların toplamı.
+- Simülatörde `SUCCEEDED` olan her attempt çekirdekte de `SUCCEEDED`'dır. Simülatörde `VOIDED` olan hiçbir attempt çekirdekte `SUCCEEDED` değildir.
+
+Bu kontroller ortak bir `InvariantAssertions` yardımcısıyla yapılır. DB CHECK kısıtları tek başına yeterli kabul edilmez.
+
+### 3.2 Eşzamanlı overselling testi (TEST-003)
+
+- Başlangıç stoğu kontrollü bir değerdir (ör. 100).
+- Stoktan fazla talep üreten çok sayıda istek aynı bariyerden serbest bırakılır. İstekler farklı müşterilerden ve farklı idempotency anahtarlarıyla gelir.
+- Başarılı rezervasyonların toplam miktarı 100'ü geçmez ve §3.1 invariant'ları korunur.
+- Test gerçek PostgreSQL üzerinde çalışır. H2 veya mock repository yeterli değildir.
+
+### 3.3 Idempotency testleri (ADR-007)
+
+| ID | Senaryo | Beklenen |
+|---|---|---|
+| I-01 | Aynı anahtar + aynı body iki kez | Aynı `201`, `Idempotent-Replayed: true`; `Location` yeniden üretilmiş; tek rezervasyon |
+| I-02 | Aynı anahtar + farklı body | `409 IDEMPOTENCY_KEY_REUSED`; iş etkisi yok |
+| I-03 | Stok yokken istek → `409 INSUFFICIENT_STOCK` | `idempotency_records` tablosunda kayıt **yok**; stok ve Outbox değişmemiş (rollback kanıtı) |
+| I-04 | I-03'ten sonra stok serbest kalır, aynı anahtar + aynı body | İstek **yeniden çalışır** ve `201` döner; tam olarak bir rezervasyon |
+| I-05 | Commit öncesi beklenmeyen hata (test hook'u) | Kayıt yok; tekrar istek normal işlenir |
+| I-06 | Eşzamanlı aynı anahtar + aynı body (bariyer) | Tam olarak bir iş etkisi; diğer istekler aynı yanıtı replay olarak alır |
+| I-07 | Eşzamanlı aynı anahtar; ilk transaction rollback olur | İkinci istek normal işlenir |
+| I-08 | Şema testi | `state` kolonu yok; unique `(scope, principal_id, idempotency_key)` var |
+| I-09 | `Idempotency-Key` yok / 256 karakter / geçersiz karakter | `400 IDEMPOTENCY_KEY_MISSING` / `400 IDEMPOTENCY_KEY_INVALID` / `400 IDEMPOTENCY_KEY_INVALID` |
+| I-10 | İki farklı kullanıcı aynı anahtarı kullanır | İki bağımsız iş etkisi; replay karışmaz |
+| I-11 | **DB seviyesi:** Ham SQL ile, tamamlanmamış bir kayıt (yanıt alanları NULL) insert edilip commit edilir | Commit, deferred constraint trigger tarafından reddedilir |
+| I-12 | **DB seviyesi:** Aynı transaction'da insert + tamamlama + commit | Commit başarılı (trigger satırın güncel hâlini görür) |
+| I-13 | Cleanup: süresi dolmuş ve dolmamış kayıtlar | Yalnızca süresi dolmuş kayıtlar silinir; silinmeden önce süresi dolmuş kayıt hâlâ replay edilir |
+| I-14 | `POST /orders` replay'i | Aynı `orderId`; ikinci bir order, attempt veya `OrderCreated` oluşmaz |
+| I-15 | `503 SERVICE_BUSY` sonrası aynı anahtarla tekrar | Normal işlenir; tek iş etkisi |
+
+### 3.4 Rezervasyon ve sipariş yaşam döngüsü testleri
+
+| ID | Senaryo | Beklenen |
+|---|---|---|
+| L-01 | Durum makinesi tablo testi | `Architecture.md` §6.0'daki her satır (T1–T7, T6', R1, D0) uygulanır. Her durumdan, tabloda olmayan her geçiş denenir: `0` satır etkilenir; stok, kota ve Outbox değişmez |
+| L-02 | Süresi dolan rezervasyon | Yalnızca bir kez expire edilir; stok bir kez serbest kalır |
+| L-03 | `PAYMENT_PENDING` rezervasyonun `expires_at` değeri geçmiş | Expiry worker dokunmaz |
+| L-04 | Sipariş–expiry yarışı (bariyer, ≥ 200 tekrar) | Her denemede tek kazanan: ya `PAYMENT_PENDING` + order, ya `EXPIRED` + serbest stok |
+| L-05 | `expires_at <= DB saati` olan `ACTIVE` rezervasyon için `POST /orders` | `409 RESERVATION_EXPIRED` |
+| L-06 | Siparişe dönüşmüş rezervasyon için farklı anahtarla `POST /orders` | `409 RESERVATION_NOT_ACTIVE` |
+| **L-07** | **Kilit beklemesi sırasında rezervasyonun süresi doluyor** (aşağıda) | `409 RESERVATION_EXPIRED`; order, attempt, outbox ve idempotency kaydı yok |
+| L-08 | L-07'nin kontrol varyantı: kilit, süre dolmadan bırakılır | `201`; sipariş oluşur |
+| L-09 | `GET /reservations/{id}` sipariş öncesi ve sonrası | Önce `orderId: null`, sonra sipariş ID'si |
+| L-10 | Kampanya sona erdikten sonra mevcut `ACTIVE` rezervasyon | `POST /orders` başarılı (TTL içinde) |
+| L-11 | Expiry worker eşzamanlı iki instance (aynı kayıtlar) | Her rezervasyon tek kez expire edilir (`SKIP LOCKED` + tek transaction) |
+
+**L-07 — Deterministik kilit beklemesi testi (ADR-009):**
+
+1. Test fixture'ı DB saatine göre bir rezervasyon kurar: `expires_at = clock_timestamp() + interval '1 second'`.
+2. **Bağlantı A** (testin kendi JDBC bağlantısı) `BEGIN; SELECT ... FROM reservations WHERE id = :id FOR UPDATE;` çalıştırır.
+   - A satırı **değiştirmez**. Bu önemlidir: A satırı güncelleseydi PostgreSQL, B'nin WHERE koşulunu yeniden değerlendirirdi ve eski (hatalı) tasarım da testi geçerdi. Test yalnızca "satır kilitlendi ama değişmedi" durumunda iki tasarımı birbirinden ayırır.
+3. **İstek B** (`POST /orders`) bir executor'da başlatılır.
+4. Awaitility, B'nin kilit beklemesine girdiğini doğrular. B'nin oturumu `application_name` ile işaretlenir ve şu koşul beklenir:
+   `SELECT wait_event_type = 'Lock' FROM pg_stat_activity WHERE application_name = :b`.
+5. Awaitility, ayrı bir bağlantı üzerinden DB saatinin süreyi geçtiğini doğrular:
+   `SELECT clock_timestamp() > expires_at FROM reservations WHERE id = :id`.
+   Düz SELECT kilide takılmaz.
+6. A `ROLLBACK` yapar.
+7. **Beklenen:** B `409 RESERVATION_EXPIRED` alır. `orders`, `payment_attempts`, `outbox_events` (`OrderCreated`) ve `idempotency_records` tablolarında kayıt yoktur; rezervasyon `ACTIVE` kalır ve daha sonra expiry worker tarafından expire edilir.
+
+**Test kuralları:**
+
+- `Thread.sleep` kullanılmaz.
+- Testin süresi 2 sn'lik `lock_timeout` değerini aşabileceği için, bu test profilinde HTTP havuzunun `lock_timeout` değeri 10 sn'ye çıkarılır.
+
+### 3.4.1 Ödeme mutabakatı testleri (PAY-003)
+
+Testler zamanı dondurmaz.
+
+- Zaman alanları DB saatine göreli kurulur, ör. `reconcile_deadline_at = clock_timestamp() - interval '1 second'`.
+- Worker'ın tek tur metodu (`runOnce()`) doğrudan çağrılır; scheduler beklenmez.
+- Backoff ve jitter hesabı, rastgelelik kaynağı enjekte edilen saf fonksiyonda unit test ile doğrulanır.
+- **Lease ve çökme testleri** (R-15 – R-17, O-14 – O-16, P-02, P-08 – P-11) gerçek PostgreSQL üzerinde (Testcontainers) çalışır:
+  - Lease süresinin dolması beklenmez; `locked_until` ve `authorization_started_at` değerleri DB saatine göreli fixture ile geçmişe çekilir.
+  - Worker'ın belirli bir noktada durması (D0 sonrası, `authorize` sonrası, sonuç transaction'ı öncesi) yalnızca test profilinde etkin bir test hook'u (`CountDownLatch` tabanlı) ile sağlanır.
+  - İki worker'ın token'ları ayrı ayrı üretilir; gateway spy'ı çağrıyı hangi token'ın yaptığını kaydeder.
+  - Simülatördeki tek kayıt kuralı `simulated_payments` satır sayısı ve `authorize_calls` ile doğrulanır.
+
+| ID | Senaryo | Beklenen |
+|---|---|---|
+| R-01 | Handler'da `authorize` timeout'u | T6: `UNKNOWN`; `reconcile_deadline_at = başlangıç + 15 dk`; `next_reconcile_at ≈ başlangıç + 30 sn ± %20`; rezervasyon, sipariş ve stok değişmez |
+| R-02 | Deadline öncesi `query` → `SUCCEEDED` / `FAILED` / `VOIDED` | T4 / T5 / T7 |
+| R-03 | Deadline öncesi `query` → `PENDING` | R1: `reconcile_attempts + 1`; `next_reconcile_at ≤ reconcile_deadline_at`; stok tutulur. (Revizyon 21.12.2026: `NOT_FOUND` bu testten çıkarıldı, bkz. R-14) |
+| R-04 | Backoff fonksiyonu (unit, jitter uç değerleri 0.8 ve 1.2) | Nominal 0:30, 1:30, 3:30, 7:30, 12:30 adımları; her adımda `LEAST` ile `≤ deadline` |
+| R-05 | Deadline geçmiş, `void` → `VOIDED` | T7: attempt `VOIDED`, order `PAYMENT_FAILED`, rezervasyon `RELEASED`, `PaymentVoided` olayı; stok bir kez serbest |
+| R-06 | Deadline geçmiş, `void` → `ALREADY_SUCCEEDED` | T4; stok serbest **bırakılmaz** |
+| R-07 | Deadline geçmiş, `void` → `ALREADY_FAILED` | T5 |
+| R-08 | Deadline geçmiş, simülatör 20 tur boyunca erişilemez | Attempt `UNKNOWN` kalır; stok tutulur; her turda `next_reconcile_at ≈ clock + 5 dk ± %20`; deneme sayısı stoğu **hiçbir zaman** serbest bırakmaz; overdue gauge > 0 |
+| R-09 | İki mutabakat worker'ı aynı anda | Claim edilen kümeler ayrıktır; stok bir kez değişir |
+| R-10 | Lease süresi dolar, ikinci worker kaydı alır, ilk worker geç gelip R1 yazar | İlk worker'ın R1 güncellemesi (`locked_by = eski token`) `0` satır etkiler ve geri alınır |
+| R-11 | Manuel mutabakat: `UNKNOWN` + deadline geçmiş | `void` → `200 outcome = VOIDED`; audit log `PAYMENT_RECONCILE_TRIGGERED` |
+| R-12 | Manuel mutabakat: attempt `SUCCEEDED` / lease'i başka worker'da / kayıt yok | `409 PAYMENT_NOT_RECONCILABLE` / `409 RECONCILIATION_IN_PROGRESS` / `404 PAYMENT_NOT_FOUND` |
+| R-13 | Manuel mutabakat: `CUSTOMER` rolüyle veya CSRF olmadan | `403` |
+| R-14 | **Deadline öncesi `NOT_FOUND` → yeniden `authorize`.** Attempt `UNKNOWN`, simülatörde kayıt yok (`DROP_REQUEST` ile ilk istek düşürülmüş), deadline gelecekte | Mutabakat `query` → `NOT_FOUND` → lease yenilenir → aynı ID / tutar / para birimiyle `authorize` → senaryoya göre T4 / T5; `authorize_request_count` 1 artar; `void` **çağrılmaz** (gateway spy); simülatörde tek satır. Senaryo `HOLD` ise R1 |
+| R-15 | **Eski worker geç sonuç döndürür (mutabakat).** Worker A kaydı claim eder, `query` cevabından sonra test hook'unda bekletilir; `locked_until` DB'ye göreli olarak geçmişe çekilir; worker B kaydı claim eder, `query` → `SUCCEEDED` → T4 commit eder; A devam eder ve `FAILED` sonucunu yazmaya çalışır | A'nın T5 UPDATE'i (`locked_by = eski token`) `0` satır etkiler, transaction geri alınır; attempt `SUCCEEDED`, order `CONFIRMED`; tek `PaymentSucceeded` olayı; stok bir kez düşer; `flashforge_worker_lease_lost_total` 1 artar |
+| R-16 | **Lease yenilemede token kontrolü (mutabakat).** (a) A claim eder; lease geçmişe çekilir; B claim eder; A dış çağrı öncesi yenileme dener. (b) A claim eder; lease geçmişe çekilir; kimse claim etmez; A yenileme dener | (a) Yenileme `0` satır; A **hiç dış çağrı yapmaz** (A'ya bağlı gateway spy: 0 çağrı); B'nin token'ı ve `locked_until` değeri değişmez. (b) Yenileme `0` satır (süresi dolmuş lease canlandırılmaz); A çağrı yapmaz; kayıt sonraki claim'e açıktır |
+| R-17 | **Lease süresi dolunca yeniden sahiplenme (mutabakat).** A claim eder ve test hook'unda durur; `locked_until = clock_timestamp() − 1 sn` (fixture) | B'nin claim'i aynı kaydı döndürür; `locked_by` yeni token, `locked_at` ve `locked_until` yeni değerler; A'nın token'ı artık hiçbir yazımda geçerli değildir |
+
+### 3.4.2 Müşteri başına limit testleri (CAM-003)
+
+| ID | Senaryo | Beklenen |
+|---|---|---|
+| Q-01 | Limit `N`; aynı müşteriden toplamı `N`'yi aşan eşzamanlı istekler | Başarılı toplam ≤ `N`; fazlası `409 CUSTOMER_LIMIT_EXCEEDED` |
+| Q-02 | Expire edilen veya `RELEASED` olan rezervasyon | Kota azalır; müşteri yeniden rezervasyon yapabilir |
+| Q-03 | `CONFIRMED` rezervasyon | Kota azalmaz |
+| Q-04 | Kota principal'dan belirlenir | Body'de `customerId` gönderilse bile yok sayılır |
+| Q-05 | `max_quantity_per_customer` = 0 veya negatif | DB `CHECK` ve API `400` ile reddedilir |
+| Q-06 | Özellik kapalıyken dolu limit | Admin API `400 VALIDATION_FAILED` |
+
+### 3.4.3 Takılı PENDING ve geç ödeme testleri (PAY-004, F-04)
+
+| ID | Senaryo | Beklenen |
+|---|---|---|
+| P-01 | **Gönderilmiş ama sonuçlanmamış, olay hâlâ yeniden deneniyor:** D0 commit edilmiş, `authorization_started_at` 5 dakikadan eski (DB'ye göreli fixture), olay `RETRY_SCHEDULED` (revizyon 21.12.2026) | T6' → `UNKNOWN` (`STALE_PENDING`). Olay sonra işlenince D0 kapısı `0` satır etkiler, handler `authorize` **çağırmaz** (gateway spy: 0 çağrı) ve olayı `PROCESSED` yapar. Mutabakat `query` → `NOT_FOUND` → deadline öncesi aynı ID ile `authorize` → T4/T5 (void yok) |
+| P-02 | **Worker çökmesi:** Handler `authorize` (`SUCCEED`) çağrısından sonra, sonuç transaction'ından önce durur (test hook'u) | Lease dolar, olay yeniden claim edilir, D0 tekrar çalışır (`authorization_started_at` değişmez, `authorize_request_count = 2`), `authorize` aynı sonucu döner, tek T4; simülatörde tek kayıt (`authorize_calls = 2`) |
+| P-03 | **Geç gelen authorize:** Attempt `UNKNOWN` ve `reconcile_deadline_at` geçmişte (fixture); chaos `DELAY_REQUEST` ile bir `authorize` bekletilir; bu sırada mutabakat `void` → tombstone → T7; ardından bekletilen `authorize` simülatöre ulaşır | Simülatör `VOIDED` döner; attempt `VOIDED`; stok bir kez serbest; simülatörde `SUCCEEDED` yok |
+| P-04 | **Retry'ların tükenmesi:** `DROP_REQUEST` ile, D0 her denemede commit edilmişken olay `DEAD_LETTER` olur; ardından chaos kapatılır | T6' attempt'i `UNKNOWN` yapar; mutabakat `NOT_FOUND` → aynı ID ile `authorize` → T4/T5; attempt süresiz `PENDING` kalmaz |
+| P-05 | 5 dakikadan genç `authorization_started_at` ile `PENDING` attempt | T6' dokunmaz |
+| P-06 | Handler timeout'u alır ama attempt T6' ile zaten `UNKNOWN` olmuş | T6 kapısı `0` satır etkiler; olay `PROCESSED`; ikinci `PaymentOutcomeUnknown` olayı yok |
+| P-07 | Handler `authorize` → `PENDING` (`HOLD` senaryosu) | T6; mutabakat `resolve` sonrasında T4/T5 uygular |
+| P-08 | **Outbox birikmesi 5 dakikayı aşar, ödeme yanlışlıkla void edilmez.** Outbox worker durdurulur; T2 ile attempt oluşturulur; `created_at` ve olayın `next_attempt_at` değeri DB'ye göreli olarak 10 dk geriye çekilir (`authorization_started_at` NULL). T6' ve mutabakat `runOnce()` birkaç kez çağrılır; sonra outbox worker başlatılır | T6' ve mutabakat attempt'e **dokunmaz**: attempt `PENDING`, `PaymentOutcomeUnknown` yok, simülatöre `query` / `void` çağrısı yok (gateway spy: 0). `flashforge_payment_not_dispatched_oldest_age_seconds` ≥ 600. Outbox başlatılınca D0 → `authorize` tek kez → T4 (veya senaryoya göre T5). Stok tüm süre boyunca ayrılmış kalır, sonra bir kez kesinleşir |
+| P-09 | **Aynı `paymentAttemptId` ile tekrarlanan `authorize` çift ödeme üretmez.** (a) Bariyerle aynı ID için 20 eşzamanlı `authorize` (aynı tutar). (b) Sırayla: handler isteği (`DROP_RESPONSE`), outbox yeniden teslimi, mutabakatın `NOT_FOUND` sonrası `authorize`'ı (ilk istek `DELAY_REQUEST` ile geciktirilmiş, mutabakattan sonra ulaşır). (c) Aynı ID, farklı tutar | (a) Simülatörde tek satır, `authorize_calls = 20`, bütün cevaplar aynı karar. (b) Tek satır; FlashForge'da tek T4 (veya T5); tek terminal olay; stok bir kez değişir; geciken orijinal istek kayıtlı kararı alır. (c) `INVALID_REQUEST`; satır değişmez |
+| P-10 | **İstek gönderildikten sonra worker çöker, güvenli kurtarma.** Handler D0'ı commit eder ve `authorize` isteğini gönderir; test hook'u sonuç transaction'ından önce worker'ı durdurur. Varyantlar: (a) simülatör kaydı oluşturmuş (`SUCCEED`), olay yeniden teslim edilir; (b) simülatör kaydı oluşturmuş, olay `DEAD_LETTER`'a çekilir ve `authorization_started_at` 5 dk geriye alınır; (c) istek simülatöre ulaşmamış (`DROP_REQUEST`), olay `DEAD_LETTER`, `authorization_started_at` 5 dk geride, deadline gelecekte | (a) Yeniden teslim → aynı ID ile `authorize` → kayıtlı `SUCCEEDED` → tek T4. (b) T6' → `UNKNOWN` → `query` → `SUCCEEDED` → T4. (c) T6' → `UNKNOWN` → `query` → `NOT_FOUND` → aynı ID ile `authorize` → T4/T5; deadline öncesinde `void` çağrılmaz. Her varyantta simülatörde tek satır, FlashForge'da tek terminal geçiş, invariant 1–6 sağlanır |
+| P-11 | **Dış çağrı timeout'u: payment ve outbox tutarlılığı.** (a) Handler'da `DROP_RESPONSE` (simülatör commit eder, istemci 3 sn'de timeout alır). (b) Handler'da `DROP_REQUEST` (bağlantı kurulamadı). (c) Mutabakatta `query` timeout'u | (a) Tek transaction'da: attempt `UNKNOWN` (T6), olay `PROCESSED`, tek `PaymentOutcomeUnknown`; rezervasyon `PAYMENT_PENDING`, order `PENDING_PAYMENT`, stok ayrılmış; lease alanları temiz. Sonraki `query` gerçek sonucu bulur. (b) Attempt `PENDING` ve `authorization_started_at` dolu; olay `RETRY_SCHEDULED`, `attempt_count` 1 artmış, `next_attempt_at` backoff'lu, lease alanları NULL; durum geçişi ve `PaymentOutcomeUnknown` yok. (c) R1; `next_reconcile_at ≤ reconcile_deadline_at`; lease alanları NULL; attempt `UNKNOWN` |
+
+### 3.4.4 Ödeme simülatörü testleri (PAY-001, ADR-008)
+
+| ID | Senaryo | Beklenen |
+|---|---|---|
+| S-01 | Geçiş matrisinin her hücresi (`Architecture.md` §6.7) | Cevap ve son durum matrisle aynı |
+| S-02 | `authorize` iki kez (aynı ID, aynı tutar) | Aynı sonuç; tek satır |
+| S-03 | Aynı ID, farklı tutar | `INVALID_REQUEST`; durum değişmez |
+| S-04 | `void` iki kez | İkisi de `VOIDED` (veya ikisi de aynı `ALREADY_*`) |
+| S-05 | `NOT_FOUND` üzerinde `void`, ardından `authorize` | Tombstone; `authorize` → `VOIDED` |
+| S-06 | **`authorize`–`void` yarışı** (bariyer, ≥ 500 tekrar, `NOT_FOUND` ve `PENDING` başlangıçları) | Tek kazanan. Cevap çiftleri tutarlı: (`SUCCEEDED`, `ALREADY_SUCCEEDED`), (`FAILED`, `ALREADY_FAILED`), (`VOIDED`, `VOIDED`) veya (`PENDING`, `VOIDED`) |
+| S-07 | `HOLD` + `resolve` ile `void` yarışı | Tek kazanan; kaybeden etkisiz |
+| S-08 | Chaos `DROP_RESPONSE` | Simülatör commit eder; istemci timeout alır; sonraki `query` gerçek sonucu döner |
+
+### 3.4.5 Rezervasyon girdisi ve kampanya testleri (F-13, F-14)
+
+| ID | Senaryo | Beklenen |
+|---|---|---|
+| V-01 | `items` boş veya eksik | `400` |
+| V-02 | Bir eleman, `quantity` 1 | `201` |
+| V-03 | İki farklı ürün | `400` |
+| V-04 | Aynı ürün iki eleman | `400` |
+| V-05 | `quantity` 0 | `400` |
+| V-06 | `quantity` −1 | `400` |
+| V-07 | `quantity` 5 | `201` (yeterli stokla) |
+| V-08 | `quantity` 6 | `400` |
+| V-09 | `quantity` `1.5`, `1.0`, `"2"`, `null` | `400` |
+| V-10 | DB seviyesi: `reservation_items.quantity = 0` | `CHECK` ihlali |
+| C-01 | Kampanya `ENDED` (erken bitirilmiş) | `409 CAMPAIGN_NOT_ACTIVE` |
+| C-02 | `starts_at` öncesi / `ends_at` sonrası | `409 CAMPAIGN_NOT_ACTIVE` |
+| C-03 | Ürün kampanyada değil veya `INACTIVE` | `409 CAMPAIGN_NOT_ACTIVE` |
+| C-04 | `campaignId` olmadan istek | `400` (kampanyasız satış yok) |
+| C-05 | `DRAFT` kampanya storefront'ta | `404 CAMPAIGN_NOT_FOUND` |
+| C-06 | TTL konfigürasyonu 0 dk veya 31 dk | Uygulama başlamaz |
+
+### 3.4.6 Kimlik ve sahiplik testleri (SEC-002, SEC-003)
+
+| ID | Senaryo | Beklenen |
+|---|---|---|
+| A-01 | Oturum yokken korumalı endpoint | `401 AUTHENTICATION_REQUIRED` |
+| A-02 | Müşteri A, müşteri B'nin rezervasyonunu veya siparişini okur | `404` |
+| A-03 | Müşteri A, B'nin rezervasyonuyla `POST /orders` | `404 RESERVATION_NOT_FOUND`; durum değişmez |
+| A-04 | `CUSTOMER` rolüyle `/admin/*` | `403 ACCESS_DENIED` |
+| A-05 | CSRF token'ı olmadan POST | `403 CSRF_TOKEN_INVALID` |
+| A-06 | Giriş öncesi ve sonrası oturum ID'si | Değişir (session fixation koruması) |
+| A-07 | Oturum cookie'si | `HttpOnly`, `SameSite=Lax`; production profilinde `Secure` |
+| A-08 | Body'de `customerId` | Yok sayılır; kayıt principal'a yazılır |
+
+### 3.4.7 Veritabanı çalışma politikası testleri (BE-006, ADR-011)
+
+| ID | Senaryo | Beklenen |
+|---|---|---|
+| D-01 | Komut transaction'ı içinde `SHOW transaction_isolation` | `read committed` |
+| D-02 | `@CommandTransaction` içinde checked exception | Rollback (`rollbackFor = Exception.class`) |
+| D-03 | `INSUFFICIENT_STOCK` | Idempotency kaydı dahil tüm değişiklikler geri alınır (I-03 ile aynı kanıt) |
+| D-04 | Satır, `lock_timeout`'tan uzun süre kilitli tutulur | `55P03` → en fazla 3 deneme → `503 SERVICE_BUSY` + `Retry-After: 1`; yan etki yok; retry metriği artar |
+| D-05 | Zorlanmış deadlock (iki transaction) | `40P01` → retry → etki tek kez uygulanır |
+| D-06 | HTTP havuzu tükenir | Yaklaşık 3 sn içinde `503`; retry yok |
+| D-07 | `statement_timeout` (`57014`) | `503`; retry yok |
+| D-08 | JPA metamodel | JDBC'ye ayrılmış tablolara eşlenmiş bir entity yok |
+| D-09 | HTTP havuzu doyurulmuşken expiry worker | Worker kendi havuzuyla ilerlemeye devam eder |
+| D-10 | Kilit sırası denetimi (code review + statik liste) | §8'deki sıraya aykırı transaction yok |
+
+### 3.5 Outbox ve worker testleri (OUT-001 – OUT-005)
+
+| ID | Senaryo | Beklenen |
+|---|---|---|
+| O-01 | İş yazımı başarılı | Outbox kaydı aynı transaction'da |
+| O-02 | İş transaction'ı rollback | Outbox kaydı yok |
+| O-03 | İki worker eşzamanlı claim | Ayrık kümeler; çift iş etkisi yok |
+| O-04 | Worker claim'den sonra çöker | Lease dolunca `PROCESSING` kayıt yeniden claim edilir; `attempt_count` artar |
+| O-05 | Eski lease sahibi `PROCESSED` yazar | `0` satır → iş geçişi de geri alınır |
+| O-06 | Sürekli çöken olay | `attempt_count > 10` → `DEAD_LETTER` + alarm metriği |
+| O-07 | Geçici hata | `RETRY_SCHEDULED`; `next_attempt_at` backoff + jitter |
+| O-08 | Admin replay (yalnızca `DEAD_LETTER`) | Yeniden işlenir; handler idempotent; audit log |
+| O-09 | Handler'ı olmayan olay tipleri | `PROCESSED` |
+| O-10 | Katalog dışı `event_type` / `aggregate_type` | DB `CHECK` ihlali |
+| O-11 | Correlation ID | HTTP isteği → outbox → handler log → simülatör çağrısı zincirinde aynı değer |
+| O-12 | Bağlantı kurulamadı (istek hiç gönderilmedi) | Outbox retry. Timeout ise retry değil, T6 |
+| O-13 | ~~Kalan lease kısa iken batch~~ — **Kaldırıldı (21.12.2026).** Batch claim tasarımdan çıkarıldı (ADR-010 revizyonu). ID yeniden kullanılmaz | — |
+| O-14 | **Lease süresi dolunca yeniden sahiplenme (outbox).** Worker A olayı claim eder ve D0'dan önce durur; `locked_until` DB'ye göreli olarak geçmişe çekilir | Worker B'nin claim'i aynı olayı döndürür: yeni `locked_by`, yeni `locked_at` / `locked_until`, `attempt_count` 1 artmış; claim tek kayıt döndürür (`LIMIT 1`) |
+| O-15 | **Eski worker geç sonuç döndürür (outbox handler).** A, D0 + `authorize` sonrası sonuç transaction'ından önce bekletilir; lease geçmişe çekilir; B olayı claim eder, D0 + `authorize` (aynı ID) → T4 + `PROCESSED` commit eder; A devam eder | A'nın sonuç transaction'ında outbox UPDATE'i `0` satır etkiler ve T4 dahil her şey geri alınır (A'nın attempt kapısı da B commit ettiği için `0` satırdır); tek `PaymentSucceeded`, stok bir kez düşer; simülatörde tek satır (`authorize_calls = 2`); `flashforge_worker_lease_lost_total` artar |
+| O-16 | **Lease yenilemede token kontrolü (outbox D0).** (a) A claim eder; lease geçmişe çekilir; B claim eder; A D0'ı çalıştırır. (b) Lease geçmişe çekilir, kimse claim etmez; A D0'ı çalıştırır | (a) D0'daki outbox UPDATE'i `0` satır → D0 tamamen geri alınır (`authorization_started_at` / `authorize_request_count` A tarafından değişmez); A **`authorize` çağırmaz**. (b) Aynı: `0` satır, çağrı yok; olay sonraki claim'e açık |
+| O-17 | **Lease/timeout konfigürasyon kuralı.** `gateway.timeout + worker statement_timeout + 5 sn > lease` olacak şekilde konfigürasyon | Uygulama başlamaz; hata mesajı kuralı belirtir (ADR-010 §3) |
+
+## 4. Test ortamı kuralları
+
+- Integration ve concurrency testlerinde Testcontainers ile gerçek PostgreSQL kullanılır. Sürüm, geliştirme ortamının major sürümüyle aynıdır.
+- Her test kendi verisini üretir ve temizler; testler çalışma sırasına bağlı değildir.
+- **`Thread.sleep` kullanılmaz.** Bariyer, latch ve Awaitility ile deterministik koordinasyon yapılır.
+- **Zaman (ADR-009):** Kalıcı zaman kararları DB saatine dayanır. Testler zamanı dondurmak için uygulama `Clock`'unu kullanmaz.
+  - Zaman alanları fixture'da DB saatine göreli kurulur.
+  - Sınır geçişleri Awaitility ile DB saati sorgulanarak beklenir.
+  - Backoff, jitter ve TTL hesabı gibi saf hesaplamalar unit test ile, enjekte edilen rastgelelik kaynağıyla doğrulanır.
+- **Worker'lar** testlerde scheduler kapalı çalışır; `runOnce()` doğrudan çağrılır.
+- **Ödeme simülatörü:** Deterministik senaryo (`scenario_overrides`) ve chaos decorator kullanılır.
+- Gerçek kişisel veri, ödeme bilgisi veya production secret test verisi olarak kullanılmaz.
+
+## 5. API testleri
+
+Her endpoint için uygun kapsamda şunlar test edilir:
+
+- Başarılı yanıt ve şema; `201` yanıtlarında `Location` header'ı.
+- Eksik veya geçersiz alanlar.
+- Kimliği doğrulanmamış erişim, yetkisiz erişim ve başkasına ait kayıt.
+- CSRF.
+- Kaydın bulunamaması.
+- Geçersiz durum geçişi.
+- Idempotency tekrarları.
+- `ApiSpecification.md` §7 hata kataloğundaki her kodun en az bir testi.
+- Correlation ID ve standart hata yanıtı.
+
+## 6. Frontend testleri
+
+### Storefront
+
+- Giriş ve çıkış; CSRF token'ının alınması; oturum süresi dolunca giriş ekranına yönlendirme.
+- Kampanyaların yüklenmesi ve boş durum.
+- Ürün detayı.
+- Stok yokken veya rezervasyon başarısız olduğunda durumun anlaşılır gösterilmesi.
+- Rezervasyon oluşturma: Tekrar denemede aynı `Idempotency-Key` kullanılır ve aynı sonuç gösterilir.
+- `503 SERVICE_BUSY` sonrası aynı anahtarla otomatik veya kullanıcı tetiklemeli tekrar.
+- Sipariş ve ödeme durumları: `PENDING`, `UNKNOWN` ("Ödeme doğrulanıyor"), `SUCCEEDED`, `FAILED` / `VOIDED` ("Ödeme tamamlanamadı, ücret alınmadı").
+
+### Admin Dashboard
+
+- Ürün ve kampanya listeleri, filtreler; kampanya yayınlama ve bitirme.
+- Stok görünümü ve yetkili stok düzeltme akışı.
+- Rezervasyon ve sipariş listeleri; overdue ödeme listesi ve "Mutabakatı tetikle" aksiyonu.
+- API hatası, loading, empty ve yetki reddi durumları.
+- Yetkisiz kullanıcının Admin sayfalarına erişim denemesi; backend yetkilendirmesi ayrıca doğrulanır.
+
+## 7. Load ve benchmark planı
+
+k6 ile farklı trafik profilleri ölçülür:
+
+- **Baseline:** düşük ve sabit istek hızı.
+- **Ramp-up:** istek hızının kademeli artırılması.
+- **Flash sale spike:** kısa sürede yüksek eşzamanlılık.
+- **Sustained load:** belirli bir süre boyunca kararlı yük.
+- **Recovery:** yük sırasında worker veya simülatör kesintisi sonrası toparlanma.
+
+**Kaydedilecek sonuçlar:**
+
+- Throughput; p50, p95 ve p99 latency.
+- HTTP hata oranı, iş kuralı reddi oranı ve `503 SERVICE_BUSY` oranı (ayrı ayrı).
+- Başarılı rezervasyon miktarı ve overselling ihlali sayısı (0 olmalı).
+- Bağlantı havuzu ölçümleri (HTTP ve worker havuzları ayrı): active, idle, pending.
+- `lock_timeout` ve deadlock retry sayıları.
+- Outbox birikmesi, en eski bekleyen olayın yaşı, retry sayısı.
+- Stale PENDING kurtarma sayısı (normal yükte 0 olmalı).
+- CPU, bellek ve container kaynak kullanımı.
+
+Benchmark raporu ortam bilgisini her zaman içerir: CPU, RAM, OS, Docker, DB ayarları, havuz ayarları, test profili, veri seti ve commit SHA. Ölçüm yapılmadan RPS veya latency hedefi uydurulmaz. Havuz ve zaman aşımı değerleri (ADR-011) ilk ölçümden sonra gözden geçirilir.
+
+## 8. Chaos / fault injection senaryoları (TEST-009)
+
+| Senaryo | Beklenen davranış | Test |
+|---|---|---|
+| DB transaction'ının ortasında exception | İlgili tüm DB değişiklikleri geri alınır | D-02, I-05 |
+| API yanıtı kaybolur, istemci tekrar gönderir | Idempotency tek iş etkisi sağlar | I-01, I-14 |
+| Worker olayı claim ettikten sonra kapanır | Lease sonrası yeniden claim | O-04, O-14, P-02, R-17 |
+| Worker istek gönderildikten sonra çöker | Aynı ID ile yeniden gönderim veya T6' + mutabakat; tek terminal geçiş | P-10 |
+| Eski lease sahibi geç sonuç yazar | Token koşulu `0` satır; yeni sahibin sonucu korunur | O-05, O-15, R-10, R-15 |
+| Lease kaybedilmiş worker dış çağrıya başlamak ister | Token kontrollü yenileme `0` satır; çağrı yok | O-16, R-16 |
+| `authorize` timeout | `UNKNOWN`; deadline'a kadar `query` (`NOT_FOUND` → aynı ID ile `authorize`), sonra `void`; payment ve outbox tutarlı | R-01 – R-08, R-14, P-11 |
+| Aynı ID ile çoklu `authorize` | Simülatörde tek kayıt, tek karar | P-09, S-02 |
+| `authorize` isteği gecikir, void önce uygulanır | Tombstone geç `authorize`'ı reddeder | P-03 |
+| `OrderCreated` dead letter (gönderim başladıktan sonra) | T6' kurtarır | P-04 |
+| Outbox birikmesi > 5 dk (gönderim başlamadan) | Otomatik `UNKNOWN` / void yok; birikme eriyince normal ödeme | P-08 |
+| Sipariş ile expiry aynı anda | Tek kazanan | L-04, L-07 |
+| Simülatör uzun süre erişilemez | Stok tutulur; overdue alarmı | R-08 |
+| Sıcak satırda kilit zaman aşımı | Sınırlı retry → `503` | D-04 |
+| Aynı rezervasyonu iki expiry worker'ı dener | Stok bir kez serbest | L-11 |
+| Redis / Kafka devre dışı (ileride) | PostgreSQL doğruluğu korunur | — |
+
+## 9. CI kalite kapıları
+
+Önerilen CI sırası:
+
+1. Format ve lint kontrolü.
+2. Backend compile ve unit testler.
+3. Backend integration testleri (PostgreSQL Testcontainer).
+4. Frontend typecheck, lint ve unit/component testleri.
+5. Production build.
+6. E2E smoke test (ortam uygun olduğunda).
+7. Dependency ve güvenlik taraması (araç ve eşikler ayrıca belirlenecek).
+
+CI'da başarısız test varken `main` branch'ine merge yapılmaz.
+
+## 10. Çıkış kriterleri
+
+MVP test aşamasının tamamlandığı söylenmeden önce şunların hepsi sağlanmalıdır:
+
+- [ ] Stok ve durum invariant testleri geçer (§3.1).
+- [ ] Overselling concurrency testi gerçek PostgreSQL'de geçer (§3.2).
+- [ ] Idempotency testleri I-01 – I-15 geçer.
+- [ ] Yaşam döngüsü testleri L-01 – L-11 geçer; L-07 deterministik olarak (≥ 50 tekrar, flaky değil) geçer.
+- [ ] Mutabakat testleri R-01 – R-17 ve takılı PENDING testleri P-01 – P-11 geçer.
+- [ ] Simülatör testleri S-01 – S-08 geçer.
+- [ ] Girdi, kampanya, kimlik ve DB politikası testleri (V, C, A, D) geçer.
+- [ ] Outbox ve worker testleri O-01 – O-12 ve O-14 – O-17 geçer (O-13 kaldırıldı).
+- [ ] Lease ve kurtarma testleri (O-14 – O-16, R-15 – R-17, P-08 – P-11) Testcontainers üzerinde gerçek PostgreSQL ile, `Thread.sleep` olmadan (test hook + DB'ye göreli zaman fixture'ı + Awaitility) ≥ 20 tekrarda flaky olmadan geçer.
+- [ ] (CAM-003 uygulandıysa) Q-01 – Q-06 geçer.
+- [ ] Ana Storefront E2E akışı ve ana Admin akışları geçer.
+- [ ] En az bir tekrarlanabilir k6 benchmark raporu üretilir.
+- [ ] Test ve benchmark talimatları README veya dokümantasyonda bulunur.

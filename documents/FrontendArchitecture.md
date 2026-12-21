@@ -1,0 +1,342 @@
+# FlashForge — Frontend Architecture
+
+**Doküman durumu:** Taslak / Planlama  
+**Sürüm:** 0.2  
+**Son güncelleme:** 21.12.2026  
+**Dokümantasyon dili:** Türkçe
+
+## 1. Amaç
+
+FlashForge frontend'i, aynı backend altyapısını kullanan iki farklı kullanıcı deneyimi sunacaktır:
+
+1. **Storefront:** Kampanyaları ve ürünleri keşfetme, flash sale'e katılma, stok rezervasyonu oluşturma, sipariş ve ödeme simülasyonu sonucunu görüntüleme.
+2. **Admin Dashboard:** Ürün/kampanya/stok yönetimi, rezervasyon ve sipariş izleme, ödeme simülasyonu sonuçlarını ve sistem operasyonlarını takip etme.
+
+İki arayüz tek React SPA içinde geliştirilecektir. Ayrı route grupları, layout'lar ve tasarım katmanları kullanılır. Bu karar, iki bağımsız frontend uygulamasının build, deployment ve ortak kod maliyetini ilk sürümde oluşturmadan görsel ve işlevsel ayrım sağlar.
+
+## 2. Tasarım referanslarının değerlendirilmesi
+
+Projeye eklenen tasarım dosyaları şunlardır:
+
+- `DESIGN.md`: Shop alışveriş arayüzünün görsel dilini ve bileşen örneklerini açıklar.
+- `theme.css`: Tailwind CSS v4 `@theme` token tanımları içerir.
+- `variables.css`: Aynı tasarımın `:root` CSS custom property tanımlarını içerir.
+- `tokens.json`: Renk, font, typography, spacing, radius, shadow ve surface token'larını yapılandırılmış olarak içerir.
+
+Bu dosyalar frontend framework'ünü veya uygulama mimarisini tanımlamaz; görsel tasarım referansıdır.
+
+### 2.1 Storefront görsel dili
+
+Storefront, verilen Shop referansından esinlenecektir:
+
+- Açık ve ferah canvas.
+- Beyaz yüzeyler ve yumuşak gölgeler.
+- Mor/violet ana marka vurgusu (`#5433eb`).
+- Ürün görselini öne çıkaran kartlar.
+- Büyük ama kontrollü border-radius değerleri.
+- Pill biçimli arama ve aksiyon kontrolleri.
+- Ürün keşfi ve kampanya görselleri için responsive grid.
+
+Bu bir görsel referanstır; Shop markasının birebir kopyası yapılmayacaktır. FlashForge'un kendi logosu, metinleri ve ürün görselleri kullanılacaktır.
+
+### 2.2 Admin Dashboard görsel dili
+
+Admin Dashboard, Storefront'un birebir devamı olmayacaktır. Operasyonel kullanım için ayrı tasarlanacaktır:
+
+- Daha kompakt ve bilgi yoğun yerleşim.
+- Sabit/katlanabilir sidebar ve üst gezinme alanı.
+- Okunabilir tablolar, filtreler, arama ve sayfalama.
+- KPI kartları ve gerektiğinde grafikler.
+- Durumları anlatan semantic renkler: success, warning, danger ve info.
+- Klavye ile kullanılabilir formlar, menüler ve dialog'lar.
+- Desktop öncelikli ama tablet ve mobilde temel operasyonları destekleyen responsive davranış.
+
+Storefront'taki “tek doygun vurgu rengi” kuralı Admin Dashboard'a aynen uygulanmayacaktır; operasyonel durum renkleri anlamlı ve tutarlı şekilde kullanılabilir.
+
+### 2.3 Font ve tasarım token'ları
+
+- `DESIGN.md` GT Standard ve Shopify Sans fontlarını referans veriyor; bu font dosyaları yüklenen pakette bulunmuyor.
+- Lisanslı font dosyaları temin edilene kadar Inter ve sistem fontları kullanılacaktır.
+- Mevcut `theme.css` Tailwind v4 için ana çalışma zamanı tema dosyası olarak baz alınacaktır.
+- `variables.css` aynı değerleri tekrar tanımladığı için ikinci bir bağımsız kaynak olarak kullanılmayacaktır. Gerekli özel CSS değişkenleri `theme.css` içine taşınacaktır.
+- `tokens.json` tasarım token'larının referans/export dosyası olarak `documents/Design/` altında saklanacaktır. CSS ve JSON değerleri arasında fark oluşursa tema dosyası ve belgelenmiş karar esas alınır; değişiklikler iki dosyaya da yansıtılır.
+- Tasarım token'ları Storefront ve Admin için ortak temel token'lar ve arayüze özel semantic token'lar şeklinde ayrıştırılacaktır.
+
+## 3. Teknoloji stack'i
+
+| Katman | Teknoloji | Sorumluluk |
+|---|---|---|
+| UI | React 19.3.x | Component tabanlı arayüz |
+| Dil | TypeScript 7.1.x | Tip güvenliği |
+| Build/dev server | Vite 8.4.x | Geliştirme sunucusu ve production build |
+| CSS | Tailwind CSS 4.3.x | Utility-first styling ve design tokens |
+| Tailwind entegrasyonu | `@tailwindcss/vite` 4.3.x | Vite plugin |
+| Routing | React Router 8.5.x | Nested routes ve layout ayrımı |
+| Server state | TanStack Query 5.108.x | API verisi, cache, mutation ve polling |
+| HTTP | Native Fetch API | Backend API istemcisi |
+| Test | Vitest + React Testing Library | Unit ve component testleri |
+| E2E test | Playwright 1.66.x | Browser tabanlı kullanıcı akışları |
+| Runtime | Node.js 26 LTS | Build araçları |
+| Package manager | npm | Paket yönetimi ve lockfile |
+
+Sürüm aileleri 21.12.2026 tarihinde kontrol edilmiştir. Tam patch sürümleri frontend kurulumu sırasında `package-lock.json` ile sabitlenecektir.
+
+## 4. Uygulama mimarisi
+
+### 4.1 Tek uygulama, iki route alanı
+
+Önerilen route yapısı:
+
+```text
+/
+├── /                         Storefront ana sayfa
+├── /login                    Giriş (müşteri ve admin)
+├── /products/:productId      Ürün detay sayfası
+├── /campaigns/:campaignId    Flash sale kampanya sayfası
+├── /checkout                 Rezervasyon/satın alma akışı
+├── /orders/:orderId          Sipariş sonucu ve durumu
+│
+└── /admin                    Admin Dashboard
+    ├── /dashboard            Operasyon özeti
+    ├── /products             Ürün yönetimi
+    ├── /campaigns            Kampanya yönetimi
+    ├── /inventory            Stok görünümü
+    ├── /reservations         Rezervasyon takibi
+    ├── /orders               Sipariş takibi
+    ├── /payments             Ödeme kayıtları; overdue filtresi ve "Mutabakatı tetikle" aksiyonu
+    └── /events               Outbox/event işlem geçmişi
+```
+
+Route isimleri API ve ürün gereksinimleri netleşirken değiştirilebilir. Admin sayfalarının varlığı, her işlemin mutlaka MVP'de tamamlanacağı anlamına gelmez; `ProjectToDoList.md` kapsamı belirleyecektir.
+
+### 4.2 Layout ayrımı
+
+- `StorefrontLayout`: Storefront header/navigation, ana içerik alanı ve footer.
+- `AdminLayout`: Admin sidebar, topbar, breadcrumb, ana içerik alanı.
+- Ortak `AppProviders`: Router, TanStack Query ve gerekli global provider'lar.
+- Her iki layout aynı API istemcisini ve ortak temel UI yardımcılarını kullanır; görsel bileşenleri ihtiyaçlarına göre ayrı tutulur.
+
+### 4.3 Önerilen klasör yapısı
+
+```text
+frontend/
+├── public/
+├── src/
+│   ├── app/
+│   │   ├── router.tsx
+│   │   ├── providers.tsx
+│   │   └── layouts/
+│   │       ├── StorefrontLayout.tsx
+│   │       └── AdminLayout.tsx
+│   │
+│   ├── features/
+│   │   ├── storefront/
+│   │   │   ├── pages/
+│   │   │   ├── components/
+│   │   │   ├── hooks/
+│   │   │   └── api/
+│   │   └── admin/
+│   │       ├── pages/
+│   │       ├── components/
+│   │       ├── hooks/
+│   │       └── api/
+│   │
+│   ├── shared/
+│   │   ├── api/
+│   │   │   ├── client.ts
+│   │   │   ├── errors.ts
+│   │   │   └── types.ts
+│   │   ├── components/
+│   │   ├── hooks/
+│   │   ├── lib/
+│   │   └── types/
+│   │
+│   ├── styles/
+│   │   ├── theme.css
+│   │   ├── storefront.css
+│   │   └── admin.css
+│   │
+│   ├── assets/
+│   └── main.tsx
+│
+├── tests/
+├── package.json
+├── package-lock.json
+├── tsconfig.json
+└── vite.config.ts
+```
+
+Özellik bazlı klasörleme tercih edilir. Bir feature'a ait sayfa, bileşen, hook ve API kodu mümkün olduğunca kendi feature klasöründe tutulur. Çok erken aşamada aşırı genel `components` veya `utils` klasörleri oluşturulmaz.
+
+## 5. State ve veri akışı
+
+### 5.1 Server state
+
+Aşağıdaki veriler backend tarafından yönetilir ve TanStack Query ile alınır:
+
+- Ürün ve kampanya bilgileri.
+- Anlık stok/available quantity bilgisi.
+- Rezervasyon kayıtları ve durumları.
+- Sipariş detayları ve sipariş geçmişi.
+- Ödeme simülasyonu sonuçları.
+- Admin operasyon metrikleri.
+
+Mutation sonrasında ilgili query key'leri invalidate edilir. Admin dashboard'daki canlıya yakın veriler için yalnızca gerekli ekranlarda sınırlı polling kullanılacaktır; her endpoint sürekli sorgulanmayacaktır.
+
+### 5.2 Client/UI state
+
+Modal açık/kapalı durumu, seçili filtre, geçici form değerleri ve sekme seçimi gibi state React'in yerleşik state/context API'leriyle yönetilir.
+
+İlk sürümde Redux veya Zustand kullanılmaz. Global state ihtiyacı kanıtlanırsa ayrıca değerlendirilir.
+
+### 5.3 HTTP/API istemcisi
+
+- Browser'ın yerleşik `fetch` API'si kullanılacaktır.
+- Ortak API client; base URL, JSON serialization/deserialization, timeout/cancellation, hata parse etme ve correlation/request ID taşıma sorumluluklarını üstlenecektir.
+- API response tipleri merkezi ve açık tanımlanacaktır.
+- API sözleşmesi Spring Boot tarafında OpenAPI ile yayımlanacaktır.
+- API şeması kararlı hâle gelince TypeScript tip üretimi için güncel ve bakımı sürdürülen araçlar yeniden değerlendirilecektir.
+- `openapi-typescript` şu an otomatik kod üretimi için seçilmemiştir; proje bakım moduna alındığını duyurduğu için yeni projede doğrudan bağımlılık yapılmayacaktır.
+
+## 6. Güvenlik sınırları
+
+- **Route guard'lar** (Admin dahil) yalnızca kullanıcı deneyimi içindir. Gerçek authentication ve authorization Spring Boot backend'de uygulanır.
+- **Admin endpoint'leri** `ADMIN` rolü olmadan erişilemez.
+- **Gizli bilgi:** Frontend bundle'ına gizli anahtar veya backend secret konmaz. `VITE_` ile başlayan ortam değişkenleri public kabul edilir.
+- **HTTPS:** Production ortamında HTTPS kullanılır.
+
+### 6.1 Oturum ve CSRF (ADR-012 — Accepted)
+
+- **Origin:** Frontend ve API aynı origin'den sunulur (Vite dev proxy / production reverse proxy). CORS kullanılmaz.
+- **Oturum cookie'si:** `HttpOnly`'dir; JavaScript tarafından okunamaz. Token localStorage veya sessionStorage'a yazılmaz.
+- **CSRF:**
+  - Uygulama açılışında ve girişten önce `GET /api/v1/auth/csrf` çağrılır.
+  - API istemcisi, durum değiştiren her istekte (POST, PUT, PATCH, DELETE) `XSRF-TOKEN` cookie değerini `X-XSRF-TOKEN` header'ına koyar.
+  - Giriş ve çıkıştan sonra token yenilenir.
+- **Fetch ayarı:** `credentials: 'same-origin'`.
+- **`401 AUTHENTICATION_REQUIRED`:** Kullanıcı `/login` sayfasına, dönüş adresiyle birlikte yönlendirilir.
+- **`403 CSRF_TOKEN_INVALID`:** CSRF token'ı bir kez yenilenir ve istek bir kez tekrarlanır. Tekrar başarısız olursa hata gösterilir.
+- **Mevcut kullanıcı:** `GET /api/v1/auth/me` TanStack Query ile alınır. Rol bilgisi yalnızca menü ve route görünürlüğü için kullanılır.
+
+### 6.2 Idempotency ve tekrar denemeler
+
+- **Anahtar üretimi:** `POST /reservations`, `POST /orders` ve stok düzeltme için `Idempotency-Key`, **kullanıcı eylemi başladığında bir kez** üretilir (`crypto.randomUUID()`). Anahtar ilgili mutation state'inde tutulur.
+- **Aynı eylemin tekrarı:** Ağ hatası, timeout veya `503 SERVICE_BUSY` sonrası tekrar, **aynı anahtarla** yapılır.
+  - `503` yanıtında `Retry-After` süresi beklendikten sonra en fazla 2 otomatik tekrar yapılır; sonrasında "Tekrar dene" butonu gösterilir.
+  - TanStack Query'nin genel mutation retry'ı kapalıdır; tekrarlar bu kurala göre yönetilir.
+- **Yeni anahtar:** Yalnızca kullanıcı yeni bir eylem başlattığında üretilir (ör. farklı bir ürün veya miktar seçtiğinde).
+- **`409 IDEMPOTENCY_KEY_REUSED`:** Bu bir frontend hatasıdır. Kullanıcıya genel hata gösterilir ve correlation ID loglanır.
+- **Sipariş yanıtı kaybolursa:** `GET /reservations/{id}` çağrısının döndürdüğü `orderId` alanından sipariş bulunur.
+
+### 6.3 Ödeme durumu gösterimi
+
+| `paymentStatus` | Kullanıcı mesajı | Davranış |
+|---|---|---|
+| `PENDING` | "Ödeme işleniyor" | Sınırlı polling (ör. 2 sn, artan aralıkla) |
+| `UNKNOWN` | "Ödeme doğrulanıyor; bu işlem birkaç dakika sürebilir" | Daha seyrek polling (ör. 15 sn); kullanıcı sayfadan ayrılabilir |
+| `SUCCEEDED` | "Sipariş onaylandı" | Polling durur |
+| `FAILED` / `VOIDED` | "Ödeme tamamlanamadı, ücret alınmadı" | Polling durur; "Yeni rezervasyon" aksiyonu |
+
+Admin ödeme listesi `VOIDED` ile `FAILED` durumlarını ayrı gösterir. Overdue kayıtlar (deadline'ı geçmiş `UNKNOWN`) uyarı rengi ve metinle işaretlenir.
+
+## 7. Hata, yüklenme ve boş durumları
+
+Her API destekli sayfa en az şu durumları tasarlamalıdır:
+
+- Initial loading.
+- Empty state.
+- Success state.
+- Validation error.
+- API/network error.
+- Permission denied.
+- Retry edilebilir geçici hata.
+
+Kullanıcıya teknik stack trace gösterilmez. Admin tarafında gerekli hata ayrıntıları yetkili kullanıcıya, güvenli şekilde ve correlation ID ile sunulabilir.
+
+## 8. Responsive ve erişilebilirlik ilkeleri
+
+- Storefront mobile-first yaklaşımıyla tasarlanır.
+- Admin Dashboard desktop-first olabilir; temel izleme ve önemli aksiyonlar tablet/mobilde kullanılabilir olmalıdır.
+- Form alanlarının görünür label'ı olmalıdır.
+- Etkileşimli bileşenler klavye ile kullanılabilmelidir.
+- Renk tek başına durum anlatmak için kullanılmamalı; metin/ikon ile desteklenmelidir.
+- Kontrast, focus görünümü ve semantic HTML kontrol edilir.
+
+## 9. Test stratejisi
+
+| Test seviyesi | Araç | Kapsam |
+|---|---|---|
+| Unit | Vitest | Formatlama, hesaplama, yardımcı fonksiyonlar ve saf iş kuralları |
+| Component | Vitest + React Testing Library | Formlar, hata/boş/yüklenme durumları ve kullanıcı etkileşimleri |
+| E2E | Playwright | Storefront satın alma/rezervasyon akışı ve temel admin akışları |
+| API integration | Backend Testcontainers testleri; frontend E2E ile birlikte | Gerçek Spring Boot + PostgreSQL entegrasyonu |
+
+Öncelikli E2E senaryoları:
+
+1. Kullanıcı kampanyayı açar ve stok varken rezervasyon başlatır.
+2. Rezervasyon süresi/ödeme akışı tamamlanır ve sipariş sonucu görüntülenir.
+3. Stok tükendiğinde kullanıcıya doğru sonuç gösterilir.
+4. Aynı idempotent satın alma isteği yinelendiğinde frontend tekil işlem sonucunu doğru görüntüler.
+5. Yetkisiz kullanıcı Admin route'una erişemez; backend de ilgili endpoint'i reddeder.
+6. Admin stok, rezervasyon ve sipariş listelerini görüntüleyebilir.
+7. Müşteri giriş yapar; oturum düşünce giriş sayfasına yönlendirilir; CSRF token'ı olmadan yapılan istek reddedilir.
+8. Admin overdue ödemeyi görür ve mutabakatı tetikler.
+
+## 10. İlk sürümde kapsam dışında tutulacak frontend özellikleri
+
+- Ayrı ayrı deploy edilen iki frontend uygulaması.
+- Server-side rendering veya Next.js.
+- Redux/Zustand gibi ek global state aracı.
+- WebSocket/SSE ile gerçek zamanlı güncelleme.
+- Büyük bir UI component framework'ü.
+- Gelişmiş chart/table kütüphaneleri (gereksinim oluşana kadar).
+- Çoklu dil altyapısı (arayüz dili kararı ayrıca verilecek).
+
+## 11. Açık kararlar
+
+| Konu | Geçici yaklaşım | Durum |
+|---|---|---|
+| Arayüz dili | Türkçe başlangıç önerisi; kesin değil | PENDING |
+| Authentication | Session cookie + CSRF header, aynı origin (§6.1, ADR-012) | ACCEPTED |
+| Idempotency anahtarı | Eylem başına bir UUID; tekrarlarda aynı anahtar (§6.2) | PROPOSED |
+| API tip üretimi | İlk aşamada typed API client; OpenAPI sonrası yeniden değerlendirme | PENDING |
+| Gelişmiş tablo bileşeni | Gereksinim oluşursa TanStack Table | DEFERRED |
+| Gerçek zamanlı Admin verisi | İlk aşamada kontrollü polling | ACCEPTED for MVP |
+
+## 12. Design source files
+
+Önerilen dosya yerleşimi:
+
+```text
+documents/
+└── Design/
+    ├── DESIGN.md          # Storefront görsel referansı
+    └── tokens.json        # Kaynak token referansı
+
+frontend/
+└── src/
+    └── styles/
+        ├── theme.css      # Tailwind v4 çalışma zamanı token kaynağı
+        ├── storefront.css # Storefront'a özgü ek stiller
+        └── admin.css      # Admin'e özgü semantic stiller
+```
+
+`variables.css` içindeki gerekli değişkenler `theme.css` ile birleştirilir; iki ayrı CSS token kaynağı olarak yüklenmez.
+
+## 13. Resmî kaynaklar
+
+- [React Versions](https://react.dev/versions)
+- [Vite Releases](https://vite.dev/releases)
+- [Tailwind CSS — Install with Vite](https://tailwindcss.com/docs/installation/using-vite)
+- [React Router Changelog](https://reactrouter.com/changelog)
+- [TanStack Query](https://tanstack.com/query/latest)
+- [TypeScript 7.1 Announcement](https://devblogs.microsoft.com/typescript/announcing-typescript-7-1/)
+- [Node.js Release Schedule](https://nodejs.org/en/about/previous-releases)
+- [Vitest Releases](https://vitest.dev/releases)
+- [React Testing Library](https://testing-library.com/docs/react-testing-library/intro/)
+- [Playwright](https://playwright.dev/)
+- [Tailwind CSS Theme Variables](https://tailwindcss.com/docs/theme)
+
+---
+
+**Not:** Bu doküman planlama kararıdır. Kodlama öncesinde Vite + React + TypeScript + Tailwind v4 başlangıç uygulaması oluşturularak build ve test komutları doğrulanmalıdır.

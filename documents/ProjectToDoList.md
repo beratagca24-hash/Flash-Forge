@@ -1,0 +1,397 @@
+# FlashForge — Project To-Do List
+
+**Doküman durumu:** Başlangıç iş listesi
+**Sürüm:** 0.4
+**Son güncelleme:** 21.12.2026 (v0.4: DB-007, DB-009, DB-013, PAY-001 – PAY-004, OUT-002, OPS-005, TEST-005, TEST-009 ve ADV-003 kabul kriterleri güncellendi; yeni görev ve bağımlılık değişikliği yok)
+
+> Bu liste bir planlama taslağıdır. Hiçbir geliştirme işi yalnızca bu listenin hazırlanmış olması nedeniyle `DONE` sayılmaz. Görev durumları gerçek çalışma ve test kanıtına göre güncellenir. **PL-004 `IN_PROGRESS`, diğer tüm görevler `TODO` durumundadır.**
+
+## Durum ve öncelik sözlüğü
+
+- **Durum:** `TODO`, `IN_PROGRESS`, `BLOCKED`, `DONE`.
+- **Öncelik:** `P0` (MVP için kritik), `P1` (MVP için gerekli), `P2` (iyileştirme / ileri aşama).
+- Bağımlılığı olmayan görevlerde `None` yazılır.
+- Kabul kriterleri tamamlanmadan hiçbir görev `DONE` yapılmaz.
+- Görev ID'leri kalıcıdır; yeniden numaralandırılmaz. Yeni görevler, ilgili bölümün en son ID'sinden sonra numaralandırılır.
+- Test kimlikleri (`I-03`, `L-07` vb.) `TestingStrategy.md`'ye referans verir.
+
+## 1. Planlama ve dokümantasyon
+
+- [ ] **PL-001 — Proje kapsamını onayla**
+  - Priority: P0 | Status: TODO | Dependencies: None
+  - Kabul kriterleri: MVP ve kapsam dışı maddeler net; `ProjectInfo.md` onaylı.
+- [ ] **PL-002 — Teknoloji seçimlerini kesinleştir**
+  - Priority: P0 | Status: TODO | Dependencies: PL-001
+  - Kabul kriterleri: Sürüm uyumlulukları kontrol edilmiş; `ProjectTechnology.md` güncel.
+- [ ] **PL-003 — Frontend tasarım referanslarını projeye yerleştir**
+  - Priority: P1 | Status: TODO | Dependencies: PL-001
+  - Kabul kriterleri: DESIGN ve token dosyaları `documents/Design/` altında; kaynak token ile çalışma zamanı token ayrımı açıklanmış.
+- [ ] **PL-004 — Mimari karar kayıtlarını onayla**
+  - Priority: P0 | Status: IN_PROGRESS (21.12.2026: ADR-006 – ADR-012 kullanıcı tarafından kabul edildi; `Architecture.md` §14'te ADR'ye bağlı olmayan satırlar onay bekliyor) | Dependencies: PL-001, PL-002
+  - Kabul kriterleri:
+    - ADR-001 – ADR-012 gözden geçirilmiş ve her biri için kabul veya revize kararı verilmiş.
+    - ADR-006 – ADR-012'deki "Onay bekleyen noktalar" ve `Architecture.md` §14'teki önerilen değerler tek tek onaylanmış veya değiştirilmiş.
+    - Onaylanan ADR'lerin durumu kullanıcı tarafından `ACCEPTED` yapılmış.
+- [ ] **PL-005 — MVP kabul kriterlerini sayısallaştır**
+  - Priority: P0 | Status: TODO | Dependencies: PL-001
+  - Kabul kriterleri: Test ortamı ve benchmark baseline tanımı hazır; hedefler ölçümden sonra yazılacak.
+
+## 2. Repository ve geliştirme ortamı
+
+- [ ] **ENV-001 — Monorepo/repository yapısını oluştur**
+  - Priority: P0 | Status: TODO | Dependencies: PL-001
+  - Kabul kriterleri: `backend/`, `frontend/`, `documents/`, `infrastructure/`, `tests/` ve gerekli kök dosyalar oluşturulmuş.
+- [ ] **ENV-002 — Java ve Maven Wrapper ortamını kur**
+  - Priority: P0 | Status: TODO | Dependencies: ENV-001, PL-002
+  - Kabul kriterleri: Temiz ortamda `./mvnw verify` çalışır; Java sürümü belgelenmiş.
+- [ ] **ENV-003 — React/TypeScript/Vite ortamını kur**
+  - Priority: P1 | Status: TODO | Dependencies: ENV-001, PL-002
+  - Kabul kriterleri: `npm ci`, typecheck, lint ve production build başarılı. Vite dev proxy, API'yi aynı origin'den sunar (ADR-012).
+- [ ] **ENV-004 — Docker Compose yerel altyapısını kur**
+  - Priority: P0 | Status: TODO | Dependencies: ENV-001
+  - Kabul kriterleri: PostgreSQL container'ı healthcheck ile ayağa kalkar; `max_connections` bağlantı bütçesine uygun (ADR-011); secret içeren dosyalar Git'e girmez.
+- [ ] **ENV-005 — Git branch ve commit kurallarını uygula**
+  - Priority: P1 | Status: TODO | Dependencies: ENV-001
+  - Kabul kriterleri: `.gitignore`, branch adlandırma ve commit kuralları belgelenmiş.
+- [ ] **ENV-006 — GitHub Actions ilk CI pipeline'ını kur**
+  - Priority: P1 | Status: TODO | Dependencies: ENV-002, ENV-003
+  - Kabul kriterleri: Backend build/test ile frontend typecheck/build otomatik çalışır.
+
+## 3. Backend temel iskeleti
+
+- [ ] **BE-001 — Spring Boot uygulama iskeletini oluştur**
+  - Priority: P0 | Status: TODO | Dependencies: ENV-002
+  - Kabul kriterleri: Uygulama başlar; profile/config yapısı ve health endpoint'i bulunur.
+- [ ] **BE-002 — Modüler paket yapısını oluştur**
+  - Priority: P0 | Status: TODO | Dependencies: BE-001, PL-004
+  - Kabul kriterleri: Catalog, Campaign, Inventory, Reservation, Order, Payment, Outbox, Identity, Operations ve `paymentsimulator` paket sınırları tanımlı (ADR-002, ADR-008).
+- [ ] **BE-003 — Ortak API hata formatını kur**
+  - Priority: P1 | Status: TODO | Dependencies: BE-001
+  - Kabul kriterleri: Problem Details + `code` + `correlationId`; `ApiSpecification.md` §7 hata kataloğu tek bir yerde tanımlı.
+- [ ] **BE-004 — OpenAPI/Swagger dokümantasyonunu ekle**
+  - Priority: P1 | Status: TODO | Dependencies: BE-001
+  - Kabul kriterleri: API şeması yerel ortamda açılır ve endpoint DTO'ları belgelenir.
+- [ ] **BE-005 — Logging ve correlation ID altyapısını kur**
+  - Priority: P1 | Status: TODO | Dependencies: BE-001
+  - Kabul kriterleri: Her istek bir correlation ID taşır ve bu ID yanıtta döner; worker'lar MDC'ye ID koyar; secret ve hassas veri loglanmaz.
+- [ ] **BE-006 — Persistence ve veritabanı çalışma politikası altyapısını kur** *(yeni — F-10, F-11, F-12)*
+  - Priority: P0 | Status: TODO | Dependencies: BE-001, BE-003, DB-002, PL-004
+  - Kabul kriterleri:
+    - `@CommandTransaction` (READ COMMITTED, `rollbackFor = Exception.class`) tanımlı; `BusinessException extends RuntimeException`.
+    - HTTP, worker ve simülatör için ayrı Hikari havuzları ve oturum zaman aşımları (ADR-011 §4).
+    - `TransientDbRetryExecutor`: `40P01`, `40001` ve `55P03` için en fazla 3 deneme; transaction sınırının dışında çalışır.
+    - Havuz zaman aşımı, `57014` ve tükenen retry → `503 SERVICE_BUSY` + `Retry-After`.
+    - Worker scheduler: 4 thread.
+    - `ddl-auto=validate`, `open-in-view=false`.
+    - D-01 – D-09 testleri geçer.
+
+## 4. Database ve migration
+
+Migration sırası `DatabaseDesign.md` §7'dedir. Aşağıdaki bağımlılıklar bu sırayla tutarlıdır.
+
+- [ ] **DB-001 — ER modelini gözden geçir ve onayla**
+  - Priority: P0 | Status: TODO | Dependencies: PL-001, PL-004
+  - Kabul kriterleri: Temel tablolar, FK ilişkileri, aggregate sahipliği ve durum alanları net (`DatabaseDesign.md` v0.3).
+- [ ] **DB-002 — Flyway migration altyapısını kur**
+  - Priority: P0 | Status: TODO | Dependencies: BE-001, ENV-004
+  - Kabul kriterleri: Migration temiz bir PostgreSQL container'ında otomatik ve tekrarlanabilir biçimde çalışır.
+- [ ] **DB-003 — Catalog ve campaign tablolarını oluştur**
+  - Priority: P0 | Status: TODO | Dependencies: DB-001, DB-002
+  - Kabul kriterleri: PK/FK/unique/check kuralları; `campaigns.status ∈ {DRAFT, PUBLISHED, ENDED}`; `max_quantity_per_customer IS NULL OR > 0` kontrolü; Q-05 DB kısmı geçer.
+- [ ] **DB-004 — Inventory tablosu ve invariant kısıtlarını oluştur**
+  - Priority: P0 | Status: TODO | Dependencies: DB-003
+  - Kabul kriterleri: Negatif stok ve ayrılmış miktarı aşan stok DB tarafından reddedilir; `version` kolonu yok.
+- [ ] **DB-005 — Reservation ve reservation item tablolarını oluştur**
+  - Priority: P0 | Status: TODO | Dependencies: DB-003, DB-012
+  - Kabul kriterleri:
+    - `customer_id NOT NULL FK users`, `campaign_id NOT NULL`.
+    - Durum `CHECK` kısıtı `Architecture.md` §6.0 ile birebir aynı.
+    - `reservation_items(reservation_id)` UNIQUE; `quantity >= 1` (V-10).
+    - `ACTIVE` partial expiry index'i.
+- [ ] **DB-006 — Order ve order item tablolarını oluştur**
+  - Priority: P0 | Status: TODO | Dependencies: DB-005, DB-012
+  - Kabul kriterleri: `reservation_id` UNIQUE; `customer_id NOT NULL FK users`; durum `CHECK` kısıtı §6.0 ile birebir; fiyat snapshot'ları korunur.
+- [ ] **DB-007 — Payment attempt tablosunu oluştur**
+  - Priority: P0 | Status: TODO | Dependencies: DB-006
+  - Kabul kriterleri:
+    - `PENDING/UNKNOWN/SUCCEEDED/FAILED/VOIDED` durumları.
+    - Mutabakat alanları, lease alanları (`locked_by`, `locked_at`, `locked_until`) ve `correlation_id`.
+    - Gönderim alanları `authorization_started_at` (nullable) ve `authorize_request_count` (21.12.2026).
+    - `CHECK` kısıtları `DatabaseDesign.md` §3.9 ile aynı; özellikle `status = 'PENDING' OR authorization_started_at IS NOT NULL`.
+    - `UNKNOWN` ve `PENDING` partial index'leri (T6' index'i `authorization_started_at` üzerinde; gönderilmemiş attempt index'i `created_at` üzerinde).
+- [ ] **DB-008 — Idempotency kayıt tablosunu oluştur**
+  - Priority: P0 | Status: TODO | Dependencies: DB-012
+  - Kabul kriterleri:
+    - `principal_id`; unique `(scope, principal_id, idempotency_key)`; `VARCHAR(255)`.
+    - Yanıt alanları nullable; deferred constraint trigger; `state` kolonu yok (ADR-007).
+    - I-08, I-11 ve I-12 testleri geçer.
+- [ ] **DB-009 — Outbox event tablosunu oluştur**
+  - Priority: P0 | Status: TODO | Dependencies: DB-001, DB-002
+  - Kabul kriterleri: `aggregate_type` ve `event_type` `CHECK` kısıtları (`Architecture.md` §6.9); polimorfik `aggregate_id` için FK yok; lease alanları (`locked_by`, `locked_at`, `locked_until`), `correlation_id` ve `next_attempt_at NOT NULL`; O-10 testi geçer.
+- [ ] **DB-010 — Audit log tablosunu oluştur**
+  - Priority: P1 | Status: TODO | Dependencies: DB-012
+  - Kabul kriterleri: `actor_user_id` (nullable FK); stok düzeltme, mutabakat tetikleme, olay replay ve kampanya bitirme işlemleri kaydedilebilir.
+- [ ] **DB-011 — Kritik sorgu index'lerini değerlendir**
+  - Priority: P1 | Status: TODO | Dependencies: DB-003, DB-004, DB-005, DB-007, DB-008, DB-009
+  - Kabul kriterleri: Expiry, mutabakat claim, stale PENDING, outbox claim ve cleanup sorgularının `EXPLAIN` çıktıları belgelenmiş; `statement_timestamp()` ile index kullanımı doğrulanmış.
+- [ ] **DB-012 — Users ve Spring Session tablolarını oluştur** *(yeni — F-05)*
+  - Priority: P0 | Status: TODO | Dependencies: DB-001, DB-002, SEC-001
+  - Kabul kriterleri: `users` tablosu (`DatabaseDesign.md` §3.14); kullanılan sürüme uygun Spring Session JDBC şeması Flyway'de; `initialize-schema` kapalı; demo kullanıcı seed mekanizması migration'dan ayrı.
+- [ ] **DB-013 — Ödeme simülatörü şemasını oluştur** *(yeni — F-03)*
+  - Priority: P0 | Status: TODO | Dependencies: DB-002, PL-004
+  - Kabul kriterleri: `payment_simulator` şeması, `simulated_payments` (`authorize_calls` gözlem sayacı dahil) ve `scenario_overrides` tabloları (`DatabaseDesign.md` §3.16); çekirdek tablolara FK yok.
+
+## 5. Catalog ve Campaign
+
+- [ ] **CAT-001 — Ürün oluşturma ve güncelleme use case'lerini geliştir**
+  - Priority: P1 | Status: TODO | Dependencies: DB-003, DB-004, BE-002, BE-006
+  - Kabul kriterleri: SKU unique; fiyat ve currency validation; entity doğrudan dönmüyor; ürün (JPA) + inventory satırı (JDBC) aynı transaction'da ve JDBC'den önce `flush()` yapılıyor.
+- [ ] **CAT-002 — Ürün listeleme ve detay API'lerini geliştir**
+  - Priority: P1 | Status: TODO | Dependencies: CAT-001
+  - Kabul kriterleri: Pagination (`size` ≤ 100) ve aktif/pasif davranışı test edilmiş.
+- [ ] **CAM-001 — Kampanya lifecycle kurallarını geliştir**
+  - Priority: P1 | Status: TODO | Dependencies: DB-003
+  - Kabul kriterleri: `DRAFT → PUBLISHED → ENDED` geçişleri; DB saatinden türetilen etkin durum; C-01, C-02 ve C-05 testleri geçer; kampanya iptali yok.
+- [ ] **CAM-002 — Kampanya-ürün fiyat ve limit ilişkisini geliştir**
+  - Priority: P1 | Status: TODO | Dependencies: CAM-001, CAT-001
+  - Kabul kriterleri: Kampanya ürünü ve fiyat snapshot'ı test edilmiş; kampanya ayrı stok kotası tutmaz; `customer-limit.enabled = false` iken dolu limit reddedilir (Q-06).
+- [ ] **CAM-003 — Müşteri başına kampanya limitini uygula**
+  - Priority: P1 | Status: TODO | Dependencies: SEC-003, CAM-002, RES-001, RES-004, PAY-002, PAY-003
+  - Kabul kriterleri:
+    - `customer_campaign_quotas` migration'ı ve koşullu atomik upsert (`DatabaseDesign.md` §3.13).
+    - Müşteri kimliği principal'dan alınır.
+    - T3, T5 ve T7 kotayı azaltır; T4 azaltmaz.
+    - Q-01 – Q-04 testleri geçer; ardından özellik etkinleştirilir.
+
+## 6. Inventory ve Reservation
+
+- [ ] **INV-001 — Stok görüntüleme use case'ini geliştir**
+  - Priority: P1 | Status: TODO | Dependencies: DB-004
+  - Kabul kriterleri: Kullanılabilir miktar `on_hand - reserved` olarak hesaplanır.
+- [ ] **INV-002 — Atomik koşullu stok rezervasyon SQL'ini geliştir**
+  - Priority: P0 | Status: TODO | Dependencies: DB-004
+  - Kabul kriterleri: Yetersiz stokta UPDATE satır döndürmez; stok invariant'ları korunur.
+- [ ] **INV-003 — Admin stok düzeltme akışını geliştir**
+  - Priority: P1 | Status: TODO | Dependencies: INV-001, DB-008, DB-010, SEC-002, OUT-001, BE-006
+  - Kabul kriterleri: Gerekçe ve `Idempotency-Key` zorunlu; düzeltme stoğu `reserved` altına düşürecekse `409 INVENTORY_ADJUSTMENT_CONFLICT`; audit log + `InventoryAdjusted` olayı.
+- [ ] **RES-001 — Rezervasyon oluşturma use case'ini geliştir**
+  - Priority: P0 | Status: TODO | Dependencies: INV-002, DB-005, DB-008, SEC-003, CAM-002, BE-006
+  - Kabul kriterleri:
+    - `IdempotentCommandExecutor` şablonu (ADR-007).
+    - Idempotency claim, kampanya koşulu, stok UPDATE ve reservation insert tek transaction'da.
+    - `customer_id` principal'dan alınır; `expires_at = clock_timestamp() + ttl`; `201` + `Location`.
+    - I-01 – I-10, V-01 – V-09, C-01 – C-04 ve C-06 testleri geçer.
+    - `ReservationCreated` olayı OUT-001'de bağlanır.
+- [ ] **RES-002 — Rezervasyon sorgulama API'sini geliştir**
+  - Priority: P1 | Status: TODO | Dependencies: RES-001, SEC-003
+  - Kabul kriterleri: Durum, expiry ve nullable `orderId` döner; sahiplik kontrolü yapılır (A-02, L-09).
+- [ ] **RES-003 — Rezervasyon durum geçiş kurallarını geliştir**
+  - Priority: P0 | Status: TODO | Dependencies: RES-001
+  - Kabul kriterleri: Geçişler yalnızca `Architecture.md` §6.0'a göre koşullu UPDATE ile uygulanır; tabloda olmayan veya tekrarlanan geçişler `0` satır etkiler ve yan etki üretmez (L-01).
+- [ ] **RES-004 — Rezervasyon expiry worker'ını geliştir**
+  - Priority: P0 | Status: TODO | Dependencies: RES-003, OUT-001, BE-006
+  - Kabul kriterleri: Her kayıt kendi transaction'ında `FOR UPDATE SKIP LOCKED` ile işlenir; stok bir kez serbest kalır; `ReservationExpired` olayı yazılır; `PAYMENT_PENDING` rezervasyonlara dokunulmaz (L-02, L-03, L-11).
+
+## 7. Order ve Payment
+
+- [ ] **ORD-001 — Sipariş oluşturma use case'ini geliştir**
+  - Priority: P0 | Status: TODO | Dependencies: RES-001, RES-003, DB-006, DB-007, DB-008, OUT-001, SEC-003
+  - Kabul kriterleri:
+    - T2 akışı: önce `SELECT ... FOR UPDATE` + sahiplik, sonra `clock_timestamp()` ile koşullu geçiş.
+    - Order + `PENDING` attempt + `OrderCreated` aynı transaction'da; `201` + `Location`.
+    - L-04 – L-08, I-14 ve A-03 testleri geçer.
+- [ ] **ORD-002 — Sipariş sorgulama API'sini geliştir**
+  - Priority: P1 | Status: TODO | Dependencies: ORD-001, SEC-003
+  - Kabul kriterleri: Order, kalemler ve `paymentStatus` (`VOIDED` dahil) sahiplik kontrolüyle döndürülür.
+- [ ] **PAY-001 — Ödeme simülatörünü ve `PaymentGateway` adapter'ını geliştir**
+  - Priority: P0 | Status: TODO | Dependencies: DB-013, BE-002
+  - Kabul kriterleri:
+    - ADR-008'deki durum makinesi; `authorize`, `query`, `void` ve `resolve` atomik SQL ile.
+    - Aynı ID ile tekrarlanan `authorize` tek satır ve tek karar üretir; senaryo yalnızca satırı oluşturan istekte seçilir (ADR-008 §5a).
+    - Ayrı bağlantı havuzu; 3 sn istemci timeout'u.
+    - Chaos decorator (`DROP_REQUEST`, `DELAY_REQUEST`, `DROP_RESPONSE`).
+    - S-01 – S-08 ve P-09 (a), (c) testleri geçer.
+- [ ] **PAY-002 — `OrderCreated` handler'ını ve ödeme sonucu geçişlerini geliştir**
+  - Priority: P0 | Status: TODO | Dependencies: ORD-001, PAY-001, RES-003, OUT-003
+  - Kabul kriterleri:
+    - `authorize` öncesi D0 gönderim transaction'ı: `authorization_started_at` (bir kez), `authorize_request_count + 1` ve outbox lease'inin token + süre kontrollü yenilenmesi tek transaction'da (`Architecture.md` §6.3). Attempt `PENDING` değilse veya yenileme `0` satır etkilerse `authorize` çağrılmaz.
+    - Simülatör transaction dışında çağrılır.
+    - Sonuç eşlemesi `Architecture.md` §6.3'e uygun (T4, T5, T6, T7).
+    - Olay `PROCESSED` / `RETRY_SCHEDULED` işaretlemesi iş geçişiyle aynı transaction'da ve lease token'ı ile yapılır; `0` satır → tam rollback.
+    - P-02, P-06, P-07, O-15 ve O-16 testleri geçer.
+- [ ] **PAY-003 — Belirsiz ödeme sonucu için mutabakat akışını geliştir**
+  - Priority: P1 | Status: TODO | Dependencies: PAY-002
+  - Kabul kriterleri:
+    - Tek kayıt lease claim (`locked_by`, `locked_at`, `locked_until`); her dış çağrı öncesi token + süre kontrollü yenileme; heartbeat yok (ADR-010 §3).
+    - `query` / `void` kararı; deadline öncesi `NOT_FOUND` → aynı ID, tutar ve para birimiyle `authorize` (`Architecture.md` §6.6.1); deadline sonrası `void`.
+    - R1 zamanlaması: `LEAST(jitter, deadline)`; deadline sonrası süresiz void retry.
+    - Terminal geçişler dahil tüm sonuç yazımlarında fencing token koşulu; `flashforge_worker_lease_lost_total` ve `flashforge_payment_reauthorize_total` metrikleri.
+    - Lease/timeout konfigürasyon kuralı başlangıçta doğrulanır.
+    - R-01 – R-10, R-14 – R-17, P-09 (b) ve P-11 testleri geçer.
+- [ ] **PAY-004 — Takılı PENDING ödeme kurtarma worker'ını geliştir** *(yeni — F-04)*
+  - Priority: P1 | Status: TODO | Dependencies: PAY-003, OUT-005
+  - Kabul kriterleri:
+    - T6': yalnızca `authorization_started_at` 5 dakikadan eski `PENDING` → `UNKNOWN` (`STALE_PENDING`); `authorization_started_at IS NULL` olan attempt'lere hiçbir zaman dokunulmaz; kayıt başına tek transaction + `SKIP LOCKED`.
+    - `flashforge_payment_stale_pending_recovered_total` ve `flashforge_payment_not_dispatched_oldest_age_seconds` metrikleri.
+    - P-01, P-03, P-04, P-05, P-08 ve P-10 testleri geçer.
+
+## 8. Outbox ve background processing
+
+- [ ] **OUT-001 — Outbox writer'ı iş transaction'larına bağla**
+  - Priority: P0 | Status: TODO | Dependencies: DB-009, RES-001
+  - Kabul kriterleri: `ReservationCreated` T1'e bağlanmış; writer, `correlation_id` ve katalog doğrulamasıyla diğer geçişler için hazır; iş transaction'ı geri alınırsa olay da geri alınır (O-01, O-02).
+- [ ] **OUT-002 — Worker claim ve lease mekanizmasını geliştir**
+  - Priority: P0 | Status: TODO | Dependencies: OUT-001, BE-006
+  - Kabul kriterleri: ADR-010'daki tek kayıt claim SQL'i (`LIMIT 1`, `locked_at`, claim başına benzersiz token) ve tur başına üst sınırlı döngü; `PROCESSING` + süresi dolmuş lease kurtarma; tüm yazımlarda fencing token; token + süre kontrollü yenileme primitifi (handler'lar için); lease/timeout konfigürasyon kuralı; batch claim yok (O-03, O-04, O-05, O-14, O-17). *(21.12.2026: "batch 5 ve kalan lease kontrolü" kriteri ve O-13 kaldırıldı.)*
+- [ ] **OUT-003 — Idempotent event handler altyapısını geliştir**
+  - Priority: P0 | Status: TODO | Dependencies: OUT-002
+  - Kabul kriterleri: Handler idempotency'si olay kataloğundaki iş anahtarına dayanır (`Architecture.md` §6.9); `PROCESSED` işaretlemesi iş geçişiyle aynı transaction'da; handler'ı olmayan olaylar `PROCESSED` (O-09, O-11).
+- [ ] **OUT-004 — Retry ve backoff politikasını geliştir**
+  - Priority: P1 | Status: TODO | Dependencies: OUT-003
+  - Kabul kriterleri: Geçici ve kalıcı hata ayrımı; 10 sn × 2^n (en fazla 5 dk) ± %20 jitter; en fazla 10 deneme (O-07, O-12).
+- [ ] **OUT-005 — Dead Letter ve manuel replay akışını geliştir**
+  - Priority: P1 | Status: TODO | Dependencies: OUT-004, SEC-002, DB-010
+  - Kabul kriterleri: Sürekli çöken olay `DEAD_LETTER` olur; yalnızca `DEAD_LETTER` replay edilir; audit log (O-06, O-08).
+
+## 9. Security ve Operations
+
+- [ ] **SEC-001 — Authentication/authorization modelini kararlaştır**
+  - Priority: P0 | Status: TODO | Dependencies: PL-001
+  - Kabul kriterleri: ADR-012 (session, CSRF, CORS, roller, sahiplik) kullanıcı tarafından onaylanmış veya revize edilmiş.
+- [ ] **SEC-002 — Spring Security yapılandırmasını geliştir**
+  - Priority: P0 | Status: TODO | Dependencies: SEC-001, BE-001, BE-003, DB-012
+  - Kabul kriterleri:
+    - Security filter chain, Spring Session JDBC, cookie ayarları.
+    - `CookieCsrfTokenRepository`; SPA için önerilen yapılandırma kullanılan sürümün resmi dokümantasyonuyla doğrulanmış.
+    - `/admin/**` için `ROLE_ADMIN`.
+    - A-01, A-04, A-05 ve A-07 testleri geçer.
+  - Not: Tek başına **sahiplik kontrolü sağlamaz**; o iş SEC-003'tedir.
+- [ ] **SEC-003 — Kimlik ve sahiplik kontrolünü uygula** *(yeni — F-05)*
+  - Priority: P0 | Status: TODO | Dependencies: SEC-001, SEC-002, DB-012
+  - Kabul kriterleri:
+    - Customer ve Admin kullanıcı kayıtları; giriş, çıkış ve `/auth/me`.
+    - `CurrentUser` principal çözümü.
+    - Sahiplik koşulu (`customer_id = :principalId`) için ortak repository kuralı.
+    - İstemcinin gönderdiği `customerId` yok sayılır.
+    - A-02, A-03, A-06 ve A-08 testleri geçer.
+- [ ] **OPS-001 — Admin operasyon listeleme API'lerini geliştir**
+  - Priority: P1 | Status: TODO | Dependencies: ORD-002, RES-002, DB-010, SEC-002
+  - Kabul kriterleri: Stok, sipariş, rezervasyon ve ödeme listeleri allowlist filtreleriyle sorgulanabilir.
+- [ ] **OPS-002 — Actuator ve metrik temelini ekle**
+  - Priority: P1 | Status: TODO | Dependencies: BE-005
+  - Kabul kriterleri: Health ve `Architecture.md` §13'teki metrikler güvenli biçimde erişilebilir.
+- [ ] **OPS-003 — Prometheus/Grafana dashboard'larını ekle**
+  - Priority: P2 | Status: TODO | Dependencies: OPS-002
+  - Kabul kriterleri: Throughput, latency, hata, iki DB havuzu, worker, overdue ve outbox yaşı görünür.
+- [ ] **OPS-004 — OpenTelemetry tracing ekle**
+  - Priority: P2 | Status: TODO | Dependencies: BE-005
+  - Kabul kriterleri: Trace bağlamı ana istekte ve worker akışında izlenebilir.
+- [ ] **OPS-005 — Overdue ödeme operasyonlarını geliştir** *(yeni — F-08)*
+  - Priority: P1 | Status: TODO | Dependencies: PAY-003, OPS-001, OPS-002, SEC-002, DB-010
+  - Kabul kriterleri:
+    - `GET /admin/payments?overdue=true` ve `POST /admin/payments/{id}/reconcile` (`Architecture.md` §6.10).
+    - Overdue gauge'ları, `flashforge_payment_not_dispatched_oldest_age_seconds` gauge'u ve alarm kuralları (§13).
+    - Manuel mutabakat, worker ile aynı tek kayıt lease ve token kurallarını kullanır; deadline öncesi `NOT_FOUND` → aynı ID ile `authorize`.
+    - Zorla `FAILED` yapma veya stok serbest bırakma yok. Gönderilmemiş (A0) ödemeler için tek manuel araç OUT-005 replay'idir.
+    - R-11 – R-13 testleri geçer.
+- [ ] **OPS-006 — Idempotency cleanup worker'ını geliştir** *(yeni — F-15)*
+  - Priority: P1 | Status: TODO | Dependencies: DB-008, BE-006
+  - Kabul kriterleri: 5 dakikada bir, 1000'lik gruplar hâlinde `SKIP LOCKED` ile siler; yalnızca `expires_at` geçmiş kayıtları siler (I-13).
+
+## 10. Frontend
+
+- [ ] **FE-001 — Frontend uygulama iskeletini kur**
+  - Priority: P1 | Status: TODO | Dependencies: ENV-003
+  - Kabul kriterleri: React/TS/Vite uygulaması çalışır ve strict typecheck başarılı.
+- [ ] **FE-002 — Tailwind theme token'larını tek kaynağa indir**
+  - Priority: P1 | Status: TODO | Dependencies: FE-001, PL-003
+  - Kabul kriterleri: `theme.css` çalışma zamanı kaynağıdır; tekrarlanan token dosyası yüklenmez.
+- [ ] **FE-003 — Storefront layout ve ürün/kampanya ekranlarını geliştir**
+  - Priority: P1 | Status: TODO | Dependencies: FE-002, CAT-002, CAM-002
+  - Kabul kriterleri: Responsive ürün ve kampanya sayfaları; loading, empty ve error durumları.
+- [ ] **FE-004 — Rezervasyon ve checkout akışını geliştir**
+  - Priority: P0 | Status: TODO | Dependencies: FE-003, FE-007, RES-001, RES-002, ORD-001, ORD-002, SEC-003
+  - Kabul kriterleri: Uçtan uca akış; tekrar denemelerde aynı `Idempotency-Key`; `503` sonrası tekrar; `UNKNOWN` / `VOIDED` mesajları (`FrontendArchitecture.md` §6).
+- [ ] **FE-005 — Admin layout ve temel tabloları geliştir**
+  - Priority: P1 | Status: TODO | Dependencies: FE-002, FE-007, SEC-002, OPS-001
+  - Kabul kriterleri: Admin route ve layout, navigation, liste/filtre ve durumlar çalışır.
+- [ ] **FE-006 — Admin olay ve operasyon ekranlarını geliştir**
+  - Priority: P2 | Status: TODO | Dependencies: FE-005, OUT-005, OPS-002, OPS-005
+  - Kabul kriterleri: Olay geçmişi, hata, retry ve replay; overdue ödeme listesi ve "Mutabakatı tetikle" aksiyonu; temel metrikler.
+- [ ] **FE-007 — Giriş, oturum ve CSRF entegrasyonunu geliştir** *(yeni — F-05)*
+  - Priority: P0 | Status: TODO | Dependencies: FE-001, SEC-003
+  - Kabul kriterleri: Giriş ve çıkış ekranları; `/auth/csrf` + `X-XSRF-TOKEN`; `401` → giriş yönlendirmesi; rol bazlı route koruması (yalnızca UX içindir; güvenliği backend sağlar).
+
+## 11. Test ve kalite
+
+- [ ] **TEST-001 — Backend unit test temelini kur**
+  - Priority: P0 | Status: TODO | Dependencies: BE-001
+  - Kabul kriterleri: Domain ve application testleri Maven verify içinde çalışır.
+- [ ] **TEST-002 — PostgreSQL Testcontainers integration testlerini kur**
+  - Priority: P0 | Status: TODO | Dependencies: DB-002
+  - Kabul kriterleri: Testler gerçek PostgreSQL major sürümüyle çalışır; `InvariantAssertions` yardımcısı hazır.
+- [ ] **TEST-003 — Overselling concurrency testini yaz**
+  - Priority: P0 | Status: TODO | Dependencies: INV-002, RES-001, TEST-002
+  - Kabul kriterleri: Kontrollü eşzamanlı talepte overselling ihlali sıfır (`TestingStrategy.md` §3.2).
+- [ ] **TEST-004 — Idempotency ve durum geçiş testlerini yaz**
+  - Priority: P0 | Status: TODO | Dependencies: RES-003, ORD-001, PAY-002, TEST-002
+  - Kabul kriterleri: I-01 – I-15 ve L-01 – L-11 testleri geçer; L-07 en az 50 tekrarda flaky değil.
+- [ ] **TEST-005 — Outbox rollback, retry ve recovery testlerini yaz**
+  - Priority: P0 | Status: TODO | Dependencies: OUT-005, TEST-002
+  - Kabul kriterleri: O-01 – O-12, O-14 ve O-17 testleri gerçek PostgreSQL'de geçer (O-13 kaldırıldı; O-15 ve O-16 PAY-002 kapsamındadır); çökme ve retry senaryolarında kayıp veya çift iş etkisi yok.
+- [ ] **TEST-006 — Frontend component testlerini ekle**
+  - Priority: P1 | Status: TODO | Dependencies: FE-003
+  - Kabul kriterleri: Kritik form, loading, error ve empty state testleri var.
+- [ ] **TEST-007 — Playwright E2E ana akışlarını ekle**
+  - Priority: P1 | Status: TODO | Dependencies: FE-004, FE-005
+  - Kabul kriterleri: Müşteri giriş + satın alma ve admin görüntüleme senaryoları geçer.
+- [ ] **TEST-008 — k6 benchmark senaryolarını oluştur**
+  - Priority: P1 | Status: TODO | Dependencies: TEST-003
+  - Kabul kriterleri: Baseline, ramp-up, spike ve sustained load raporlanır; havuz ve `503` ölçümleri dahil.
+- [ ] **TEST-009 — Chaos ve fault injection senaryolarını tamamla**
+  - Priority: P1 | Status: TODO | Dependencies: TEST-005, PAY-003, PAY-004
+  - Kabul kriterleri: `TestingStrategy.md` §8 tablosundaki senaryolar (P-01 – P-04, P-08 – P-11, O-15, O-16, R-08, R-15 – R-17 dahil) dokümante edilmiş ve ≥ 20 tekrarda flaky olmadan geçer.
+
+## 12. Dokümantasyon ve teslim
+
+- [ ] **DOC-001 — README kurulum ve demo adımlarını yaz**
+  - Priority: P1 | Status: TODO | Dependencies: ENV-004
+  - Kabul kriterleri: Proje, temiz bir ortamda README adımlarıyla çalıştırılabilir.
+- [ ] **DOC-002 — Architecture/Database/API belgelerini kodla eşleştir**
+  - Priority: P0 | Status: TODO | Dependencies: DB-001, BE-002, DB-009
+  - Kabul kriterleri: Belgeler gerçek tabloları, modülleri ve endpoint davranışını yansıtır.
+- [ ] **DOC-003 — Benchmark ve test raporunu hazırla**
+  - Priority: P1 | Status: TODO | Dependencies: TEST-008, TEST-009
+  - Kabul kriterleri: Ortam, commit SHA, senaryo, sonuçlar ve sınırlamalar yazılmış.
+- [ ] **DOC-004 — Demo senaryosu ve sunum akışını hazırla**
+  - Priority: P1 | Status: TODO | Dependencies: DOC-001, DOC-003
+  - Kabul kriterleri: Normal akış, overselling deneyi ve recovery demosu tekrarlanabilir.
+
+## 13. İleri aşama / opsiyonel işler
+
+- [ ] **ADV-001 — Redis cache/rate limiting değerlendirmesi ve PoC**
+  - Priority: P2 | Status: TODO | Dependencies: TEST-008
+  - Kabul kriterleri: Ölçülmüş darboğaz ve cache invalidation/fallback dokümanı.
+- [ ] **ADV-002 — Kafka adapter ve Outbox yayınlama PoC'si**
+  - Priority: P2 | Status: TODO | Dependencies: OUT-005, TEST-008
+  - Kabul kriterleri: PostgreSQL worker ile broker yaklaşımı karşılaştırılmış.
+- [ ] **ADV-003 — Multi-instance worker testleri**
+  - Priority: P2 | Status: TODO | Dependencies: OUT-002, RES-004, PAY-003
+  - Kabul kriterleri: Birden fazla instance altında claim/lease güvenliği doğrulanmış (O-03, O-14, R-09, R-17, L-11 çok instance'lı tekrarları).
+
+## 14. Bağımlılık grafiği kontrolü
+
+- Bu sürümdeki bağımlılık grafiği bir script ile kontrol edilmiştir (21.12.2026):
+  - tüm bağımlılıklar tanımlı görev ID'lerine işaret eder;
+  - grafikte döngü yoktur.
+- Kontrol, liste her değiştiğinde tekrarlanır.
+- Migration görevlerinin sırası `DatabaseDesign.md` §7 ile tutarlıdır:
+  - DB-012 → DB-003 → DB-004 → DB-005 → DB-006 → DB-007;
+  - DB-008 ve DB-010, DB-012'ye bağlıdır;
+  - DB-013 bağımsızdır;
+  - kota tablosu CAM-003'tedir.
+
+## 15. Görev güncelleme kuralı
+
+- Görev durumu değiştiğinde, aynı gün `ProjectLog.md` dosyasına tarihli bir kayıt eklenir.
+- `DONE` olan bir görev tekrar açılırsa yeni bir log kaydı eklenir ve görev durumu `IN_PROGRESS` yapılır. Geçmiş kayıt silinmez.

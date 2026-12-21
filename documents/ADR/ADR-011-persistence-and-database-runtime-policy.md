@@ -1,0 +1,106 @@
+# ADR-011 — Persistence Sınırları ve Veritabanı Çalışma Politikası
+
+- **Durum:** Accepted (21.12.2026 — kullanıcı onayı, PL-004)
+- **Tarih:** 21.12.2026
+- **İlgili:** ADR-003, ADR-007, ADR-009, ADR-010
+
+## Bağlam
+
+Denetim üç sorun buldu:
+
+- **F-10:** Tasarım READ COMMITTED'a dayanıyordu ve Spring'in rollback davranışı belirsizdi.
+- **F-11:** Bağlantı havuzu, kilit zaman aşımı ve geçici veritabanı hataları için bir politika yoktu.
+- **F-12:** Aynı tabloya hem JPA hem JDBC ile yazılmasının riskleri tanımlanmamıştı.
+
+## Karar
+
+### 1. İzolasyon: READ COMMITTED
+
+Kritik transaction'lar (T1–T7, T6', R1, D0 gönderim kaydı, claim ve lease yenileme işlemleri) **READ COMMITTED** gerektirir. Tasarım bu seviyenin şu davranışlarına dayanır:
+
+- Bekleyen bir koşullu UPDATE, kilidi tutan transaction satırı değiştirdiyse WHERE koşulunu satırın güncel hâli üzerinde yeniden değerlendirir (EPQ).
+- `INSERT ... ON CONFLICT DO NOTHING` çakışan transaction'ın sonucunu bekler. Ardından gelen SELECT yeni bir snapshot alır ve commit edilmiş satırı görür.
+- `SELECT ... FOR UPDATE` satırın en son commit edilmiş hâlini döndürür.
+
+Daha yüksek bir izolasyon seviyesinde (REPEATABLE READ veya SERIALIZABLE) bu ifadeler `40001` hatası verir. Bu yüzden izolasyon seviyesi bu transaction'larda yükseltilmez.
+
+### 2. Spring transaction kuralları
+
+- Komut use case'leri tek bir meta-annotation kullanır: `@CommandTransaction`. Bu, `@Transactional(isolation = READ_COMMITTED, rollbackFor = Exception.class)` anlamına gelir.
+- İş hataları `BusinessException extends RuntimeException` sınıfından türer.
+- Transaction içinde exception yakalanıp yutulmaz.
+- `@Transactional` yalnızca public bean metodlarında kullanılır; aynı sınıf içinden yapılan çağrılara (self-invocation) güvenilmez.
+
+### 3. JPA ve JDBC sınırı
+
+**Yalnızca JDBC (`JdbcClient`) ile yazılan tablolar:**
+
+- `inventory`
+- `reservations`, `reservation_items`
+- `orders`, `order_items`
+- `payment_attempts`
+- `customer_campaign_quotas`
+- `idempotency_records`
+- `outbox_events`
+- `audit_logs`
+- `payment_simulator.*`
+
+**JPA ile yazılabilen tablolar:** `products`, `campaigns`, `campaign_products` (metadata CRUD) ve `users` (admin yönetimi).
+
+**Kurallar:**
+
+- Bir tabloya iki yoldan yazılmaz.
+- Bir transaction'da JPA ile yazdıktan sonra JDBC kullanılacaksa (ör. ürün oluşturma + `inventory` satırı), JDBC'den önce `EntityManager.flush()` zorunludur.
+- `spring.jpa.hibernate.ddl-auto=validate` (tüm profillerde) ve `spring.jpa.open-in-view=false`.
+- `inventory.version` alanı kaldırılır. Hibernate optimistic locking JDBC tablolarında kullanılmaz.
+
+### 4. Bağlantı havuzları ve zaman aşımları
+
+Aşağıdaki değerler başlangıç önerisidir; yük testinden sonra yeniden değerlendirilir.
+
+| Havuz | `maximumPoolSize` | `connectionTimeout` | Oturum ayarları (`connection-init-sql`) |
+|---|---|---|---|
+| HTTP | 20 | 3 sn | `lock_timeout=2s`, `statement_timeout=5s`, `idle_in_transaction_session_timeout=30s` |
+| Worker | 4 | 5 sn | `lock_timeout=5s`, `statement_timeout=15s`, `idle_in_transaction_session_timeout=30s` |
+| Simülatör | 2 | 2 sn | `statement_timeout=2s` |
+
+- Instance başına toplam 26 bağlantı.
+- PostgreSQL `max_connections` değeri, instance sayısı × 26 + yönetim payı olacak şekilde ayarlanır.
+- Worker'lar HTTP havuzunu kullanmaz. Bu sayede ne worker'lar HTTP isteklerini bloke edebilir, ne de HTTP yükü worker'ları aç bırakabilir.
+
+### 5. Geçici veritabanı hatalarında retry
+
+| SQLSTATE | Anlamı | Politika |
+|---|---|---|
+| `40P01` | `deadlock_detected` | Transaction'ın tamamı tekrar denenir |
+| `40001` | `serialization_failure` | Transaction'ın tamamı tekrar denenir |
+| `55P03` | `lock_not_available` (`lock_timeout`) | Transaction'ın tamamı tekrar denenir |
+| `57014` | `query_canceled` (`statement_timeout`) | Tekrar denenmez → 503 |
+| Hikari bağlantı zaman aşımı | Havuz tükendi | Tekrar denenmez → 503 |
+| `23505`, `23514`, `23503` | Kısıt ihlali | Tekrar denenmez (iş hatası veya hata) |
+
+- **Retry uygulaması:** `TransientDbRetryExecutor`, `@CommandTransaction` sınırının **dışında** çalışır. Her deneme yeni bir transaction'dır. En fazla 3 deneme yapılır; bekleme 50 ms × 2^n'dir ve full jitter uygulanır.
+- **Neden güvenli:** Retry edilen transaction'lar dış yan etki içermez. Simülatör çağrısı her zaman transaction dışındadır. Geri alınmış bir transaction'ı tekrar denemek, stok veya ödeme etkisini iki kez uygulamaz. Idempotency claim'i de aynı transaction'da olduğu için birlikte geri alınır.
+- **Denemeler tükenirse:** HTTP isteğine `503 SERVICE_BUSY` ve `Retry-After: 1` döner. Worker'lar bir sonraki poll'da tekrar dener.
+
+## Alternatifler
+
+| Alternatif | Neden seçilmedi |
+|---|---|
+| Tek havuz + worker thread sınırı | HTTP yükü worker'ları aç bırakabilir; stok serbest bırakılması gecikir |
+| JPA'yı her yerde kullanmak (`@Version` + `PESSIMISTIC_WRITE`) | Koşullu atomik SQL'in kontrolü ve okunabilirliği kaybolur |
+| Bekleme süresi tanımlanmamış kilitler | Sıcak bir satırda havuz tükenir; hata 30 sn sonra fark edilir |
+| Spring Retry'ı `@Transactional` ile aynı metodda kullanmak | Retry transaction'ın içinde kalabilir; sınır belirsizleşir |
+
+## Sonuçlar
+
+- `ProjectRules.md` ve `ProjectTechnology.md` bu kurallarla güncellenir.
+- BE-006 görevi bu politikanın altyapısını kurar.
+- JPA metamodel testi, kritik tablolara eşlenmiş bir entity olmadığını doğrular.
+
+## Onaylanan noktalar (21.12.2026)
+
+1. Havuz boyutları ve zaman aşımı değerleri.
+2. Üç ayrı bağlantı havuzu.
+3. Retry'a uygun SQLSTATE listesi ve en fazla 3 deneme.
+4. JPA/JDBC tablo listesi.
