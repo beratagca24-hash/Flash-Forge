@@ -1,7 +1,7 @@
 # FlashForge — Database Design
 
 **Doküman durumu:** Taslak / Mantıksal model
-**Sürüm:** 0.4
+**Sürüm:** 0.5
 **Son güncelleme:** 21.12.2026 (v0.4: `payment_attempts.authorization_started_at`, `authorize_request_count`; iki tabloda `locked_at`; T6' index'i)
 **Primary database:** PostgreSQL
 
@@ -113,7 +113,9 @@ erDiagram
 - `max_quantity_per_customer = NULL`, "limit yok" demektir.
 - `flashforge.campaign.customer-limit.enabled = false` iken (CAM-003 tamamlanana kadar), Admin API dolu bir değeri `400 VALIDATION_FAILED` ile reddeder.
 - Bu tabloda ayrı bir stok miktarı yoktur (bkz. §1, madde 9).
-- Açık ürün kuralı: Kampanya fiyatının normal fiyatı aşıp aşamayacağı (CAM-002).
+- **Fiyat kuralı (21.12.2026):** `0 < sale_price <= products.unit_price`.
+  - `sale_price > 0`: uygulama doğrulaması ve DB `CHECK`. `V2` şu an `>= 0` zorlar; CAM-002 kısıtı yeni bir migration ile `> 0` yapar. `V2` değiştirilmez.
+  - `sale_price <= unit_price`: iki tabloyu karşılaştırdığı için `CHECK` ile yazılamaz; MVP'de trigger kullanılmaz, uygulama doğrulaması yapılır. Kampanya ürünü yazımı ve ürün fiyatı güncellemesi, kontrolden önce ürün satırını `FOR UPDATE` ile kilitler.
 
 ### 3.4 `inventory`
 
@@ -175,7 +177,7 @@ WHERE product_id = :productId
 | `reservation_id` | UUID FK → reservations NOT NULL | `UNIQUE` (MVP tek ürün) |
 | `product_id` | UUID FK → products NOT NULL | |
 | `quantity` | INTEGER NOT NULL | `CHECK (quantity >= 1)` |
-| `unit_price` | NUMERIC(12,2) NOT NULL | Kampanya fiyatı snapshot'ı |
+| `unit_price` | NUMERIC(12,2) NOT NULL | Kampanya `sale_price` snapshot'ı; `CHECK (unit_price > 0)`; sonradan değişmez |
 | `currency` | CHAR(3) NOT NULL | |
 
 - Miktarın üst sınırı (`flashforge.reservation.max-quantity`, varsayılan 5) konfigüre edilebilir olduğu için uygulamada denetlenir. DB yalnızca alt sınırı (`>= 1`) zorlar.
@@ -475,13 +477,13 @@ Tam liste ve kilit sırası `Architecture.md` §6.0 ve §8'dedir.
 | Konu | Öneri | Durum |
 |---|---|---|
 | Kimlik modeli | `users` tablosu + Spring Session JDBC (ADR-012) | ACCEPTED |
-| Rezervasyon TTL | 10 dk (aralık 1–30) | PROPOSED |
+| Rezervasyon TTL | 10 dk (aralık 1–30) | ACCEPTED (21.12.2026) |
 | Idempotency saklama süresi | 24 saat (ADR-007) | ACCEPTED |
 | Deferred constraint trigger | Commit anında yanıt alanı denetimi | ACCEPTED (ADR-007); DB-008 testiyle doğrulanacak |
 | Çok depolu stok | MVP'de tek bakiye | DEFERRED |
 | Outbox payload şeması evrimi | `schema_version` + geriye uyumlu alan ekleme | PROPOSED |
 | Audit log saklama süresi | Belirlenmedi | TBD |
-| Kampanya fiyatının normal fiyatı aşması | Belirlenmedi | TBD (CAM-002) |
+| Kampanya fiyatı | `0 < sale_price <= unit_price` (§3.3) | ACCEPTED (21.12.2026) |
 
 ## 7. Migration sırası ve kuralları
 

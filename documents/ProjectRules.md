@@ -1,7 +1,7 @@
 # FlashForge — Project Rules
 
 **Doküman durumu:** Taslak / Planlama  
-**Sürüm:** 0.2  
+**Sürüm:** 0.3\
 **Son güncelleme:** 21.12.2026
 
 Bu kurallar geliştirme boyunca tutarlılığı, test edilebilirliği ve bakım kolaylığını korumak için uygulanır. Bir kural değiştirilecekse gerekçesi bu dosyada ve gerekiyorsa ADR'de belirtilir.
@@ -29,6 +29,7 @@ Bu kurallar geliştirme boyunca tutarlılığı, test edilebilirliği ve bakım 
   - `inventory`, `reservations`, `reservation_items`, `orders`, `order_items`, `payment_attempts`, `customer_campaign_quotas`, `idempotency_records`, `outbox_events`, `audit_logs` ve `payment_simulator.*` tablolarına **yalnızca JDBC** ile yazılır.
   - **Aynı tabloya hem JPA hem JDBC ile yazılmaz.**
   - Aynı transaction'da JPA yazımından sonra JDBC çalışacaksa önce `flush()` çağrılır. Bu davranış integration testle kanıtlanır.
+- **Admin yazma endpoint'leri:** Authentication ve `ADMIN` yetkilendirmesi (SEC-003) tamamlanmadan hiçbir Admin yazma endpoint'i açılmaz.
 - **Dış çağrılar:** Dış servis veya ödeme simülatörü çağrısı **hiçbir zaman** açık bir DB transaction'ı içinde yapılmaz.
 - **Durum geçişleri:** Yalnızca `Architecture.md` §6.0'daki tabloya göre ve koşullu UPDATE ile yapılır. Yeni bir geçiş önce tabloya ve ilgili ADR'ye eklenir.
 - Modüller arası senkron çağrı ile Outbox event kullanımı, tutarlılık ihtiyacına göre seçilir ve gerekçelendirilir.

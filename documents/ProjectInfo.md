@@ -1,7 +1,7 @@
 # FlashForge — Project Information
 
-**Doküman durumu:** Kapsam onaylandı (21.12.2026, PL-001); §9'daki `PROPOSED` satırlar PL-004 onayını bekler\
-**Sürüm:** 0.3  
+**Doküman durumu:** Kapsam (PL-001) ve açık tasarım kararları (PL-004) 21.12.2026'da onaylandı\
+**Sürüm:** 0.4\
 **Son güncelleme:** 21.12.2026  
 **Ürün adı:** FlashForge  
 **Ürün tanımı:** High-Concurrency Commerce & Inventory Reservation Engine
@@ -68,7 +68,8 @@ FlashForge şu sorunları çözmeyi hedefler:
 - Ürün başına stok kaydı.
 - Stok miktarı, ayrılmış miktar ve kullanılabilir miktar ayrımı.
 - Atomik stok rezervasyonu: MVP'de rezervasyon başına tek ürün, en fazla 5 adet (konfigüre edilebilir). Her rezervasyon bir kampanyaya bağlıdır.
-- Rezervasyon süresi (önerilen varsayılan 10 dk) ve expiry işlemi.
+- Rezervasyon süresi (varsayılan 10 dk, aralık 1–30) ve expiry işlemi.
+- Kampanya fiyatı pozitiftir ve ürünün normal fiyatını aşmaz; rezervasyon anındaki fiyat saklanır.
 - Müşteri girişi ve kendi rezervasyon/siparişlerine sahiplik kontrolü.
 - Sipariş oluşturma ve durum takibi.
 - Simüle edilmiş ödeme:
@@ -82,6 +83,8 @@ FlashForge şu sorunları çözmeyi hedefler:
 - Storefront ve temel Admin Dashboard.
 - Unit, integration, concurrency ve temel yük testleri.
 - Docker Compose ile yerel çalıştırma.
+
+**Aşamalar:** Phase 2 rezervasyon motorudur (`ProjectToDoList.md` §16). Sipariş, ödeme, Outbox dispatcher'ı ve müşteri başına limit Phase 3 veya sonrasındadır. Phase 2 tek başına production-ready değildir: Outbox olayları `PENDING` birikir.
 
 ### 5.2 MVP dışında
 
@@ -142,7 +145,7 @@ Aşağıdaki invariant'lar projenin temel doğruluk koşullarıdır:
 7. Rezervasyonun ödeme ile kesinleşmesi veya serbest bırakılması aynı stok birimini iki kez değiştiremez. `PAYMENT_PENDING` durumundaki bir rezervasyon süre dolumu nedeniyle serbest bırakılamaz.
 8. Commit edilen iş transaction'ına ait Outbox kaydı da commit edilmiş olmalıdır.
 9. Worker tekrar çalıştırıldığında aynı event'in iş etkisi idempotent olmalıdır.
-10. Bir müşteri, kampanya ürünü için `max_quantity_per_customer` limitini eşzamanlı isteklerle de aşamaz (CAM-003 ile, SEC-003 sonrası).
+10. Bir müşteri, kampanya ürünü için `max_quantity_per_customer` limitini eşzamanlı isteklerle de aşamaz (CAM-003 ile, Phase 3). Bu limit, rezervasyon başına en fazla 5 adet kuralından ayrıdır.
 11. Sonucu belirsiz (`UNKNOWN`) veya bekleyen (`PENDING`) bir ödemenin stoğu, kesin bir sonuç (`SUCCEEDED`, `FAILED`, `VOIDED`) olmadan serbest bırakılmaz ya da satışa dönüştürülmez.
 12. Bir müşteri yalnızca kendi rezervasyon ve siparişlerine erişebilir. Müşteri kimliği istemciden değil, oturumdan alınır.
 
@@ -169,8 +172,12 @@ Performans hedefleri (ör. hedef RPS, p95/p99 latency, toparlanma süresi) bench
 | Arayüzler | Tek frontend uygulamasında Storefront ve Admin | ACCEPTED |
 | Ödeme | Simüle edilmiş adapter | ACCEPTED |
 | Kimlik doğrulama | Spring Session JDBC + HttpOnly cookie + `CookieCsrfTokenRepository` | ACCEPTED (ADR-012) |
-| Rezervasyon kapsamı | Rezervasyon başına tek ürün; 1–5 adet (konfigüre edilebilir) | PROPOSED |
-| Kampanya stoğu | Ürün `inventory` bakiyesi; ayrı kampanya kotası yok; kampanyasız satış MVP dışı | PROPOSED |
+| Rezervasyon kapsamı | Rezervasyon başına tek ürün; 1–5 adet (konfigüre edilebilir) | ACCEPTED |
+| Kampanya stoğu | Ürün `inventory` bakiyesi; ayrı kampanya kotası yok; kampanyasız satış MVP dışı | ACCEPTED |
+| Kampanya yaşam döngüsü | `DRAFT`, `PUBLISHED`, `ENDED` | ACCEPTED |
+| Kampanya fiyatı | `0 < sale_price <= unit_price`; rezervasyonda snapshot | ACCEPTED |
+| Oluşturma yanıtları | `POST /reservations` ve `POST /orders`: `201 Created` + `Location` | ACCEPTED |
+| Tutar formatı | API'de JSON string | ACCEPTED |
 | Kampanya sonu | Yeni rezervasyon engellenir; mevcut `ACTIVE` rezervasyon TTL boyunca siparişe dönebilir; iptal MVP dışı | ACCEPTED (ADR-006) |
 | Durum makinesi | Birleşik geçiş tablosu (`Architecture.md` §6.0); ödemede ayrı `VOIDED` terminal durumu | ACCEPTED (ADR-006) |
 | Belirsiz ödeme | Deadline'lı (15 dk) mutabakat + `void`; deadline öncesi `NOT_FOUND` → aynı ID ile `authorize`; void retry 5 dk; stale PENDING eşiği 5 dk (yalnızca gönderimi başlamış ödemeler; outbox birikmesi void'e yol açmaz) | ACCEPTED (ADR-006) |
@@ -179,13 +186,13 @@ Performans hedefleri (ör. hedef RPS, p95/p99 latency, toparlanma süresi) bench
 | Worker sahiplenme | `SKIP LOCKED` + tek kayıt lease (30 sn) + dış çağrı öncesi token kontrollü yenileme + fencing token | ACCEPTED (ADR-010) |
 | Persistence | READ COMMITTED; JPA/JDBC tablo ayrımı; havuz ve timeout politikası | ACCEPTED (ADR-011) |
 | Idempotency | Yalnızca başarılı sonuç; `(scope, principal, key)`; 24 saat saklama | ACCEPTED (ADR-007) |
-| Kampanya başına müşteri limiti | Kota tablosu + koşullu atomik upsert; doğrulanmış kimlik gerektirir | DEFERRED until SEC-003 (CAM-003) |
-| Rezervasyon TTL | 10 dk (izinli aralık 1–30) | PROPOSED |
+| Kampanya başına müşteri limiti | Kota tablosu + koşullu atomik upsert; doğrulanmış kimlik gerektirir | ACCEPTED; uygulama Phase 3 (CAM-003) |
+| Rezervasyon TTL | 10 dk (izinli aralık 1–30) | ACCEPTED |
 | Manuel ödeme operasyonu | Yalnızca mutabakatı tetikleme | ACCEPTED (ADR-006) |
-| Para birimi / yuvarlama | TRY başlangıç senaryosu; API'de tutarlar string | TBD |
+| Para birimi / yuvarlama | TRY başlangıç senaryosu | TBD |
 | Performans eşikleri | Benchmark ortamından sonra | TBD |
 
-Önerilen değerlerin alternatifleri ve ödünleşimleri `Architecture.md` §14'tedir. `PROPOSED` kararlar PL-004'te kullanıcı tarafından onaylanmadan kodlamaya esas alınmaz.
+Kabul edilen değerlerin alternatifleri ve ödünleşimleri `Architecture.md` §14'tedir.
 
 ## 10. Proje dışında kalan iddialar
 

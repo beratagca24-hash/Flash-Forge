@@ -1,7 +1,7 @@
 # FlashForge — Testing Strategy
 
 **Doküman durumu:** Taslak / Planlama
-**Sürüm:** 0.4 (21.12.2026: R-14 – R-17, P-08 – P-11, O-14 – O-17 eklendi; R-03, P-01 – P-05 güncellendi; O-13 kaldırıldı)
+**Sürüm:** 0.5 (21.12.2026: C-07 – C-13, L-12, A-09, D-11, O-18 eklendi; C-03, C-05 ve §9 güncellendi. v0.4: R-14 – R-17, P-08 – P-11, O-14 – O-17 eklendi; R-03, P-01 – P-05 güncellendi; O-13 kaldırıldı)
 **Son güncelleme:** 21.12.2026
 
 > Test kimlikleri (`I-01`, `L-07` vb.) görev kabul kriterlerinde ve `ProjectToDoList.md`'de bu belgeye referans vermek için kullanılır. ADR-006–ADR-012'ye dayanan beklentiler 21.12.2026 itibarıyla **ACCEPTED**'tır.
@@ -91,6 +91,7 @@ Bu kontroller ortak bir `InvariantAssertions` yardımcısıyla yapılır. DB CHE
 | L-09 | `GET /reservations/{id}` sipariş öncesi ve sonrası | Önce `orderId: null`, sonra sipariş ID'si |
 | L-10 | Kampanya sona erdikten sonra mevcut `ACTIVE` rezervasyon | `POST /orders` başarılı (TTL içinde) |
 | L-11 | Expiry worker eşzamanlı iki instance (aynı kayıtlar) | Her rezervasyon tek kez expire edilir (`SKIP LOCKED` + tek transaction) |
+| L-12 | Expiry worker ile aynı üründe yeni rezervasyon yarışı (bariyer; stok tamamen dolu ve süresi dolmuş) | Her denemede tutarlı sonuç: yeni istek ya `201` ya `409 INSUFFICIENT_STOCK`; stok invariant'ları korunur, serbest bırakma bir kez |
 
 **L-07 — Deterministik kilit beklemesi testi (ADR-009):**
 
@@ -200,10 +201,19 @@ Testler zamanı dondurmaz.
 | V-10 | DB seviyesi: `reservation_items.quantity = 0` | `CHECK` ihlali |
 | C-01 | Kampanya `ENDED` (erken bitirilmiş) | `409 CAMPAIGN_NOT_ACTIVE` |
 | C-02 | `starts_at` öncesi / `ends_at` sonrası | `409 CAMPAIGN_NOT_ACTIVE` |
-| C-03 | Ürün kampanyada değil veya `INACTIVE` | `409 CAMPAIGN_NOT_ACTIVE` |
+| C-03 | Ürün kampanyada değil veya `ACTIVE` değil | `409 PRODUCT_NOT_IN_CAMPAIGN` |
 | C-04 | `campaignId` olmadan istek | `400` (kampanyasız satış yok) |
 | C-05 | `DRAFT` kampanya storefront'ta | `404 CAMPAIGN_NOT_FOUND` |
 | C-06 | TTL konfigürasyonu 0 dk veya 31 dk | Uygulama başlamaz |
+| C-07 | `POST /reservations` olmayan `campaignId` | `404 CAMPAIGN_NOT_FOUND` |
+| C-08 | `POST /reservations` olmayan `productId` | `404 PRODUCT_NOT_FOUND` |
+| C-09 | `POST /reservations` `DRAFT` kampanya | `404 CAMPAIGN_NOT_FOUND` |
+| C-10 | `sale_price` 0 veya negatif | API `400`; DB `CHECK` ihlali |
+| C-11 | `sale_price` > `unit_price`; `sale_price` = `unit_price` | İlki `400 VALIDATION_FAILED`; ikincisi kabul |
+| C-12 | Ürün fiyatını, sona ermemiş kampanyadaki `sale_price` altına indirme (eşzamanlı yazım dahil) | `400 VALIDATION_FAILED`; `sale_price > unit_price` durumu hiç oluşmaz |
+| C-13 | Rezervasyondan sonra kampanya fiyatı değişir | Mevcut `reservation_items.unit_price` ve `GET` yanıtı değişmez; yeni rezervasyon yeni fiyatı alır |
+
+C-01 – C-04, C-06 – C-09 ve C-13 RES-001'de; C-05 CAM-004'te; C-10 – C-12 CAM-002'de doğrulanır. Negatif sonuçlarda stok, rezervasyon ve idempotency tablolarının değişmediği de kontrol edilir.
 
 ### 3.4.6 Kimlik ve sahiplik testleri (SEC-002, SEC-003)
 
@@ -217,8 +227,13 @@ Testler zamanı dondurmaz.
 | A-06 | Giriş öncesi ve sonrası oturum ID'si | Değişir (session fixation koruması) |
 | A-07 | Oturum cookie'si | `HttpOnly`, `SameSite=Lax`; production profilinde `Secure` |
 | A-08 | Body'de `customerId` | Yok sayılır; kayıt principal'a yazılır |
+| A-09 | Giriş (doğru ve hatalı parola), `/auth/me`, çıkış | `200` / `401 INVALID_CREDENTIALS`; çıkıştan sonra `401` |
 
-### 3.4.7 Veritabanı çalışma politikası testleri (BE-006, ADR-011)
+Sorumlu görevler: A-01, A-04, A-05 SEC-002; A-06, A-07, A-09 SEC-003; A-02 RES-002 (rezervasyon) ve ORD-002 (sipariş); A-03 ORD-001; A-08 RES-001.
+
+### 3.4.7 Veritabanı çalışma politikası testleri (ADR-011)
+
+Sorumlu görevler: D-01, D-02, D-04 – D-07, D-11 BE-006; D-03 RES-001; D-08 CAT-001; D-09 RES-004. D-10 yeni transaction ekleyen her görevin code review'unda uygulanır.
 
 | ID | Senaryo | Beklenen |
 |---|---|---|
@@ -232,6 +247,7 @@ Testler zamanı dondurmaz.
 | D-08 | JPA metamodel | JDBC'ye ayrılmış tablolara eşlenmiş bir entity yok |
 | D-09 | HTTP havuzu doyurulmuşken expiry worker | Worker kendi havuzuyla ilerlemeye devam eder |
 | D-10 | Kilit sırası denetimi (code review + statik liste) | §8'deki sıraya aykırı transaction yok |
+| D-11 | Worker thread'inde birden fazla yazım yapan transaction, sonunda zorlanan hata | Tüm yazımlar geri alınır; hepsi worker havuzundaki aynı bağlantıda çalışmıştır |
 
 ### 3.5 Outbox ve worker testleri (OUT-001 – OUT-005)
 
@@ -248,6 +264,7 @@ Testler zamanı dondurmaz.
 | O-09 | Handler'ı olmayan olay tipleri | `PROCESSED` |
 | O-10 | Katalog dışı `event_type` / `aggregate_type` | DB `CHECK` ihlali |
 | O-11 | Correlation ID | HTTP isteği → outbox → handler log → simülatör çağrısı zincirinde aynı değer |
+| O-18 | **Phase 2 sınırı** (OUT-001, RES-004): dispatcher yokken T1 ve T3 | `ReservationCreated` / `ReservationExpired` `PENDING`, `attempt_count = 0`, `processed_at` NULL kalır. OUT-003 gelince bu beklenti O-09 ile değişir |
 | O-12 | Bağlantı kurulamadı (istek hiç gönderilmedi) | Outbox retry. Timeout ise retry değil, T6 |
 | O-13 | ~~Kalan lease kısa iken batch~~ — **Kaldırıldı (21.12.2026).** Batch claim tasarımdan çıkarıldı (ADR-010 revizyonu). ID yeniden kullanılmaz | — |
 | O-14 | **Lease süresi dolunca yeniden sahiplenme (outbox).** Worker A olayı claim eder ve D0'dan önce durur; `locked_until` DB'ye göreli olarak geçmişe çekilir | Worker B'nin claim'i aynı olayı döndürür: yeni `locked_by`, yeni `locked_at` / `locked_until`, `attempt_count` 1 artmış; claim tek kayıt döndürür (`LIMIT 1`) |
@@ -358,7 +375,11 @@ Benchmark raporu ortam bilgisini her zaman içerir: CPU, RAM, OS, Docker, DB aya
 6. E2E smoke test (ortam uygun olduğunda).
 7. Dependency ve güvenlik taraması (araç ve eşikler ayrıca belirlenecek).
 
-CI'da başarısız test varken `main` branch'ine merge yapılmaz.
+Geliştirme doğrudan `main` üzerinde yapılır (`ProjectRules.md` §8); branch ve merge adımı yoktur.
+
+- Commit'ten önce yerelde `./mvnw verify` (frontend eklendiğinde build, test ve lint) geçmelidir.
+- Her commit imzalıdır; force push yapılmaz.
+- CI (ENV-006) `main`'e yapılan her push'ta çalışır. Başarısız bir koşu yeni bir düzeltme commit'iyle giderilir.
 
 ## 10. Çıkış kriterleri
 

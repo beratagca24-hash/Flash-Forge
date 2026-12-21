@@ -227,6 +227,87 @@ Yalnızca dokümantasyon değişikliği. Kod, SQL migration veya Git işlemi yap
 
 ---
 
+## 2026-12-21 — Phase 2 planlama onayı ve dokümantasyon düzeltmeleri
+
+### Kararlar
+- Kullanıcı onayladı: rezervasyon TTL 10 dk (aralık 1–30); rezervasyon başına en fazla 5 adet; kampanyasız satış MVP dışı; kampanya durumları `DRAFT`/`PUBLISHED`/`ENDED`; müşteri kotası Phase 3; `POST /reservations` ve `POST /orders` için `201 Created` + `Location`; tutarlar JSON string.
+- Kampanya fiyatı: `0 < sale_price <= unit_price`; rezervasyonda snapshot. `sale_price > 0` `CHECK` değişikliği CAM-002'de yeni migration ile yapılacak.
+- `POST /reservations` hata eşlemesine `CAMPAIGN_NOT_FOUND`, `PRODUCT_NOT_FOUND` ve `PRODUCT_NOT_IN_CAMPAIGN` ayrımı eklendi.
+- Yeni ADR açılmadı; ADR dosyaları değiştirilmedi.
+
+### Görevler
+- `PL-004` — Status: IN_PROGRESS → DONE.
+- `SEC-001` — Status: TODO → DONE (ADR-012 daha önce kabul edilmişti).
+- `CAM-004` eklendi (frontend aşaması).
+- `BE-006` kabul kriterleri ayrıldı; `CAT-001`, `CAM-001`, `CAM-002` `SEC-003`'e bağlandı; `CAM-001` → `DB-010`; `BE-003` → `BE-005`; `TEST-003` → `OUT-001`.
+- Kriterlerden doğan döngüler giderildi: `SEC-003` artık rezervasyon veya sipariş gerektiren testleri beklemiyor.
+
+### Diğer
+- Belgeler: ProjectInfo, Architecture, DatabaseDesign, ApiSpecification, TestingStrategy, ProjectRules, ProjectToDoList.
+- Düzeltme: Phase 1 sonrasındaki integration test sayısı 41 değil 48'dir (`ApplicationStartupIT`'ye eklenen 7 test); `./mvnw verify` ile 7 unit + 48 integration test geçti. Önceki kayıt değiştirilmedi.
+- Kod, migration ve test sınıfı değiştirilmedi.
+
+---
+
+## 2026-12-21 — Phase 2 nihai karar kaydı ve uygulama planı
+
+### Phase 2 planlama kararı
+- Phase 2 planlaması tamamlandı ve kodlamaya geçme kararı verildi.
+- Kritik görev bağımlılığı çelişkisi, tanımsız görev ID'si veya döngüsel bağımlılık kalmadı. 86 görev ID'si benzersiz.
+- Phase 2 görevleri yalnızca `DONE` veya Phase 2 görevlerine bağlı.
+- `BE-006`, `RES-*` ve `CAT-*` görevleri beklenmeden tamamlanabilir.
+- Karar ve plan güncellemeleri 8 dokümana işlendi (ProjectInfo, ProjectRules, ProjectToDoList, ProjectLog, Architecture, DatabaseDesign, ApiSpecification, TestingStrategy). ADR dosyaları değiştirilmedi.
+
+### Onaylanan iş kuralları ve kararlar
+1. Rezervasyon TTL 10 dakika; yapılandırılabilir aralık 1–30 dakika.
+2. Rezervasyon başına ürün miktarı üst sınırı 5.
+3. Kampanyasız satış MVP kapsamında değil.
+4. Kampanya durumları `DRAFT`, `PUBLISHED`, `ENDED`. Kampanya iptali MVP kapsamında değil.
+5. Kampanya sona erse bile önceden oluşturulmuş `ACTIVE` rezervasyonlar kendi TTL süreleri boyunca geçerlidir.
+6. Müşteri kampanya kotası Phase 3'e ertelendi. Kabul edilen tasarım: kota tablosu ve atomik upsert.
+7. `POST /reservations` ve `POST /orders`: `201 Created` ve `Location` header'ı.
+8. Para tutarları JSON içinde string olarak taşınır.
+9. `DRAFT` kampanyaya rezervasyon isteği: `404 CAMPAIGN_NOT_FOUND`.
+10. Pasif ürün: `409 PRODUCT_NOT_IN_CAMPAIGN`.
+11. Ürünün normal fiyatı, aktif veya taslak kampanyada tanımlı `sale_price` değerinin altına düşürülemez.
+12. Kampanya satış fiyatı pozitif olmalıdır. Mevcut `V2` migration'ı değiştirilmeden bu kısıt yeni bir migration ile uygulanacak (CAM-002).
+13. `SEC-001`, kabul edilmiş ADR-012 doğrultusunda tamamlandı olarak işaretlendi.
+14. Phase 2'de Outbox olayları `PENDING` kalır. Dispatcher Phase 2 kapsamında değildir. Bu nedenle Phase 2 tamamlandığında sistem production-ready olarak tanımlanmayacaktır.
+
+### Phase 2 uygulama sırası
+- A — Web temeli: `BE-005` → `BE-003` → `BE-002`
+- B — Kimlik ve DB politikası: `DB-012` → `SEC-002` → `SEC-003`; ayrıca `BE-006`
+- C — Altyapı tabloları: `DB-008`, `DB-009`, `DB-010`
+- D — Katalog ve kampanya: `CAT-001` → `CAM-001` → `CAM-002`
+- E — Rezervasyon çekirdeği: `DB-005` → `RES-001` → `OUT-001` → `TEST-003`
+- F — Sorgu, süre dolumu ve temizlik: `RES-002`, `RES-003` → `RES-004`; ardından `OPS-006`
+
+İlk kodlama görevi: **`BE-005` — Correlation ID altyapısı.**
+
+### Phase 2 dışında kalanlar
+| Konu | Erteleme nedeni ve bağımlılıklar |
+|---|---|
+| Müşteri kampanya kotası (`CAM-003`) | `SEC-003`, `CAM-002`, `RES-001`, `RES-004`, `PAY-002` ve `PAY-003`'e bağımlı; ödeme görevleri Phase 2'de yok |
+| Sipariş akışı (`ORD-001`, `ORD-002`, `DB-006`, `DB-007`) | Phase 2 yalnızca rezervasyon motorunu kapsar. `ORD-001`, `RES-001`, `RES-003`, `DB-006`, `DB-007`, `DB-008`, `OUT-001` ve `SEC-003`'e bağımlı |
+| Ödeme akışı (`DB-013`, `PAY-001` – `PAY-004`, `OPS-005`) | Sipariş akışına bağımlı; `PAY-002` ayrıca `OUT-003`'ü bekler |
+| Outbox dispatcher (`OUT-002` – `OUT-005`) | Kapsam kararı: Phase 2'de yalnızca olay yazımı (`OUT-001`) var; olayları tüketen iş akışları Phase 3'te |
+| İlgili testler (`TEST-004`, `TEST-005`) | Sipariş, ödeme ve dispatcher görevlerine bağımlı |
+
+`CAM-004` ve `CAT-002` frontend aşamasına aittir.
+
+### Mevcut proje durumu
+- Phase 1 (backend temeli ve envanter eşzamanlılık motoru) tamamlandı ve testleri geçti.
+- Son doğrulama: `./mvnw verify` başarılı, 7 unit + 48 integration test.
+- Planlama güncellemelerinden önceki son commit: `main` üzerinde `6fd98db` (temiz çalışma ağacı). Bu kayıt ve doküman güncellemeleri onun üzerine commit edilir.
+- Phase 2 henüz kodlanmadı. Sonraki çalışma `BE-005` ile başlar.
+
+### Karar kaydı yazarlığı
+- Kararları onaylayan: Kullanıcı
+- Kararları dokümante eden: Claude Code
+- Karar tarihi: 21.12.2026
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

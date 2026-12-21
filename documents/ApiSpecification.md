@@ -1,7 +1,7 @@
 # FlashForge — API Specification
 
 **Doküman durumu:** Taslak / Sözleşme başlangıcı
-**Sürüm:** 0.3
+**Sürüm:** 0.4
 **Son güncelleme:** 21.12.2026
 **API tipi:** REST + JSON
 **Base path:** `/api/v1`
@@ -144,9 +144,20 @@ Yanıt: `201 Created` ve `Location: /api/v1/reservations/{reservationId}`.
 
 **İş kuralları:**
 
-- Kampanya rezervasyona açık olmalı ve ürün kampanyada bulunmalıdır. Değilse → `409 CAMPAIGN_NOT_ACTIVE`.
-- Kullanılabilir stok yeterli olmalıdır. Değilse → `409 INSUFFICIENT_STOCK`. Kampanya ayrı bir stok kotası tutmaz.
-- **Müşteri limiti (CAM-003):** Limit tanımlıysa, oturumdaki kullanıcıya göre atomik olarak uygulanır. Aşılırsa → `409 CUSTOMER_LIMIT_EXCEEDED`.
+- Aynı `Idempotency-Key` ile saklanmış bir yanıt varsa, aşağıdaki kontroller yapılmadan replay edilir.
+- Kontroller şu sırayla yapılır ve ilk başarısız olan döner:
+
+| Sıra | Durum | Yanıt |
+|---|---|---|
+| 1 | Kampanya yok veya `DRAFT` | `404 CAMPAIGN_NOT_FOUND` |
+| 2 | Ürün yok | `404 PRODUCT_NOT_FOUND` |
+| 3 | Kampanya açık değil (`ENDED`, başlamamış veya süresi geçmiş) | `409 CAMPAIGN_NOT_ACTIVE` |
+| 4 | Ürün kampanyada değil veya ürün `ACTIVE` değil | `409 PRODUCT_NOT_IN_CAMPAIGN` |
+| 5 | Kullanılabilir stok yetersiz | `409 INSUFFICIENT_STOCK` |
+
+- **Fiyat:** `unitPrice`, rezervasyon anındaki kampanya `sale_price` değeridir; `currency` ürünün para birimidir. İkisi de rezervasyona snapshot olarak yazılır; sonraki fiyat değişiklikleri mevcut rezervasyonu etkilemez.
+- Kampanya ayrı bir stok kotası tutmaz.
+- **Müşteri limiti (CAM-003, Phase 3):** Limit tanımlıysa, oturumdaki kullanıcıya göre atomik olarak uygulanır. Aşılırsa → `409 CUSTOMER_LIMIT_EXCEEDED`.
 - Rezervasyon, stok güncellemesi, Outbox kaydı ve idempotency kaydı tek bir transaction'dadır. Bir iş hatası idempotency kaydı bırakmaz.
 - `expiresAt = DB saati + TTL` (varsayılan 10 dk).
 
@@ -204,17 +215,17 @@ Yanıt: `201 Created` ve `Location: /api/v1/orders/{orderId}`.
 
 ## 5. Admin endpoint'leri
 
-Tüm Admin endpoint'leri `ADMIN` rolü gerektirir. Durum değiştiren isteklerde CSRF de gerekir.
+Tüm Admin endpoint'leri `ADMIN` rolü gerektirir. Durum değiştiren isteklerde CSRF de gerekir. Admin yazma endpoint'leri, authentication ve Admin yetkilendirmesi (SEC-003) tamamlanmadan açılmaz.
 
 | Method | Endpoint | Amaç | Not |
 |---|---|---|---|
 | `POST` | `/admin/products` | Ürün oluşturma (+ `inventory` satırı) | |
-| `PATCH` | `/admin/products/{productId}` | Ürün güncelleme veya pasifleştirme | |
+| `PATCH` | `/admin/products/{productId}` | Ürün güncelleme veya pasifleştirme | Fiyat, sona ermemiş bir kampanyanın `salePrice` değerinin altına inerse `400 VALIDATION_FAILED` |
 | `POST` | `/admin/campaigns` | Kampanya oluşturma (`DRAFT`) | |
 | `PATCH` | `/admin/campaigns/{campaignId}` | Kampanya güncelleme (yalnızca `DRAFT`) | |
 | `POST` | `/admin/campaigns/{campaignId}/publish` | `DRAFT → PUBLISHED` | Geçersizse `409 CAMPAIGN_INVALID_TRANSITION` |
 | `POST` | `/admin/campaigns/{campaignId}/end` | `PUBLISHED`/`DRAFT → ENDED` (erken bitirme) | Audit log `CAMPAIGN_ENDED` |
-| `PUT` | `/admin/campaigns/{campaignId}/products/{productId}` | Kampanya fiyatı ve `maxQuantityPerCustomer` | `maxQuantityPerCustomer` dolu ve özellik kapalıysa `400 VALIDATION_FAILED` |
+| `PUT` | `/admin/campaigns/{campaignId}/products/{productId}` | Kampanya fiyatı ve `maxQuantityPerCustomer` | `salePrice`: `0 < salePrice <= unitPrice`; aksi hâlde veya `maxQuantityPerCustomer` dolu ve özellik kapalıysa `400 VALIDATION_FAILED` |
 | `POST` | `/admin/inventory/{productId}/adjustments` | Gerekçeli stok düzeltmesi: `{ "delta", "reason" }` | `Idempotency-Key` zorunlu; `reserved` altına düşerse `409 INVENTORY_ADJUSTMENT_CONFLICT` |
 | `GET` | `/admin/inventory` | Stok listesi | |
 | `GET` | `/admin/reservations` | Rezervasyon listesi ve filtreleri | |
@@ -273,15 +284,16 @@ Problem Details (RFC 9457) biçimi kullanılır. Gövdede `code` ve `correlation
 | `INVALID_CREDENTIALS` | 401 | `POST /auth/login` | Hatalı e-posta veya parola |
 | `ACCESS_DENIED` | 403 | `/admin/*` | Rol yetersiz |
 | `CSRF_TOKEN_INVALID` | 403 | Durum değiştiren istekler | CSRF token'ı eksik veya geçersiz |
-| `PRODUCT_NOT_FOUND` | 404 | Ürün endpoint'leri | |
-| `CAMPAIGN_NOT_FOUND` | 404 | Kampanya endpoint'leri | |
+| `PRODUCT_NOT_FOUND` | 404 | Ürün endpoint'leri, `POST /reservations` | Ürün yok |
+| `CAMPAIGN_NOT_FOUND` | 404 | Kampanya endpoint'leri, `POST /reservations` | Kampanya yok; storefront için `DRAFT` de yok sayılır |
 | `RESERVATION_NOT_FOUND` | 404 | `GET /reservations/{id}`, `POST /orders` | Kayıt yok veya kullanıcının değil |
 | `ORDER_NOT_FOUND` | 404 | `GET /orders/{id}` | Kayıt yok veya kullanıcının değil |
 | `PAYMENT_NOT_FOUND` | 404 | Admin payments | |
 | `EVENT_NOT_FOUND` | 404 | Admin events | |
 | `INSUFFICIENT_STOCK` | 409 | `POST /reservations` | Kullanılabilir stok yetersiz |
 | `CUSTOMER_LIMIT_EXCEEDED` | 409 | `POST /reservations` | Müşteri başına limit aşıldı (CAM-003) |
-| `CAMPAIGN_NOT_ACTIVE` | 409 | `POST /reservations` | Kampanya rezervasyona açık değil veya ürün kampanyada değil |
+| `CAMPAIGN_NOT_ACTIVE` | 409 | `POST /reservations` | Kampanya rezervasyona açık değil |
+| `PRODUCT_NOT_IN_CAMPAIGN` | 409 | `POST /reservations` | Ürün kampanyada satışta değil (kampanyada değil veya `ACTIVE` değil) |
 | `RESERVATION_EXPIRED` | 409 | `POST /orders` | Rezervasyonun süresi doldu |
 | `RESERVATION_NOT_ACTIVE` | 409 | `POST /orders` | Rezervasyon `ACTIVE` değil |
 | `IDEMPOTENCY_KEY_REUSED` | 409 | Idempotent endpoint'ler | Aynı anahtar farklı içerikle kullanıldı |
@@ -316,11 +328,11 @@ Problem Details (RFC 9457) biçimi kullanılır. Gövdede `code` ve `correlation
 
 | Konu | Öneri | Durum |
 |---|---|---|
-| `POST /reservations`, `POST /orders` yanıt kodu | `201 Created` + `Location` | PROPOSED |
+| `POST /reservations`, `POST /orders` yanıt kodu | `201 Created` + `Location` | ACCEPTED (21.12.2026) |
 | Kimlik doğrulama | Session cookie + CSRF (ADR-012) | ACCEPTED |
 | Idempotency kapsamı ve saklama süresi | `(scope, principal, key)`, 24 saat (ADR-007) | ACCEPTED |
-| Rezervasyon kapsamı | Tek ürün, `1 ≤ quantity ≤ 5` | PROPOSED |
-| Para formatı | JSON string | PROPOSED |
+| Rezervasyon kapsamı | Tek ürün, `1 ≤ quantity ≤ 5` | ACCEPTED (21.12.2026) |
+| Para formatı | JSON string | ACCEPTED (21.12.2026) |
 | Pagination | Offset (`size` ≤ 100); keyset ileride | PROPOSED |
 | Simülatör senaryo kontrolü | Yalnızca test/demo profilinde Admin endpoint'i + `scenario_overrides` | PROPOSED |
 | Admin event replay | Yalnızca `DEAD_LETTER`; audit log; ek onay adımı yok | PROPOSED |

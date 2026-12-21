@@ -4,7 +4,7 @@
 **Sürüm:** 0.4
 **Son güncelleme:** 21.12.2026 (v0.4: PENDING kurtarma aşamaları, `authorization_started_at`, deadline öncesi `NOT_FOUND` → aynı ID ile `authorize`, tek kayıt lease modeli)
 
-> **Karar durumu:** ADR-006–ADR-012 21.12.2026 tarihinde kullanıcı tarafından onaylandı (**ACCEPTED**). Bu belgede bir ADR'ye dayanmayan değerler (§13 alarm eşikleri ve §14'te ADR'ye bağlı olmayan satırlar) **PROPOSED** olarak kalır.
+> **Karar durumu:** ADR-006–ADR-012 21.12.2026 tarihinde kullanıcı tarafından onaylandı (**ACCEPTED**). §14'teki değerler de 21.12.2026'da onaylandı (PL-004). §13 alarm eşikleri **PROPOSED** olarak kalır.
 
 ## 1. Mimari hedefler
 
@@ -170,7 +170,8 @@ sequenceDiagram
 - **Tek ürün kuralı:** MVP'de bir rezervasyon tam olarak bir ürün içerir. Transaction yalnızca tek bir `inventory` satırını kilitler.
 - **Miktar:** JSON integer, `1 ≤ quantity ≤ flashforge.reservation.max-quantity` (varsayılan 5). Bu sınır müşteri limitinden (CAM-003) bağımsızdır; iki kural da ayrı ayrı uygulanır.
 - **Kampanya koşulu kilitsizdir.** Kampanya satırı kilitlenmez. Kampanya, T1 sırasında sona ererse (admin ile erken bitirme veya `ends_at` geçmesi), o andaki T1 rezervasyonu tamamlayabilir. Bu sınır toleransı bilinçli olarak kabul edilmiştir; stok invariant'ını etkilemez.
-- **Hata durumu:** Bir iş hatası (`INSUFFICIENT_STOCK`, `CUSTOMER_LIMIT_EXCEEDED`, `CAMPAIGN_NOT_ACTIVE`) bir `RuntimeException`'dır. Transaction'ı tamamen geri alır ve idempotency kaydı bırakmaz (ADR-007, ADR-011).
+- **Fiyat snapshot'ı:** Geçerli kampanya `sale_price` değeri ve ürünün para birimi `reservation_items`'a yazılır. Sonraki fiyat değişiklikleri mevcut rezervasyonu etkilemez.
+- **Hata durumu:** Bir iş hatası (`CAMPAIGN_NOT_FOUND`, `PRODUCT_NOT_FOUND`, `CAMPAIGN_NOT_ACTIVE`, `PRODUCT_NOT_IN_CAMPAIGN`, `INSUFFICIENT_STOCK`, `CUSTOMER_LIMIT_EXCEEDED`; sıra: `ApiSpecification.md` §4.5) bir `RuntimeException`'dır. Transaction'ı tamamen geri alır ve idempotency kaydı bırakmaz (ADR-007, ADR-011).
 
 ### 6.2 Sipariş oluşturma (T2)
 
@@ -571,6 +572,11 @@ AND clock_timestamp() < c.ends_at
 
 Ek olarak ürün `ACTIVE` olmalı ve `campaign_products` tablosunda bulunmalıdır.
 
+**Kampanya fiyatı:**
+
+- `0 < sale_price <= products.unit_price`.
+- Kural iki yazma yolunda da uygulanır: kampanya ürünü yazımı ve ürün fiyatı güncellemesi (sona ermemiş `DRAFT`/`PUBLISHED` kampanyalar için). İki yol da ürün satırını kilitler; böylece eşzamanlı yazımlar kuralı delemez (`DatabaseDesign.md` §3.3).
+
 **Erken bitirme:**
 
 - Admin `PUBLISHED → ENDED` geçişini yapabilir. Bu geçiş yeni rezervasyonları engeller.
@@ -675,6 +681,7 @@ Simülatör çağrısı gibi ağ işlemleri hiçbir zaman açık bir transaction
 | Simülatör | 2 | 2 sn | — | 2 sn |
 
 - Her havuzda `idle_in_transaction_session_timeout` 30 sn'dir.
+- **Havuz ve atomiklik:** Bir transaction'daki tüm JDBC ve JPA işlemleri aynı havuzun aynı bağlantısını kullanır. Worker transaction'ları worker havuzunda, repository'ler değiştirilmeden çalışır (D-11).
 - **Retry'a uygun hatalar:** `40P01`, `40001`, `55P03`. Transaction'ın tamamı en fazla 3 kez denenir; bekleme 50 ms × 2^n'dir ve full jitter uygulanır. Retry, transaction sınırının **dışında** yapılır.
 - **Retry yapılmayan hatalar:** Havuz zaman aşımı ve `57014`.
 - **Retry tükenirse:** `503 SERVICE_BUSY` ve `Retry-After: 1` döner.
@@ -703,6 +710,7 @@ Lease kullanan worker'larda batch claim yoktur (ADR-010 §3). Throughput tur ba�
 - **Belirsiz ödeme sonucu kesinleşmeden stok serbest bırakılmaz.** Mutabakatın 15 dakikalık bir deadline'ı vardır; deadline'da void gönderilir. Void başarısız olursa süresiz tekrar denenir ve kayıt overdue olarak izlenir (§6.6, §6.10).
 - Gönderimi başlamış ama takılı kalmış `PENDING` ödeme 5 dakika sonra T6' ile kurtarılır. Hiç gönderilmemiş ödeme otomatik olarak kurtarılmaz veya void edilmez; alarm ve OUT-005 replay ile ilerletilir (§6.5).
 - Her operasyonel hata, correlation ID ve ilgili aggregate/entity ID ile izlenebilir.
+- **Phase 2 sınırı:** Outbox dispatcher'ı (OUT-002, OUT-003) Phase 2'de yoktur. `ReservationCreated` ve `ReservationExpired` olayları `PENDING` kalır ve birikir; hiçbir kod onları `PROCESSED` yapmaz. Dispatcher geldiğinde birikme §6.8'deki claim döngüsüyle işlenir. Bu nedenle Phase 2 production-ready değildir.
 
 ## 11. Ölçekleme yaklaşımı
 
@@ -741,11 +749,11 @@ Lease kullanan worker'larda batch claim yoktur (ADR-010 §3). Throughput tur ba�
 
 Alarm eşikleri ilk benchmark'tan sonra gözden geçirilir (PERF raporu).
 
-## 14. Önerilen değerler ve açık kararlar
+## 14. Kabul edilen değerler ve alternatifleri
 
-> 21.12.2026: Bir ADR'nin kapsamındaki satırlar (kimlik doğrulama, CSRF, idempotency saklama, stale PENDING, `NOT_FOUND`, lease, mutabakat deadline, void retry, `VOIDED`, manuel operasyon, event handler modeli) **ACCEPTED**'tır. ADR'ye bağlı olmayan satırlar (rezervasyon TTL, `POST /orders` yanıtı, rezervasyon miktarı, kampanyasız satış, kampanya durumu, müşteri başına limit) **PROPOSED** kalır ve PL-004 kapsamında ayrıca onay bekler.
+> 21.12.2026: Bir ADR'nin kapsamındaki satırlar (kimlik doğrulama, CSRF, idempotency saklama, stale PENDING, `NOT_FOUND`, lease, mutabakat deadline, void retry, `VOIDED`, manuel operasyon, event handler modeli) **ACCEPTED**'tır. ADR'ye bağlı olmayan satırlar (rezervasyon TTL, `POST /orders` yanıtı, rezervasyon miktarı, kampanyasız satış, kampanya durumu, müşteri başına limit) da kullanıcı tarafından onaylandı (**ACCEPTED**, PL-004). Müşteri başına limit Phase 3'te uygulanacaktır (CAM-003).
 
-| Konu | Önerilen | Alternatifler | Ödünleşim |
+| Konu | Kabul edilen | Alternatifler | Ödünleşim |
 |---|---|---|---|
 | Rezervasyon TTL | 10 dk (izinli aralık 1–30) | 5 dk; 15 dk | Kısa TTL stoğu hızlı geri kazandırır ama ödeme adımına baskı yapar; uzun TTL stoğu kilitler |
 | Kimlik doğrulama | Spring Session JDBC + HttpOnly cookie (ADR-012) | JWT bearer; bellek içi oturum | JWT iptal ve XSS riski taşır; bellek içi oturum çok instance'ta çalışmaz |
