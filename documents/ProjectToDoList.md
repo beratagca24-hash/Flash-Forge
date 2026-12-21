@@ -136,8 +136,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 - [ ] **DB-011 — Kritik sorgu index'lerini değerlendir**
   - Priority: P1 | Status: TODO | Dependencies: DB-003, DB-004, DB-005, DB-007, DB-008, DB-009
   - Kabul kriterleri: Expiry, mutabakat claim, stale PENDING, outbox claim ve cleanup sorgularının `EXPLAIN` çıktıları belgelenmiş; `statement_timestamp()` ile index kullanımı doğrulanmış.
-- [ ] **DB-012 — Users ve Spring Session tablolarını oluştur** *(yeni — F-05)*
-  - Priority: P0 | Status: TODO | Dependencies: DB-001, DB-002, SEC-001
+- [x] **DB-012 — Users ve Spring Session tablolarını oluştur** *(yeni — F-05)*
+  - Priority: P0 | Status: DONE (21.12.2026): `V4` migration (`users`, Spring Session JDBC 4.2.0 şeması), `initialize-schema: never`, `demo` profilinde seed; `./mvnw clean verify` başarılı | Dependencies: DB-001, DB-002, SEC-001
   - Kabul kriterleri: `users` tablosu (`DatabaseDesign.md` §3.14); kullanılan sürüme uygun Spring Session JDBC şeması Flyway'de; `initialize-schema` kapalı; demo kullanıcı seed mekanizması migration'dan ayrı.
 - [ ] **DB-013 — Ödeme simülatörü şemasını oluştur** *(yeni — F-03)*
   - Priority: P0 | Status: TODO | Dependencies: DB-002, PL-004

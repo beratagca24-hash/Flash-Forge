@@ -141,7 +141,8 @@ Flash-Forge/
 │   │   ├── application.yaml                  # Veritabanı, Flyway ve Actuator ayarları
 │   │   └── db/migration/
 │   │       ├── V2__create_catalog_and_campaign_tables.sql  # Ürün, kampanya, kampanya ürünü
-│   │       └── V3__create_inventory_table.sql              # Stok tablosu ve kısıtları
+│   │       ├── V3__create_inventory_table.sql              # Stok tablosu ve kısıtları
+│   │       └── V4__create_users_and_session_tables.sql     # Kullanıcılar ve oturum tabloları
 │   ├── src/test/java/com/flashforge/
 │   │   ├── ApplicationStartupIT.java         # Açılış, migration ve health testleri
 │   │   ├── inventory/application/            # Servis (unit, IT) ve eşzamanlılık testleri

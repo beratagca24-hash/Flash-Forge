@@ -15,6 +15,12 @@ spring:
   flyway:
     schemas: flashforge
     default-schema: flashforge
+  session:
+    # Idle timeout (ADR-012).
+    timeout: 30m
+    jdbc:
+      # The session tables come from Flyway (V4), never from Spring Session itself.
+      initialize-schema: never
 
 flashforge:
   # Connection pools (ADR-011 §4, Architecture.md §9.4); connection details come from spring.datasource.

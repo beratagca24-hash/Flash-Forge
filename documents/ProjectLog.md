@@ -413,6 +413,23 @@ Yalnızca dokümantasyon değişikliği. Kod, SQL migration veya Git işlemi yap
 
 ---
 
+## 2026-12-21 — DB-012: Users ve Spring Session tabloları
+
+### Görevler
+- `DB-012` — Status: TODO → DONE
+  - Yapılan: `V4__create_users_and_session_tables.sql`; `spring-boot-starter-session-jdbc` ve `spring-security-crypto`; 30 dk boşta kalma süresi; `identity.infrastructure.DemoUserSeeder` (`demo` profili).
+  - Doğrulama: `./mvnw -B clean verify` başarılı. Yeni testler: `IdentitySchemaIT`, `DemoProfileIT`; `ApplicationStartupIT` yeni migration ve tabloları bekler.
+
+### Kararlar
+- Oturum şeması, kullanılan sürümün (4.2.0) PostgreSQL betiğinden değiştirilmeden alındı.
+- Demo seed, migration'dan ayrı olarak profil ile açılır; parolalar ortam değişkeninden gelir ve repoda tutulmaz.
+- Seed `users` tablosuna JDBC ile yazar. ADR-011 bir tabloya iki yoldan yazılmamasını ister; `SEC-003` kullanıcı yazımı için JPA seçerse seed de JPA'ya taşınmalıdır.
+
+### Sınırlar
+- Oturum cookie'si, CSRF ve giriş akışı `SEC-002` ve `SEC-003` kapsamındadır; şu an hiçbir istek oturum açmaz.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.
