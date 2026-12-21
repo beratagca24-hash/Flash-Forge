@@ -62,8 +62,8 @@
 - [x] **BE-001 — Spring Boot uygulama iskeletini oluştur**
   - Priority: P0 | Status: DONE (21.12.2026, `feature/backend-foundation-inventory`): Spring Boot 4.2.1 Compose veritabanına karşı başladı. `/actuator/health` → `200 UP` (manuel kontrol ve `ApplicationStartupIT`). Yapılandırma `application.yaml` + `test` profili. Actuator onaylandı | Dependencies: ENV-002
   - Kabul kriterleri: Uygulama başlar; profile/config yapısı ve health endpoint'i bulunur.
-- [ ] **BE-002 — Modüler paket yapısını oluştur**
-  - Priority: P0 | Status: TODO | Dependencies: BE-001, PL-004
+- [x] **BE-002 — Modüler paket yapısını oluştur**
+  - Priority: P0 | Status: DONE (21.12.2026): yedi modülün sınırları `package-info.java` ile tanımlı; boş Java sınıfı yok; `./mvnw clean verify` başarılı | Dependencies: BE-001, PL-004
   - Kabul kriterleri:
     - Phase 2'de kod alan modüllerin (catalog, campaign, inventory, reservation, identity, outbox, shared) sınırları tanımlı (ADR-002); anlamlı olduğu yerde `package-info.java` ile.
     - Boş Java sınıfı veya yer tutucu oluşturulmaz. Order, Payment, Operations ve `paymentsimulator` paketleri kendi görevlerinde açılır; sınırları `Architecture.md` §5'tedir.

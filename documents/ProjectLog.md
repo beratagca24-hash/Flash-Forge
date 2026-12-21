@@ -379,6 +379,19 @@ Yalnızca dokümantasyon değişikliği. Kod, SQL migration veya Git işlemi yap
 
 ---
 
+## 2026-12-21 — BE-002: Modüler paket yapısı
+
+### Görevler
+- `BE-002` — Status: TODO → DONE
+  - Yapılan: `catalog`, `campaign`, `inventory`, `reservation`, `identity`, `outbox`, `shared` paketlerine sorumluluk ve sınırı anlatan `package-info.java` eklendi.
+  - Doğrulama: `./mvnw -B clean verify`; 28 unit + 60 integration testi.
+
+### Sınırlar
+- Paket sınırları belgelenmiştir; otomatik bir bağımlılık testiyle zorlanmaz.
+- `order`, `payment`, `operations` ve `paymentsimulator` paketleri kendi görevlerinde açılır.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

@@ -57,7 +57,7 @@ FlashForge eğitim ve portfolyo amaçlıdır: ödeme simüle edilir; gerçek par
 
 ## 🛠️ Mimari ve Teknolojik Altyapı
 
-Backend, paketlerin özelliğe göre ayrıldığı bir **modüler monolittir** (`inventory`, `shared`). Envanter modülü `application` (use case ve transaction sınırı), `domain` (iş hataları) ve `infrastructure` (JDBC erişimi) katmanlarından oluşur. Stok ayırmanın çekirdeği şu ifadedir:
+Backend, paketlerin özelliğe göre ayrıldığı bir **modüler monolittir** (`catalog`, `campaign`, `inventory`, `reservation`, `identity`, `outbox`, `shared`); şimdilik kod yalnızca `inventory` ve `shared` içindedir. Envanter modülü `application` (use case ve transaction sınırı), `domain` (iş hataları) ve `infrastructure` (JDBC erişimi) katmanlarından oluşur. Stok ayırmanın çekirdeği şu ifadedir:
 
 ```sql
 UPDATE inventory
