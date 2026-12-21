@@ -324,6 +324,28 @@ Yalnızca dokümantasyon değişikliği. Kod, SQL migration veya Git işlemi yap
 
 ---
 
+## 2026-12-21 — BE-005: Correlation ID altyapısı (HTTP tarafı)
+
+### Görevler
+- `BE-005` — Status: TODO → IN_PROGRESS
+  - Yapılan: `shared.correlation.CorrelationId` (header adı, MDC anahtarı, doğrulama/üretim) ve `CorrelationIdFilter` eklendi; `application.yaml` log satırlarına `[correlationId]` ekliyor.
+  - Doğrulama: `./mvnw -B clean verify` başarılı; 26 unit + 54 integration testi, hata ve atlanan yok. Yeni testler: `CorrelationIdTest`, `CorrelationIdFilterTest`, `CorrelationIdIT`.
+  - Açık: "worker'lar MDC'ye ID koyar" kriteri. Kodda henüz worker olmadığı için görev `DONE` yapılmadı.
+
+### Kararlar
+- Gelen `X-Correlation-ID` en fazla 64 karakter (`correlation_id` kolon genişliği) ve `A-Za-z0-9._-` olabilir. Uymayan değer için hata dönülmez, yeni UUID üretilir ve reddedilen değer loglanmaz (`ApiSpecification.md` §2).
+- Filtre en yüksek önceliktedir ve error dispatch'te aynı ID'yi kullanır.
+- İşlenmeyen hata filtrede ID ile bir kez loglanır, çünkü container'ın kendi logu MDC temizlendikten sonra yazılır. Query string ve header loglanmaz.
+- Başka thread'lere otomatik context aktarımı yoktur.
+
+### Sınırlar
+- Hata gövdesine `correlationId` alanı `BE-003` kapsamındadır; bu görevde yalnızca header ve loglar vardır.
+
+### Commit
+- `feat(backend): implement correlation ID infrastructure`
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

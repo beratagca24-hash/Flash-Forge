@@ -47,6 +47,7 @@ FlashForge eğitim ve portfolyo amaçlıdır: ödeme simüle edilir; gerçek par
 - 🔁 **Açık transaction sınırı** — `@CommandTransaction`, READ COMMITTED izolasyonunu ve her `Exception` için rollback'i zorunlu kılar; stok ayırma, çağıran transaction'a katılıp onunla birlikte geri alınabilir.
 - 🧪 **Gerçek PostgreSQL ile eşzamanlılık testi** — 100 adetlik stoğa aynı anda 1.000 tekil istek gönderilir: tam 100'ü başarılı olur, 900'ü reddedilir ve kayıtlı `reserved_quantity` 100 kalır.
 - 🗂️ **Sürümlü şema yönetimi** — Flyway migration'ları uygulama açılışında `flashforge` şemasına otomatik uygulanır.
+- 🔎 **İstek izlenebilirliği** — Her HTTP yanıtı `X-Correlation-ID` header'ı taşır ve aynı kimlik o isteğin log satırlarında görünür.
 - ❤️ **Dar tutulan operasyon yüzeyi** — Actuator'da yalnızca `health` açıktır ve ayrıntı göstermez; bu davranış testle doğrulanır.
 
 > 1.000 istek testi bir **doğruluk testidir**, performans ölçümü değildir. Henüz benchmark yapılmamıştır.
@@ -129,6 +130,7 @@ Flash-Forge/
 │   │   │   ├── domain/                                   # Yetersiz stok ve envanter bulunamadı hataları
 │   │   │   └── infrastructure/InventoryRepository.java   # Atomik stok SQL'i
 │   │   └── shared/
+│   │       ├── correlation/                              # Correlation ID üretimi ve HTTP filtresi
 │   │       ├── error/BusinessException.java              # İş hatalarının temel tipi
 │   │       └── transaction/CommandTransaction.java       # Komut transaction annotation'ı
 │   ├── src/main/resources/
@@ -140,6 +142,7 @@ Flash-Forge/
 │   │   ├── ApplicationStartupIT.java         # Açılış, migration ve health testleri
 │   │   ├── inventory/application/            # Servis (unit, IT) ve eşzamanlılık testleri
 │   │   ├── persistence/SchemaConstraintsIT.java  # Veritabanı kısıt testleri
+│   │   ├── shared/correlation/               # Correlation ID testleri (unit, IT)
 │   │   └── support/                          # Testcontainers yapılandırması ve test yardımcıları
 │   ├── src/test/resources/application-test.yaml  # Test profili
 │   ├── mvnw, mvnw.cmd                        # Maven Wrapper (Unix / Windows)

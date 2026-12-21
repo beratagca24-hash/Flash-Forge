@@ -24,6 +24,11 @@ spring:
     schemas: flashforge
     default-schema: flashforge
 
+logging:
+  pattern:
+    # Puts the correlation ID from the MDC on every log line; empty outside a request (BE-005).
+    correlation: "[%X{correlationId:-}] "
+
 management:
   endpoints:
     web:

@@ -49,6 +49,8 @@
 | `Location` | Yanıt | `201 Created` yanıtlarında |
 | `Retry-After` | Yanıt | `503 SERVICE_BUSY` yanıtlarında (saniye) |
 
+**`X-Correlation-ID` biçimi:** 1–64 karakter; yalnızca `A-Z`, `a-z`, `0-9`, `.`, `_`, `-`. Bu kurala uymayan değer isteği reddettirmez: yok sayılır ve backend yeni bir UUID üretir. Reddedilen değer loglanmaz.
+
 ## 3. Kimlik doğrulama endpoint'leri (SEC-003)
 
 | Method | Endpoint | Açıklama | Yanıt |

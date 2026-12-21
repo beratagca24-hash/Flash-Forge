@@ -74,7 +74,7 @@
   - Priority: P1 | Status: TODO | Dependencies: BE-001
   - Kabul kriterleri: API şeması yerel ortamda açılır ve endpoint DTO'ları belgelenir.
 - [ ] **BE-005 — Logging ve correlation ID altyapısını kur**
-  - Priority: P1 | Status: TODO | Dependencies: BE-001
+  - Priority: P1 | Status: IN_PROGRESS (21.12.2026): HTTP tarafı tamam ve testli (`CorrelationIdFilter`, `CorrelationId`, log deseni). Açık kalan tek madde: worker'ların MDC'ye ID koyması; henüz worker yok | Dependencies: BE-001
   - Kabul kriterleri: Her istek bir correlation ID taşır ve bu ID yanıtta döner; worker'lar MDC'ye ID koyar; secret ve hassas veri loglanmaz.
 - [ ] **BE-006 — Persistence ve veritabanı çalışma politikası altyapısını kur** *(yeni — F-10, F-11, F-12)*
   - Priority: P0 | Status: IN_PROGRESS (21.12.2026): yalnızca `@CommandTransaction` ve `BusinessException` var; havuzlar, retry, `503` eşlemesi ve testleri açık | Dependencies: BE-001, BE-003, DB-002, PL-004

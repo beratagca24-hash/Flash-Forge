@@ -710,6 +710,7 @@ Lease kullanan worker'larda batch claim yoktur (ADR-010 §3). Throughput tur ba�
 - **Belirsiz ödeme sonucu kesinleşmeden stok serbest bırakılmaz.** Mutabakatın 15 dakikalık bir deadline'ı vardır; deadline'da void gönderilir. Void başarısız olursa süresiz tekrar denenir ve kayıt overdue olarak izlenir (§6.6, §6.10).
 - Gönderimi başlamış ama takılı kalmış `PENDING` ödeme 5 dakika sonra T6' ile kurtarılır. Hiç gönderilmemiş ödeme otomatik olarak kurtarılmaz veya void edilmez; alarm ve OUT-005 replay ile ilerletilir (§6.5).
 - Her operasyonel hata, correlation ID ve ilgili aggregate/entity ID ile izlenebilir.
+- **Correlation ID (BE-005):** `shared.correlation.CorrelationIdFilter` her HTTP isteğinde ID'yi belirler (`ApiSpecification.md` §2), yanıt header'ına ve SLF4J MDC'ye (`correlationId`) koyar, istek bitince MDC'den siler. MDC thread'e bağlıdır; başka thread'e otomatik taşınmaz. Worker'lar kayıttaki `correlation_id` değerini `CorrelationId.resolve` ile çözüp MDC'ye kendileri koyar ve işi bitirince siler (ADR-010 §5).
 - **Phase 2 sınırı:** Outbox dispatcher'ı (OUT-002, OUT-003) Phase 2'de yoktur. `ReservationCreated` ve `ReservationExpired` olayları `PENDING` kalır ve birikir; hiçbir kod onları `PROCESSED` yapmaz. Dispatcher geldiğinde birikme §6.8'deki claim döngüsüyle işlenir. Bu nedenle Phase 2 production-ready değildir.
 
 ## 11. Ölçekleme yaklaşımı
