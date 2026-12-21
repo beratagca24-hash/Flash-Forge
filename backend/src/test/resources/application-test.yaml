@@ -1,8 +1,8 @@
 # Integration test profile. The datasource URL and credentials come from the Testcontainers
 # PostgreSQL container via @ServiceConnection; only test-specific pool behaviour is set here.
-spring:
+flashforge:
   datasource:
-    hikari:
+    http:
       # Same pool size as production (20), so concurrency tests exercise the real contention level.
       # The concurrency test parks up to 1,000 virtual threads on these 20 connections; a longer
       # acquisition timeout keeps a slow CI machine from producing pool timeouts instead of results.

@@ -4,17 +4,21 @@ import java.net.URI;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.TransactionException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+
+import com.flashforge.shared.transaction.DatabaseFailures;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -24,10 +28,32 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
+    /** Seconds; ADR-011 §5. */
+    private static final String RETRY_AFTER_SECONDS = "1";
+
     @ExceptionHandler(BusinessException.class)
     ResponseEntity<Object> handleBusiness(BusinessException exception, HttpServletRequest request) {
         ErrorCode code = exception.errorCode();
         return respond(Problems.of(code, HttpStatusCode.valueOf(code.status()), exception.getMessage()), request);
+    }
+
+    /**
+     * A temporarily overloaded database (pool timeout, statement timeout, retries used up) is reported as
+     * {@code 503 SERVICE_BUSY}; any other database failure is unexpected.
+     */
+    @ExceptionHandler({DataAccessException.class, TransactionException.class})
+    ResponseEntity<Object> handleDatabase(RuntimeException exception, HttpServletRequest request) {
+        if (!DatabaseFailures.isServiceBusy(exception)) {
+            return handleUnexpected(exception, request);
+        }
+        log.warn("Database busy (SQLSTATE {}): {} {}", DatabaseFailures.sqlState(exception), request.getMethod(),
+                request.getRequestURI());
+        ProblemDetail problem = Problems.of(ErrorCode.SERVICE_BUSY, HttpStatus.SERVICE_UNAVAILABLE,
+                "The service is busy. Please retry later.");
+        problem.setInstance(URI.create(request.getRequestURI()));
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS);
+        return Problems.response(problem, headers);
     }
 
     /** The cause goes to the log only; the client learns nothing beyond the correlation ID. */

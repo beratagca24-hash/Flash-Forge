@@ -12,17 +12,33 @@ spring:
     username: ${FLASHFORGE_DB_USERNAME:flashforge}
     # No default on purpose: the password must come from the environment or .env.
     password: ${FLASHFORGE_DB_PASSWORD}
-    hikari:
-      # HTTP pool (ADR-011 §4). Worker and simulator pools are added with their modules (BE-006).
-      pool-name: flashforge-http
-      maximum-pool-size: 20
-      # Milliseconds (Hikari binds a plain long): wait at most 3 s for a pooled connection.
-      connection-timeout: 3000
-      # Core tables live in the "flashforge" schema (Architecture.md §3).
-      schema: flashforge
   flyway:
     schemas: flashforge
     default-schema: flashforge
+
+flashforge:
+  # Connection pools (ADR-011 §4, Architecture.md §9.4); connection details come from spring.datasource.
+  # connection-timeout is in milliseconds (Hikari binds a plain long). connection-init-sql sets the
+  # session timeouts once per new connection. Core tables live in the "flashforge" schema.
+  datasource:
+    http:
+      pool-name: flashforge-http
+      maximum-pool-size: 20
+      connection-timeout: 3000
+      schema: flashforge
+      connection-init-sql: "SET lock_timeout = '2s'; SET statement_timeout = '5s'; SET idle_in_transaction_session_timeout = '30s'"
+    worker:
+      pool-name: flashforge-worker
+      maximum-pool-size: 4
+      connection-timeout: 5000
+      schema: flashforge
+      connection-init-sql: "SET lock_timeout = '5s'; SET statement_timeout = '15s'; SET idle_in_transaction_session_timeout = '30s'"
+    simulator:
+      pool-name: flashforge-simulator
+      maximum-pool-size: 2
+      connection-timeout: 2000
+      schema: payment_simulator
+      connection-init-sql: "SET statement_timeout = '2s'; SET idle_in_transaction_session_timeout = '30s'"
 
 logging:
   pattern:
@@ -37,3 +53,7 @@ management:
   endpoint:
     health:
       show-details: never
+  health:
+    db:
+      # Check each pool once, not again through the routing DataSource in front of them.
+      ignore-routing-data-sources: true

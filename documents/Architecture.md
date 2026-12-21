@@ -687,6 +687,15 @@ Simülatör çağrısı gibi ağ işlemleri hiçbir zaman açık bir transaction
 - **Retry tükenirse:** `503 SERVICE_BUSY` ve `Retry-After: 1` döner.
 - **Neden güvenli:** Retry edilen transaction'ların dış yan etkisi yoktur. Stok veya ödeme etkisi iki kez uygulanamaz.
 
+**Uygulama (BE-006):**
+
+- Havuzlar `flashforge.datasource.{http,worker,simulator}` altında yapılandırılır; oturum zaman aşımları `connection-init-sql` ile her yeni bağlantıda ayarlanır. Simülatör havuzunda da `idle_in_transaction_session_timeout = 30s` vardır (bu bölümdeki "her havuzda" kuralı).
+- Uygulama kodu, `JdbcClient`, transaction manager ve Flyway birincil `DataSource`'u kullanır. Bu, `shared.persistence.PoolRoutingDataSource`'tur: bağlantıyı alan thread worker scheduler thread'iyse worker havuzunu, değilse HTTP havuzunu seçer. Transaction bağlantısını başlarken alıp sonuna kadar tuttuğu için bir transaction'ın tüm ifadeleri aynı havuzun aynı bağlantısında çalışır; repository'ler havuzu bilmez (D-11). Worker'ın başka bir thread'e verdiği iş HTTP havuzunu kullanır.
+- Worker scheduler (`workerTaskScheduler`, 4 thread) tipine göre enjekte edilmez; worker'lar onu adıyla kullanır. Böylece Spring Boot'un genel uygulama executor'ı yerinde kalır.
+- Simülatör havuzunu yalnızca `paymentsimulator` modülü kullanır; o modülün transaction manager'ı ve şeması PAY-001 ve DB-013 ile gelir. JPA eklendiğinde (CAT-001) JPA transaction manager'ı aynı yönlendirici `DataSource` üzerinde kurulur.
+- Flyway HTTP havuzuyla çalışır; bu nedenle tek bir migration ifadesi 5 sn `statement_timeout` ve 2 sn `lock_timeout` sınırına tabidir.
+- `TransientDbRetryExecutor` aktif bir transaction içinde çağrılırsa reddeder. Her yeniden deneme `flashforge_db_transient_retry_total{sqlstate}` metriğini artırır. `ApiExceptionHandler`; havuz zaman aşımını, `57014`'ü ve denemeleri tükenen geçici hataları `503 SERVICE_BUSY` + `Retry-After: 1` olarak döndürür.
+
 ### 9.5 Worker eşzamanlılık bütçesi
 
 Worker'lar ayrı bir `ThreadPoolTaskScheduler` (4 thread) ve worker havuzu (4 bağlantı) kullanır.

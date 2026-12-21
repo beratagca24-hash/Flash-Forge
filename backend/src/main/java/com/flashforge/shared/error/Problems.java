@@ -1,6 +1,7 @@
 package com.flashforge.shared.error;
 
 import org.slf4j.MDC;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -28,7 +29,12 @@ final class Problems {
 
     /** The content type is fixed so that an unusual {@code Accept} header cannot suppress the body. */
     static ResponseEntity<Object> response(ProblemDetail problem) {
+        return response(problem, HttpHeaders.EMPTY);
+    }
+
+    static ResponseEntity<Object> response(ProblemDetail problem, HttpHeaders headers) {
         return ResponseEntity.status(problem.getStatus())
+                .headers(headers)
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .body(problem);
     }

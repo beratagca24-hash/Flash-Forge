@@ -392,6 +392,27 @@ Yalnızca dokümantasyon değişikliği. Kod, SQL migration veya Git işlemi yap
 
 ---
 
+## 2026-12-21 — BE-006: Persistence ve veritabanı çalışma politikası
+
+### Görevler
+- `BE-006` — Status: IN_PROGRESS → DONE
+  - Yapılan: `shared.persistence` (üç Hikari havuzu, `PoolRoutingDataSource`), `shared.worker` (4 thread'li `workerTaskScheduler`), `shared.transaction` (`TransientDbRetryExecutor`, `DatabaseFailures`); `ApiExceptionHandler` `503 SERVICE_BUSY` + `Retry-After: 1` döndürür.
+  - Doğrulama: `./mvnw -B clean verify`; 47 unit + 72 integration testi, hata ve atlanan yok. D-01, D-02, D-04, D-05, D-07, D-11: `DatabasePolicyIT`; D-06: `HttpPoolExhaustionIT`; havuz ayarları: `ConnectionPoolsIT`; sınıflandırma ve retry: `DatabaseFailuresTest`, `TransientDbRetryExecutorTest`.
+  - Elle kontrol: paketlenmiş uygulama Compose veritabanına karşı başladı (`spring.datasource.*` yolu), `/actuator/health` `UP`, PostgreSQL'de 26 bağlantı (20 + 4 + 2).
+
+### Kararlar
+- Worker transaction'larının worker havuzunu kullanması, bağlantıyı alan thread'e göre yönlendirmeyle sağlanır; repository'ler değişmedi (Architecture.md §9.4).
+- Worker scheduler tipine göre enjekte edilmez; aksi hâlde Spring Boot'un `applicationTaskExecutor`'ı oluşmuyordu (test bunu yakaladı).
+- Simülatör havuzuna `idle_in_transaction_session_timeout = 30s` eklendi (Architecture.md §9.4 "her havuzda"; ADR-011 tablosu yalnızca `statement_timeout`'u listeler, ADR değiştirilmedi).
+- Retry metriği `flashforge_db_transient_retry_total{sqlstate}` eklendi (D-04). `flashforge_http_service_busy_total` OPS-002'ye bırakıldı.
+
+### Sınırlar
+- Simülatör havuzunun kullanıcısı, transaction manager'ı ve şeması PAY-001 ve DB-013 ile gelir.
+- Flyway HTTP havuzunun 5 sn `statement_timeout` sınırına tabidir; uzun sürecek bir migration bu sınırı aşar.
+- D-03, D-08, D-09 ilgili görevlerde (RES-001, CAT-001, RES-004) kalır.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

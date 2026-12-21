@@ -76,8 +76,8 @@
 - [x] **BE-005 — Logging ve correlation ID altyapısını kur**
   - Priority: P1 | Status: DONE (21.12.2026): `CorrelationIdFilter`, `CorrelationId` ve log deseni; `./mvnw clean verify` başarılı. Worker MDC maddesi kullanıcı onayıyla `OUT-002`, `RES-004`, `PAY-003`, `PAY-004` ve `OPS-006`'ya taşındı | Dependencies: BE-001
   - Kabul kriterleri: Her istek bir correlation ID taşır ve bu ID yanıtta döner; secret ve hassas veri loglanmaz.
-- [ ] **BE-006 — Persistence ve veritabanı çalışma politikası altyapısını kur** *(yeni — F-10, F-11, F-12)*
-  - Priority: P0 | Status: IN_PROGRESS (21.12.2026): yalnızca `@CommandTransaction` ve `BusinessException` var; havuzlar, retry, `503` eşlemesi ve testleri açık | Dependencies: BE-001, BE-003, DB-002, PL-004
+- [x] **BE-006 — Persistence ve veritabanı çalışma politikası altyapısını kur** *(yeni — F-10, F-11, F-12)*
+  - Priority: P0 | Status: DONE (21.12.2026): üç Hikari havuzu ve thread'e göre yönlendirme, `TransientDbRetryExecutor`, `503 SERVICE_BUSY` eşlemesi, 4 thread'li worker scheduler; D-01, D-02, D-04 – D-07, D-11 testleri ve `./mvnw clean verify` başarılı | Dependencies: BE-001, BE-003, DB-002, PL-004
   - Kabul kriterleri:
     - `@CommandTransaction` (READ COMMITTED, `rollbackFor = Exception.class`) tanımlı; `BusinessException extends RuntimeException`.
     - DataSource ve transaction manager yapılandırması; HTTP, worker ve simülatör için ayrı Hikari havuzları ve oturum zaman aşımları (ADR-011 §4).

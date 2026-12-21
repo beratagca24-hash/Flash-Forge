@@ -49,6 +49,7 @@ FlashForge eğitim ve portfolyo amaçlıdır: ödeme simüle edilir; gerçek par
 - 🗂️ **Sürümlü şema yönetimi** — Flyway migration'ları uygulama açılışında `flashforge` şemasına otomatik uygulanır.
 - 🔎 **İstek izlenebilirliği** — Her HTTP yanıtı `X-Correlation-ID` header'ı taşır ve aynı kimlik o isteğin log satırlarında görünür.
 - 🧾 **Ortak hata biçimi** — Hatalar RFC 9457 Problem Details olarak, sabit bir `code` ve `correlationId` ile döner; beklenmeyen hataların ayrıntısı istemciye gönderilmez.
+- 🚦 **Ayrı bağlantı havuzları ve sınırlı retry** — HTTP (20), worker (4) ve simülatör (2) havuzları kendi kilit ve sorgu zaman aşımlarıyla çalışır; deadlock ve kilit zaman aşımı en fazla 3 denemeyle tekrarlanır, yük altında `503 SERVICE_BUSY` döner.
 - ❤️ **Dar tutulan operasyon yüzeyi** — Actuator'da yalnızca `health` açıktır ve ayrıntı göstermez; bu davranış testle doğrulanır.
 
 > 1.000 istek testi bir **doğruluk testidir**, performans ölçümü değildir. Henüz benchmark yapılmamıştır.
@@ -132,8 +133,10 @@ Flash-Forge/
 │   │   │   └── infrastructure/InventoryRepository.java   # Atomik stok SQL'i
 │   │   └── shared/
 │   │       ├── correlation/                              # Correlation ID üretimi ve HTTP filtresi
+│   │       ├── persistence/                              # HTTP, worker ve simülatör havuzları; havuz yönlendirme
 │   │       ├── error/                                    # Hata kataloğu, iş hatası tipi, Problem Details
-│   │       └── transaction/CommandTransaction.java       # Komut transaction annotation'ı
+│   │       ├── transaction/                              # Komut transaction'ı, geçici hata retry'ı
+│   │       └── worker/                                   # 4 thread'li worker scheduler
 │   ├── src/main/resources/
 │   │   ├── application.yaml                  # Veritabanı, Flyway ve Actuator ayarları
 │   │   └── db/migration/
