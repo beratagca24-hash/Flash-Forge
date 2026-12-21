@@ -346,6 +346,20 @@ Yalnızca dokümantasyon değişikliği. Kod, SQL migration veya Git işlemi yap
 
 ---
 
+## 2026-12-21 — BE-005 kapatıldı
+
+### Görevler
+- `BE-005` — Status: IN_PROGRESS → DONE
+  - Doğrulama: `24c34b5` için `./mvnw -B clean verify` (26 unit + 54 integration) ve GitHub `publish-package` `verify` job'ı başarılı.
+
+### Kararlar
+- Kullanıcı onayıyla "worker'lar MDC'ye ID koyar" kriteri `BE-005`'ten çıkarılıp `OUT-002`, `RES-004`, `PAY-003`, `PAY-004` ve `OPS-006` kabul kriterlerine taşındı.
+
+### Sonraki adımlar
+- `BE-003` (ortak API hata formatı).
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

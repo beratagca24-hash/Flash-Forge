@@ -73,9 +73,9 @@
 - [ ] **BE-004 — OpenAPI/Swagger dokümantasyonunu ekle**
   - Priority: P1 | Status: TODO | Dependencies: BE-001
   - Kabul kriterleri: API şeması yerel ortamda açılır ve endpoint DTO'ları belgelenir.
-- [ ] **BE-005 — Logging ve correlation ID altyapısını kur**
-  - Priority: P1 | Status: IN_PROGRESS (21.12.2026): HTTP tarafı tamam ve testli (`CorrelationIdFilter`, `CorrelationId`, log deseni). Açık kalan tek madde: worker'ların MDC'ye ID koyması; henüz worker yok | Dependencies: BE-001
-  - Kabul kriterleri: Her istek bir correlation ID taşır ve bu ID yanıtta döner; worker'lar MDC'ye ID koyar; secret ve hassas veri loglanmaz.
+- [x] **BE-005 — Logging ve correlation ID altyapısını kur**
+  - Priority: P1 | Status: DONE (21.12.2026): `CorrelationIdFilter`, `CorrelationId` ve log deseni; `./mvnw clean verify` başarılı. Worker MDC maddesi kullanıcı onayıyla `OUT-002`, `RES-004`, `PAY-003`, `PAY-004` ve `OPS-006`'ya taşındı | Dependencies: BE-001
+  - Kabul kriterleri: Her istek bir correlation ID taşır ve bu ID yanıtta döner; secret ve hassas veri loglanmaz.
 - [ ] **BE-006 — Persistence ve veritabanı çalışma politikası altyapısını kur** *(yeni — F-10, F-11, F-12)*
   - Priority: P0 | Status: IN_PROGRESS (21.12.2026): yalnızca `@CommandTransaction` ve `BusinessException` var; havuzlar, retry, `503` eşlemesi ve testleri açık | Dependencies: BE-001, BE-003, DB-002, PL-004
   - Kabul kriterleri:
@@ -217,6 +217,7 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
     - Her kayıt kendi transaction'ında `FOR UPDATE SKIP LOCKED` ile işlenir; stok bir kez serbest kalır; `ReservationExpired` olayı yazılır; `PAYMENT_PENDING` rezervasyonlara dokunulmaz.
     - Sürekli hata veren bir kayıt aynı turdaki diğer kayıtları engellemez.
     - L-02, L-03, L-11, L-12 ve D-09 testleri geçer.
+    - Worker kendi başlattığı iş için yeni bir correlation ID üretip MDC'ye koyar ve iş bitince siler (ADR-010 §5).
 
 ## 7. Order ve Payment
 
@@ -254,12 +255,14 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
     - Terminal geçişler dahil tüm sonuç yazımlarında fencing token koşulu; `flashforge_worker_lease_lost_total` ve `flashforge_payment_reauthorize_total` metrikleri.
     - Lease/timeout konfigürasyon kuralı başlangıçta doğrulanır.
     - R-01 – R-10, R-14 – R-17, P-09 (b) ve P-11 testleri geçer.
+    - Worker, kaydı işlerken kaydın `correlation_id` değerini (yoksa `CorrelationId.resolve` ile yeni ID) MDC'ye koyar ve iş bitince siler (ADR-010 §5).
 - [ ] **PAY-004 — Takılı PENDING ödeme kurtarma worker'ını geliştir** *(yeni — F-04)*
   - Priority: P1 | Status: TODO | Dependencies: PAY-003, OUT-005
   - Kabul kriterleri:
     - T6': yalnızca `authorization_started_at` 5 dakikadan eski `PENDING` → `UNKNOWN` (`STALE_PENDING`); `authorization_started_at IS NULL` olan attempt'lere hiçbir zaman dokunulmaz; kayıt başına tek transaction + `SKIP LOCKED`.
     - `flashforge_payment_stale_pending_recovered_total` ve `flashforge_payment_not_dispatched_oldest_age_seconds` metrikleri.
     - P-01, P-03, P-04, P-05, P-08 ve P-10 testleri geçer.
+    - Worker, kaydı işlerken kaydın `correlation_id` değerini (yoksa `CorrelationId.resolve` ile yeni ID) MDC'ye koyar ve iş bitince siler (ADR-010 §5).
 
 ## 8. Outbox ve background processing
 
@@ -270,7 +273,7 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
     - Dispatcher (OUT-002, OUT-003) gelene kadar olaylar `PENDING` kalır; hiçbir kod onları `PROCESSED` yapmaz (O-18).
 - [ ] **OUT-002 — Worker claim ve lease mekanizmasını geliştir**
   - Priority: P0 | Status: TODO | Dependencies: OUT-001, BE-006
-  - Kabul kriterleri: ADR-010'daki tek kayıt claim SQL'i (`LIMIT 1`, `locked_at`, claim başına benzersiz token) ve tur başına üst sınırlı döngü; `PROCESSING` + süresi dolmuş lease kurtarma; tüm yazımlarda fencing token; token + süre kontrollü yenileme primitifi (handler'lar için); lease/timeout konfigürasyon kuralı; batch claim yok (O-03, O-04, O-05, O-14, O-17). *(21.12.2026: "batch 5 ve kalan lease kontrolü" kriteri ve O-13 kaldırıldı.)*
+  - Kabul kriterleri: ADR-010'daki tek kayıt claim SQL'i (`LIMIT 1`, `locked_at`, claim başına benzersiz token) ve tur başına üst sınırlı döngü; `PROCESSING` + süresi dolmuş lease kurtarma; tüm yazımlarda fencing token; token + süre kontrollü yenileme primitifi (handler'lar için); lease/timeout konfigürasyon kuralı; batch claim yok (O-03, O-04, O-05, O-14, O-17). *(21.12.2026: "batch 5 ve kalan lease kontrolü" kriteri ve O-13 kaldırıldı.)* Worker, kaydı işlerken kaydın `correlation_id` değerini (yoksa `CorrelationId.resolve` ile yeni ID) MDC'ye koyar ve iş bitince siler (ADR-010 §5).
 - [ ] **OUT-003 — Idempotent event handler altyapısını geliştir**
   - Priority: P0 | Status: TODO | Dependencies: OUT-002
   - Kabul kriterleri: Handler idempotency'si olay kataloğundaki iş anahtarına dayanır (`Architecture.md` §6.9); `PROCESSED` işaretlemesi iş geçişiyle aynı transaction'da; handler'ı olmayan olaylar `PROCESSED` (O-09, O-11).
@@ -322,7 +325,7 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
     - R-11 – R-13 testleri geçer.
 - [ ] **OPS-006 — Idempotency cleanup worker'ını geliştir** *(yeni — F-15)*
   - Priority: P1 | Status: TODO | Dependencies: DB-008, BE-006
-  - Kabul kriterleri: 5 dakikada bir, 1000'lik gruplar hâlinde `SKIP LOCKED` ile siler; yalnızca `expires_at` geçmiş kayıtları siler (I-13).
+  - Kabul kriterleri: 5 dakikada bir, 1000'lik gruplar hâlinde `SKIP LOCKED` ile siler; yalnızca `expires_at` geçmiş kayıtları siler (I-13). Worker kendi başlattığı iş için yeni bir correlation ID üretip MDC'ye koyar ve iş bitince siler (ADR-010 §5).
 
 ## 10. Frontend
 
