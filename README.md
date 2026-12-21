@@ -36,7 +36,7 @@ Proje, bir flaş satışın şu sorunlarını hedefler:
 
 FlashForge eğitim ve portfolyo amaçlıdır: ödeme simüle edilir; gerçek para, kart bilgisi veya kullanıcı verisi kullanılmaz.
 
-> **⚠️ Önemli Not:** Proje geliştirme aşamasındadır ve **production-ready değildir**. Şu an backend temeli ile envanter eşzamanlılık motoru (Phase 1) tamamlanmıştır. Stok ayırma dahili bir servistir; **henüz herkese açık bir iş API'si yoktur** ve tek HTTP endpoint'i `GET /actuator/health`'tir. Rezervasyon, sipariş, ödeme, kimlik doğrulama ve frontend tasarlanmış ancak henüz kodlanmamıştır.
+> **⚠️ Önemli Not:** Proje geliştirme aşamasındadır ve **production-ready değildir**. Şu an backend temeli ile envanter eşzamanlılık motoru (Phase 1) tamamlanmıştır. Stok ayırma dahili bir servistir; **henüz bir iş API'si yoktur**; HTTP üzerinden yalnızca `GET /actuator/health` ve `/api/v1/auth/*` (giriş, çıkış, mevcut kullanıcı) kullanılabilir. Rezervasyon, sipariş, ödeme ve frontend tasarlanmış ancak henüz kodlanmamıştır.
 
 ---
 

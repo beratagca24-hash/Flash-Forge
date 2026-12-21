@@ -36,6 +36,8 @@ Bu kurallar geliştirme boyunca tutarlılığı, test edilebilirliği ve bakım 
 
 ## 3. Backend kodlama kuralları
 
+- **Sahiplik (SEC-003):** Müşteri kimliği yalnızca `CurrentUser`'dan alınır. Müşteri verisini okuyan veya değiştiren repository metodu principal ID'yi parametre olarak alır ve `WHERE` koşuluna `customer_id = :principalId` ekler. Eşleşmeyen kayıt `403` değil `404` döner.
+
 - Java için standart Java naming conventions uygulanır.
 - Sınıf ve record isimleri `PascalCase`; metot ve değişkenler `camelCase`; sabitler `UPPER_SNAKE_CASE` kullanır.
 - Paket isimleri küçük harfli ve anlamlı olur.

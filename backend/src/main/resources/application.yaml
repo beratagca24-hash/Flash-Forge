@@ -7,9 +7,6 @@ spring:
     import:
       - optional:file:./.env[.properties]
       - optional:file:../.env[.properties]
-  autoconfigure:
-    # No generated in-memory user with a logged password; users come from the database (SEC-003).
-    exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
   datasource:
     url: jdbc:postgresql://${FLASHFORGE_DB_HOST:localhost}:${FLASHFORGE_DB_PORT:5432}/${FLASHFORGE_DB_NAME:flashforge}
     username: ${FLASHFORGE_DB_USERNAME:flashforge}

@@ -450,6 +450,24 @@ Yalnızca dokümantasyon değişikliği. Kod, SQL migration veya Git işlemi yap
 
 ---
 
+## 2026-12-22 — SEC-003: Kimlik ve sahiplik kontrolü
+
+### Görevler
+- `SEC-003` — Status: TODO → DONE
+  - Yapılan: `AuthController`, `AuthenticatedUser`, `CurrentUser`, `UserAccountRepository`; giriş/çıkış için oturum ve CSRF stratejileri; sahiplik kuralı `ProjectRules.md` §3'e yazıldı.
+  - Doğrulama: `./mvnw -B clean verify`; 47 unit + 95 integration testi. Yeni testler: `AuthenticationIT` (A-06, A-07, A-09), `ProductionCookieIT`.
+
+### Kararlar
+- Bilinmeyen e-posta, hatalı parola ve pasif hesap aynı `401 INVALID_CREDENTIALS` yanıtını alır.
+- Oturumdaki principal adı e-posta değil kullanıcı ID'sidir.
+
+### Sınırlar
+- Henüz müşteriye ait tablo olmadığı için sahiplik kuralı uygulanacak sorgu yoktur; A-02, A-03, A-08 ilgili görevlerde doğrulanır.
+- Pasifleştirilen kullanıcının açık oturumu boşta kalma süresi dolana kadar geçerlidir.
+- Girişte hız sınırlama yoktur (`ApiSpecification.md` §3, MVP dışı risk).
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

@@ -732,6 +732,7 @@ Lease kullanan worker'larda batch claim yoktur (ADR-010 §3). Throughput tur ba�
 
 ## 12. Güvenlik ve güven sınırları (ADR-012)
 
+- **Uygulama (SEC-003):** `identity.api.AuthController` `/api/v1/auth/{csrf,login,logout,me}` endpoint'lerini sunar. Girişte oturum ID'si ve CSRF token'ı yenilenir; istemci ardından `auth/csrf`'i yeniden çağırır. Oturumdaki principal adı kullanıcı ID'sidir (`principal_name` 100 karakterdir), parola hash'i oturuma yazılmaz. Başka modüller kimliği `identity.application.CurrentUser`'dan alır. `enabled = false` yapılan kullanıcının açık oturumu süresi dolana kadar geçerli kalır.
 - **Uygulama (SEC-002):** `identity.infrastructure.SecurityConfiguration`. `/api/**` altında varsayılan kimlik zorunludur; yalnızca `GET` ürün, kampanya ve `auth/csrf` ile `POST auth/login` açıktır, `/api/v1/admin/**` `ADMIN` ister. Bütün controller'lar `/api/v1` altında olmalıdır. CSRF `csrf.spa()` ile yapılandırılır (`XSRF-TOKEN` cookie → `X-XSRF-TOKEN` header). `401`/`403` yanıtları ortak hata biçimiyle döner. Oturum cookie'si `HttpOnly`, `SameSite=Lax`; `prod` profilinde `Secure`.
 - Kimlik doğrulama: Spring Session JDBC + `HttpOnly` / `SameSite=Lax` (production'da `Secure`) oturum cookie'si.
 - CSRF: `CookieCsrfTokenRepository` (`XSRF-TOKEN` cookie → `X-XSRF-TOKEN` header).

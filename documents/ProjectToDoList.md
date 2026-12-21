@@ -296,8 +296,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
     - `CookieCsrfTokenRepository`; SPA için önerilen yapılandırma kullanılan sürümün resmi dokümantasyonuyla doğrulanmış.
     - `/admin/**` için `ROLE_ADMIN`; actuator'da yalnızca `health` erişilebilir kalır.
     - A-01, A-04 ve A-05 testleri geçer.
-- [ ] **SEC-003 — Kimlik ve sahiplik kontrolünü uygula** *(yeni — F-05)*
-  - Priority: P0 | Status: TODO | Dependencies: SEC-001, SEC-002, DB-012
+- [x] **SEC-003 — Kimlik ve sahiplik kontrolünü uygula** *(yeni — F-05)*
+  - Priority: P0 | Status: DONE (22.12.2026): `/auth/csrf`, `login`, `logout`, `me`; `CurrentUser`; sahiplik kuralı; A-06, A-07, A-09 testleri geçti | Dependencies: SEC-001, SEC-002, DB-012
   - Kabul kriterleri:
     - Customer ve Admin kullanıcı kayıtları; giriş, çıkış ve `/auth/me`.
     - `CurrentUser` principal çözümü.
