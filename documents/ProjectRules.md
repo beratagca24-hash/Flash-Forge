@@ -56,7 +56,7 @@ Bu kurallar geliştirme boyunca tutarlılığı, test edilebilirliği ve bakım 
 
 - Şema değişiklikleri Flyway migration dosyalarıyla yapılır; uygulama açılışında otomatik şema üretimi production ayarında kullanılmaz.
 - Migration dosyaları uygulandıktan sonra geçmiş migration dosyaları değiştirilmez; düzeltme yeni migration ile yapılır.
-- Flyway sürüm numarası önceden ayrılmaz ve atlanan numara sonradan doldurulmaz. Yeni migration, depodaki en yüksek sürümün bir fazlasını alır (`V3`'ten sonra `V4`). `outOfOrder` açılmaz. Paralel branch'lerde numara çakışırsa sonra birleştirilen migration, birleştirilmeden önce yeniden numaralandırılır.
+- Flyway sürüm numarası önceden ayrılmaz ve atlanan numara sonradan doldurulmaz. Yeni migration, depodaki en yüksek sürümün bir fazlasını alır (`V3`'ten sonra `V4`). `outOfOrder` açılmaz. Numara çakışırsa henüz push edilmemiş migration yeniden numaralandırılır.
 - Foreign key, unique, check ve not-null kısıtları mümkün olduğunca veritabanında tanımlanır.
 - Stok güncellemesi uygulama tarafında yalnızca `read -> calculate -> write` şeklinde yapılmaz; atomik koşullu SQL/locking ve constraint kullanılır.
 - Transaction süresi kısa tutulur; kullanıcı veya harici servis yanıtı beklenirken transaction açık tutulmaz.
@@ -118,13 +118,14 @@ Bu kurallar geliştirme boyunca tutarlılığı, test edilebilirliği ve bakım 
 
 ## 8. Git ve branch kuralları
 
+- Geliştirme doğrudan `main` branch'i üzerinde yapılır; yeni branch açılmaz (21.12.2026, proje sahibinin kararı).
 - `main` her zaman build/test aşamasından geçebilir durumda tutulur.
-- Özellikler kısa ömürlü branch'lerde geliştirilir.
-- Önerilen branch biçimleri: `feature/<task-id>-short-name`, `bugfix/<task-id>-short-name`, `docs/<task-id>-short-name`.
+- Testler başarılı olmadan commit atılmaz: backend için `./mvnw verify`, frontend eklendiğinde build, test ve lint.
+- Her commit imzalı olmalıdır (commit signing zorunlu).
+- Force push yapılmaz; `main` geçmişi yeniden yazılmaz. Hata, yeni bir commit ile düzeltilir.
 - Commit mesajları Conventional Commits biçiminde yazılır: `feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `build:`, `ci:`.
 - Bir commit mümkün olduğunca tek bir mantıksal değişikliği temsil eder.
 - Secret, `.env`, kişisel veri, build çıktısı ve IDE kişisel ayarları Git'e eklenmez.
-- Pull request/merge öncesinde build, test ve lint kontrolleri geçmelidir.
 
 ## 9. Dokümantasyon ve iş takibi
 
