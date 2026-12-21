@@ -1,0 +1,6 @@
+# Allow-list: only what the image build needs. .env and other local files never enter the context.
+*
+!backend/.mvn
+!backend/mvnw
+!backend/pom.xml
+!backend/src

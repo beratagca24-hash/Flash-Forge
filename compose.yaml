@@ -26,5 +26,23 @@ services:
       retries: 10
       start_period: 10s
 
+  # Optional: the backend as a container. Only starts with `--profile app`, so the default
+  # `docker compose up` still starts just the database for local development.
+  app:
+    profiles: ["app"]
+    build: .
+    image: ghcr.io/beratagca24-hash/flash-forge:latest
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      FLASHFORGE_DB_HOST: postgres
+      FLASHFORGE_DB_PORT: 5432
+      FLASHFORGE_DB_NAME: ${FLASHFORGE_DB_NAME:-flashforge}
+      FLASHFORGE_DB_USERNAME: ${FLASHFORGE_DB_USERNAME:-flashforge}
+      FLASHFORGE_DB_PASSWORD: ${FLASHFORGE_DB_PASSWORD:?FLASHFORGE_DB_PASSWORD must be set in .env}
+    ports:
+      - "8080:8080"
+
 volumes:
   flashforge-postgres-data:

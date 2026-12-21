@@ -308,6 +308,22 @@ Yalnızca dokümantasyon değişikliği. Kod, SQL migration veya Git işlemi yap
 
 ---
 
+## 2026-12-21 — Backend container imajı ve GHCR yayın workflow'u
+
+### Yapılan
+- `Dockerfile` (çok aşamalı, root olmayan kullanıcı), `.dockerignore` ve `.github/workflows/publish-package.yml` eklendi.
+- `compose.yaml`'a `app` profili altında isteğe bağlı backend servisi eklendi; varsayılan `docker compose up` davranışı değişmedi.
+- `README.md` dokümanlardaki iş kuralları, teknik kararlar ve paket kullanımıyla genişletildi.
+
+### Doğrulama
+- `docker compose --profile app up -d --wait --build`: imaj derlendi, `/actuator/health` `UP`, süreç `flashforge` kullanıcısıyla çalıştı.
+- Workflow henüz GitHub'da çalıştırılmadı; imaj yayınlanmadı.
+
+### Not
+- Workflow yalnızca backend `verify` ve imaj yayınını kapsar. `ENV-006` (frontend dahil CI) `TODO` kalır.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

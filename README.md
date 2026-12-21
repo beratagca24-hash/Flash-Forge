@@ -24,6 +24,18 @@
 
 Flaş satışlarda sınırlı sayıdaki bir ürüne çok sayıda istek aynı anda ulaşır. Stoğu önce okuyup sonra güncelleyen bir yaklaşım bu durumda **overselling**'e, yani mevcut olmayan ürünün satılmasına yol açar. FlashForge'un temel amacı bunu yapısal olarak engellemektir: stoğun tek doğruluk kaynağı PostgreSQL'dir, stok ayırma tek bir atomik SQL ifadesiyle yapılır ve veritabanı kısıtları ikinci savunma hattını oluşturur. Uygulama Java ve Spring Boot ile modüler monolit olarak geliştirilmektedir.
 
+Proje, bir flaş satışın şu sorunlarını hedefler:
+
+| Sorun | Planlanan / uygulanan yaklaşım | Durum |
+|---|---|---|
+| Overselling ve eşzamanlılık | Koşullu atomik `UPDATE` + DB kısıtları | ✅ Uygulandı |
+| Tekrarlanan istekler | Idempotency key: başarılı sonuç 24 saat saklanır | 🕓 Phase 2 |
+| Süresi dolan rezervasyonlar | Expiry worker stoğu bir kez serbest bırakır | 🕓 Phase 2 |
+| İş verisi ile olay kaydının ayrışması | Transactional Outbox | 🕓 Phase 2 (yazım), Phase 3 (işleme) |
+| Belirsiz ödeme sonucu | `UNKNOWN` durumu, mutabakat ve void; kesin sonuç olmadan stok bırakılmaz | 🕓 Phase 3 |
+
+FlashForge eğitim ve portfolyo amaçlıdır: ödeme simüle edilir; gerçek para, kart bilgisi veya kullanıcı verisi kullanılmaz.
+
 > **⚠️ Önemli Not:** Proje geliştirme aşamasındadır ve **production-ready değildir**. Şu an backend temeli ile envanter eşzamanlılık motoru (Phase 1) tamamlanmıştır. Stok ayırma dahili bir servistir; **henüz herkese açık bir iş API'si yoktur** ve tek HTTP endpoint'i `GET /actuator/health`'tir. Rezervasyon, sipariş, ödeme, kimlik doğrulama ve frontend tasarlanmış ancak henüz kodlanmamıştır.
 
 ---
@@ -68,12 +80,46 @@ UPDATE inventory
 | Yerel altyapı | Docker Compose |
 | Tasarım dokümantasyonu | Mimari, veritabanı, API ve test belgeleri + 12 ADR ([`documents/`](documents/)) |
 
+
+### Onaylanan iş kuralları
+
+Aşağıdaki kurallar kabul edilmiştir. Rezervasyon katmanı **henüz kodlanmadığı** için uygulama bunları şu an çalıştırmaz (stok sınırı kuralı hariç).
+
+- Stok ürün seviyesindedir: kullanılabilir miktar = `on_hand - reserved` ve asla negatif olamaz.
+- Rezervasyon bir kampanyaya bağlıdır, tek ürün içerir ve en fazla 5 adettir.
+- Rezervasyon süresi 10 dakikadır (ayarlanabilir: 1–30 dakika).
+- Kampanya durumları `DRAFT`, `PUBLISHED`, `ENDED`; kampanya iptali kapsam dışıdır.
+- Kampanya bitse de mevcut `ACTIVE` rezervasyonlar süreleri boyunca geçerlidir.
+- Kampanya fiyatı pozitiftir, normal fiyatı aşmaz ve rezervasyon anındaki değeriyle saklanır.
+- Müşteri başına kampanya limiti Phase 3'tedir.
+
+### Temel teknik kararlar
+
+| Karar | Gerekçe | ADR |
+|---|---|---|
+| Modüler monolit | Dağıtık sistem maliyeti olmadan net modül sınırları | [002](documents/ADR/ADR-002-modular-monolith.md) |
+| Stok için tek otorite PostgreSQL | Cache kaybı veya gecikmesi stok doğruluğunu bozmaz | [003](documents/ADR/ADR-003-postgresql-source-of-truth.md) |
+| Broker yerine önce PostgreSQL Outbox | İki sisteme ayrı yazma (dual-write) riski yok | [005](documents/ADR/ADR-005-postgresql-outbox-before-broker.md) |
+| Zaman kararları veritabanı saatinden | Instance saat farkı ve kilit beklemesi yanlış karar ürettirmez | [009](documents/ADR/ADR-009-database-time-source.md) |
+| Kritik tablolar yalnızca JDBC ile yazılır | Koşullu SQL üzerinde tam kontrol | [011](documents/ADR/ADR-011-persistence-and-database-runtime-policy.md) |
+| Session cookie + CSRF (planlanan) | Token tarayıcı depolamasında tutulmaz | [012](documents/ADR/ADR-012-authentication-session-cookie.md) |
+
+### Yol haritası
+
+- ✅ **Phase 1:** Backend temeli ve envanter eşzamanlılık motoru.
+- 🕓 **Phase 2:** Kimlik doğrulama, katalog ve kampanya yönetimi, rezervasyon, expiry worker.
+- 🕓 **Phase 3 ve sonrası:** Sipariş, simüle ödeme, Outbox dispatcher, müşteri kotası.
+- 🕓 **Frontend:** React + TypeScript + Vite + Tailwind CSS ile Storefront ve Admin arayüzleri.
+
+Ayrıntılar: [ProjectToDoList.md](documents/ProjectToDoList.md).
+
 ---
 
 ## 📂 Dosya Organizasyonu
 
 ```text
 Flash-Forge/
+├── .github/workflows/publish-package.yml     # Test, ardından imajı GHCR'ye yayınlama
 ├── backend/                                  # Spring Boot uygulaması
 │   ├── .mvn/wrapper/                         # Maven Wrapper ayarları (sürüm ve SHA-256)
 │   ├── src/main/java/com/flashforge/
@@ -112,10 +158,12 @@ Flash-Forge/
 │   ├── ApiSpecification.md                   # Planlanan API sözleşmesi
 │   ├── FrontendArchitecture.md               # Planlanan frontend mimarisi
 │   └── TestingStrategy.md                    # Test stratejisi
+├── .dockerignore                             # İmaj build bağlamına girecek dosyalar
 ├── .env.example                              # Ortam değişkeni şablonu
 ├── .gitattributes                            # Satır sonu kuralları
 ├── .gitignore                                # Git dışında tutulanlar
-├── compose.yaml                              # Yerel PostgreSQL servisi
+├── compose.yaml                              # PostgreSQL ve isteğe bağlı backend servisi
+├── Dockerfile                                # Backend imajı (çok aşamalı build)
 ├── LICENSE                                   # MIT lisansı
 └── README.md                                 # Bu dosya
 ```
@@ -187,6 +235,42 @@ Unit testler (`*Test`) Surefire, entegrasyon testleri (`*IT`) Failsafe ile çal�
 ```bash
 cd ..
 docker compose down           # veriyi de silmek için: docker compose down -v
+```
+
+---
+
+## 📦 Paketler (GitHub Container Registry)
+
+Backend, Docker imajı olarak `ghcr.io/beratagca24-hash/flash-forge` adresine yayınlanır. [publish-package.yml](.github/workflows/publish-package.yml) önce `./mvnw verify` çalıştırır; testler geçerse imajı derleyip gönderir.
+
+| Etiket | Ne zaman oluşur |
+|---|---|
+| `latest` | `main` dalındaki backend veya imaj değişikliği |
+| `sha-<commit>` | Workflow'un her çalışması |
+| `1.2.3` | `v1.2.3` biçiminde bir Git etiketi gönderildiğinde |
+
+İmaj `linux/amd64` içindir ve root olmayan bir kullanıcıyla çalışır. Paket private ise önce `docker login ghcr.io` ile, `read:packages` yetkili bir token kullanarak giriş yapın.
+
+### Docker Compose ile (önerilen)
+
+```bash
+docker compose --profile app up -d --wait            # yayınlanmış imajı kullanır veya yoksa derler
+curl http://localhost:8080/actuator/health
+docker compose --profile app down
+```
+
+Kaynak koddan yeniden derlemek için `up` komutuna `--build` ekleyin. Profil verilmezse yalnızca PostgreSQL başlar.
+
+### `docker pull` / `docker run` ile
+
+```bash
+docker pull ghcr.io/beratagca24-hash/flash-forge:latest
+docker compose up -d --wait                          # PostgreSQL; ağın adı: flashforge_default
+docker run --rm -p 8080:8080 \
+  --network flashforge_default \
+  -e FLASHFORGE_DB_HOST=postgres \
+  -e FLASHFORGE_DB_PASSWORD='<.env dosyasındaki parola>' \
+  ghcr.io/beratagca24-hash/flash-forge:latest
 ```
 
 ---
