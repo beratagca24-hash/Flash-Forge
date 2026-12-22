@@ -277,6 +277,13 @@ COMMIT;
 - Satır kilidi commit'e kadar tutulur. Başka bir worker veya T2 aynı satırı alamaz.
 - Döngü, bir poll'da en fazla 100 kayıt işler (`flashforge.reservation.expiry.batch-size`). Poll aralığı 1 saniyedir.
 - Taramada `statement_timestamp()` kullanılır; değer en fazla ifade süresi kadar eskidir. Bu gecikme muhtemelen birkaç milisaniyedir ve yalnızca expire işlemini geciktirir, yani güvenli yöndedir.
+- **Uygulama (RES-003, RES-004; varsayımlar 22.12.2026, belge bu noktaları tanımlamıyordu):**
+  - **T3 kapısı** `reservation.application.ReservationTransitions.expire` içindedir: `UPDATE reservations r SET status = 'EXPIRED' ... FROM reservation_items ri WHERE r.id = :id AND ri.reservation_id = r.id AND r.status IN ('ACTIVE') AND r.expires_at <= clock_timestamp() RETURNING ri.product_id, ri.quantity`. Yukarıdaki SQL'den farkı: kapı §6.0'daki T3 koşulunun zaman kısmını da (`expires_at <= DB saati`) taşır; satır kilitli olduğu için `clock_timestamp()` kullanılır (ADR-009 §2). Worker yolunda bu koşul tarama tarafından zaten sağlanmıştır; kapı, T3'ün worker dışından çağrıldığı durumda da (ör. testler) süresi dolmamış bir rezervasyonun expire edilmesini engeller.
+  - Tarama yalnızca `r.id`'yi seçer ve `reservation_items` ile join yapmaz (`FOR UPDATE SKIP LOCKED` yalnızca `reservations` satırını kilitler); ürün ve miktar kapı UPDATE'inin `RETURNING`'inden gelir.
+  - Stok serbest bırakma `InventoryService.release` ile koşullu UPDATE'tir (`reserved_quantity >= q`). Kapıdan sonra `1` satır etkilemezse exception fırlatılır ve rezervasyon değişikliği dahil her şey geri alınır (§6.0 kural 3). CAM-003'ün kota azaltması kapı ile stok arasına girer; yeri kodda işaretlidir.
+  - Kayıt transaction'ı `TransientDbRetryExecutor` ile çalışır (`40P01`, `40001`, `55P03` için en fazla 3 deneme). Yine başarısız olan kayıt loglanır ve **o poll'un geri kalanında** taramadan çıkarılır (`AND id NOT IN (:failed)`); böylece en eski kayıt sürekli hata verse de diğerleri işlenir. Sonraki poll onu yeniden dener. Hata henüz bir kayıt claim edilmeden oluştuysa (ör. bağlantı yok) poll biter. Poll başına 100 sınırı başarısız denemeleri de sayar.
+  - Her kayıt ayrı bir iş birimidir: worker yeni bir correlation ID üretip MDC'ye koyar; `ReservationExpired` olayının `correlation_id`'si budur. İş bitince MDC'den silinir (ADR-010 §5).
+  - Zamanlama: `shared.worker.PeriodicWorker`, `workerTaskScheduler` üzerinde sabit gecikmeyle (bir poll bitince 1 sn sonra yenisi). Ayarlar `flashforge.reservation.expiry.{enabled,interval,batch-size}` (varsayılan `true`, `1s`, `100`); geçersiz değerde uygulama başlamaz. `test` profilinde zamanlama kapalıdır; testler `runOnce()`'ı worker thread'inde kendileri çağırır (`TestingStrategy.md` §4).
 
 ### 6.5 Takılı PENDING kurtarma (T6')
 
@@ -714,6 +721,12 @@ Worker'lar ayrı bir `ThreadPoolTaskScheduler` (4 thread) ve worker havuzu (4 ba
 | Idempotency cleanup | 5 dk | 1000 | `SKIP LOCKED` delete |
 
 Lease kullanan worker'larda batch claim yoktur (ADR-010 §3). Throughput tur başına üst sınır ve thread sayısıyla ayarlanır; lease süresi kayıt sayısından bağımsızdır.
+
+**Uygulama (RES-004, OPS-006; varsayımlar 22.12.2026):**
+
+- Her worker `shared.worker.PeriodicWorker` ile `workerTaskScheduler`'a sabit gecikmeli (bir tur bitince aralık kadar sonra) olarak kaydedilir; turlar üst üste binmez. Hata veren tur loglanır, sonraki tur yine çalışır. Ayarlarda `enabled` alanı vardır; `test` profilinde iki worker da kapalıdır.
+- **Idempotency cleanup (OPS-006):** `shared.idempotency.IdempotencyCleanupWorker`. Bir tur, §8'deki tek ifadelik `DELETE`'i (`expires_at < statement_timestamp()`, `LIMIT 1000`, `FOR UPDATE SKIP LOCKED`) bir grup `1000`'den az kayıt silene kadar tekrarlar. Her grup kendi transaction'ıdır (transaction dışında tek ifade) ve kendi yeni correlation ID'siyle loglanır (ADR-010 §5). Ayarlar `flashforge.idempotency.cleanup.{enabled,interval,batch-size}` (varsayılan `true`, `5m`, `1000`). "Tur başına üst sınır" bu worker için grup boyutu olarak yorumlandı; tur sayısı sınırlanmadı, çünkü silinen kayıtlar yeniden oluşmaz ve tur kendiliğinden biter.
+- §13'teki `flashforge_reservation_expired_total` metriği bu görevlerde eklenmedi; OPS-002'ye bırakıldı.
 
 ## 10. Hata ve kurtarma yaklaşımı
 

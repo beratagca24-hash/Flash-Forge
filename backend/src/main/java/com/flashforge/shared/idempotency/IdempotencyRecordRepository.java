@@ -74,6 +74,30 @@ class IdempotencyRecordRepository {
         }
     }
 
+    /**
+     * Deletes up to {@code limit} records whose retention ended ({@code expires_at}, ADR-007 §8), as one
+     * statement ({@code Architecture.md} §8, {@code DatabaseDesign.md} §3.10). Rows another transaction holds are
+     * skipped, not waited for. A scan, so it compares with {@code statement_timestamp()} (ADR-009 §3).
+     *
+     * <p>Outside a transaction the statement commits on its own. A request that replays a record at the same
+     * moment either reads it before the delete commits or claims the key again afterwards
+     * ({@link IdempotentCommandExecutor}).
+     *
+     * @return how many records were deleted
+     */
+    int deleteExpired(int limit) {
+        return jdbcClient.sql("""
+                        DELETE FROM idempotency_records
+                         WHERE id IN (SELECT id
+                                        FROM idempotency_records
+                                       WHERE expires_at < statement_timestamp()
+                                       LIMIT :limit
+                                         FOR UPDATE SKIP LOCKED)
+                        """)
+                .param("limit", limit)
+                .update();
+    }
+
     /** A committed record; its response columns are always filled (deferred trigger, V5). */
     record StoredRecord(String requestHash, int responseStatus, String responseBodyJson) {
     }

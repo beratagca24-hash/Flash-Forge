@@ -9,10 +9,13 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.flashforge.reservation.domain.ReservationStatus;
 
 /**
- * A reservation as the API returns it ({@code ApiSpecification.md} §4.5). This is also the body stored with
- * the idempotency record and replayed unchanged, so its JSON form is the API contract.
+ * A reservation as the API returns it ({@code ApiSpecification.md} §4.5, §4.6): the creation response and the
+ * {@code GET} response have this same body. It is also the body stored with the idempotency record and
+ * replayed unchanged, so its JSON form is the API contract.
  *
- * @param orderId the order made from the reservation; always {@code null} at creation
+ * @param status the status when the response was made; a replayed creation response keeps {@code ACTIVE}
+ * @param orderId the order made from the reservation; always {@code null} at creation and, as there are no
+ *     orders yet, everywhere in Phase 2
  */
 public record ReservationView(UUID reservationId, UUID campaignId, ReservationStatus status, Instant expiresAt,
         UUID orderId, List<Item> items) {

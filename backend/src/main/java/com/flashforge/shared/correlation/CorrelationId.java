@@ -35,6 +35,14 @@ public final class CorrelationId {
         if (candidate != null && VALID.matcher(candidate).matches()) {
             return candidate;
         }
+        return generate();
+    }
+
+    /**
+     * A new random correlation ID, for a unit of work that nothing outside started, such as one record of a
+     * background worker (ADR-010 §5).
+     */
+    public static String generate() {
         return UUID.randomUUID().toString();
     }
 }

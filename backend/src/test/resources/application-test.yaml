@@ -7,3 +7,11 @@ flashforge:
       # The concurrency test parks up to 1,000 virtual threads on these 20 connections; a longer
       # acquisition timeout keeps a slow CI machine from producing pool timeouts instead of results.
       connection-timeout: 15000 # milliseconds
+  # Scheduled workers stay off in tests: a test runs a worker round itself (runOnce, on a worker thread), so no
+  # round changes data at a moment the test does not control (TestingStrategy.md §4).
+  reservation:
+    expiry:
+      enabled: false
+  idempotency:
+    cleanup:
+      enabled: false

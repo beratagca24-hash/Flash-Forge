@@ -31,6 +31,19 @@ public class InventoryRepository {
                AND on_hand_quantity - reserved_quantity >= :quantity
             """;
 
+    /*
+     * The reverse of RESERVE_SQL: one conditional UPDATE. A release never makes stock unavailable, so the
+     * only guard is that the row still holds at least the released quantity; the CHECK constraints are
+     * again the second line of defence.
+     */
+    private static final String RELEASE_SQL = """
+            UPDATE inventory
+               SET reserved_quantity = reserved_quantity - :quantity,
+                   updated_at = clock_timestamp()
+             WHERE product_id = :productId
+               AND reserved_quantity >= :quantity
+            """;
+
     private static final String EXISTS_SQL = """
             SELECT EXISTS (SELECT 1 FROM inventory WHERE product_id = :productId)
             """;
@@ -60,6 +73,23 @@ public class InventoryRepository {
         if (updatedRows > 1) {
             // product_id is the primary key; more than one row means the schema no longer matches.
             throw new IllegalStateException("Reservation updated " + updatedRows + " inventory rows for " + productId);
+        }
+        return updatedRows == 1;
+    }
+
+    /**
+     * Atomically moves {@code quantity} units from reserved back to available.
+     *
+     * @return {@code true} if the row was updated; {@code false} if the product has no inventory row or
+     *     reserves fewer than {@code quantity} units
+     */
+    public boolean tryRelease(UUID productId, int quantity) {
+        int updatedRows = jdbcClient.sql(RELEASE_SQL)
+                .param("productId", productId)
+                .param("quantity", quantity)
+                .update();
+        if (updatedRows > 1) {
+            throw new IllegalStateException("Release updated " + updatedRows + " inventory rows for " + productId);
         }
         return updatedRows == 1;
     }

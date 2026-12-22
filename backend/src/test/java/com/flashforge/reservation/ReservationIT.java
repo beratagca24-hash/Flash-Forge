@@ -478,6 +478,29 @@ class ReservationIT extends PostgresIntegrationTest {
         assertNothingWritten();
     }
 
+    /**
+     * Creating a reservation is for customers only (user decision, 22.12.2026); an ADMIN is refused with
+     * {@code 403 ACCESS_DENIED} in the security filter chain, before anything is written. The rejection comes
+     * before the controller (also without an {@code Idempotency-Key}), and the CSRF check still answers first.
+     */
+    @Test
+    void anAdminCannotCreateAReservation() {
+        testData.createUser("admin@example.test", "ADMIN", PASSWORD);
+        String json = body(campaignId, productId, "1");
+        try (ApiClient admin = new ApiClient(port).login("admin@example.test", PASSWORD)) {
+            HttpResponse<String> refused = admin.post(PATH, json, "Idempotency-Key", "key-admin");
+            assertProblem(refused, 403, "ACCESS_DENIED");
+            assertThat(refused.headers().firstValue("Content-Type")).hasValueSatisfying(
+                    type -> assertThat(type).startsWith("application/problem+json"));
+            assertThat(refused.body()).contains("\"correlationId\":");
+            assertProblem(admin.post(PATH, json), 403, "ACCESS_DENIED");
+            assertProblem(admin.postWithoutCsrf(PATH, json), 403, "CSRF_TOKEN_INVALID");
+        }
+        assertNothingWritten();
+
+        assertThat(reserve("key-customer", json).statusCode()).isEqualTo(201);
+    }
+
     private HttpResponse<String> reserve(String key, String json) {
         return customer.post(PATH, json, "Idempotency-Key", key);
     }

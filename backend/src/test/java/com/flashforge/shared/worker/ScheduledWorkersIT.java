@@ -1,0 +1,76 @@
+package com.flashforge.shared.worker;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.TestPropertySource;
+
+import com.flashforge.support.PostgresIntegrationTest;
+
+/**
+ * The production wiring of the schedules (RES-004, OPS-006): with the workers enabled, as outside the test
+ * profile, the application starts both {@link PeriodicWorker}s on the worker scheduler, and they act on their own
+ * — an expired reservation is expired and an expired idempotency record deleted, with nobody calling a round.
+ * Short intervals keep the test fast; the outcome is awaited, not slept for. The context is closed afterwards, so
+ * its schedules stop instead of polling for the rest of the test run.
+ */
+@DirtiesContext
+@TestPropertySource(properties = {
+        "flashforge.reservation.expiry.enabled=true",
+        "flashforge.reservation.expiry.interval=100ms",
+        "flashforge.idempotency.cleanup.enabled=true",
+        "flashforge.idempotency.cleanup.interval=100ms"})
+class ScheduledWorkersIT extends PostgresIntegrationTest {
+
+    @Autowired
+    private PeriodicWorker reservationExpirySchedule;
+
+    @Autowired
+    private PeriodicWorker idempotencyCleanupSchedule;
+
+    @Test
+    void bothWorkersRunOnTheirScheduleWhenEnabled() {
+        assertThat(reservationExpirySchedule.isRunning()).isTrue();
+        assertThat(idempotencyCleanupSchedule.isRunning()).isTrue();
+        UUID customerId = testData.createUser();
+        UUID productId = testData.createProductWithStock(5, 2);
+        UUID campaignId = testData.createActiveCampaign(productId, new BigDecimal("99.90"));
+        UUID reservationId = UUID.randomUUID();
+        jdbcClient.sql("""
+                        INSERT INTO reservations (id, customer_id, campaign_id, status, expires_at)
+                        VALUES (:id, :customerId, :campaignId, 'ACTIVE', clock_timestamp() - interval '1 second')
+                        """)
+                .param("id", reservationId).param("customerId", customerId).param("campaignId", campaignId).update();
+        jdbcClient.sql("""
+                        INSERT INTO reservation_items (id, reservation_id, product_id, quantity, unit_price, currency)
+                        VALUES (gen_random_uuid(), :id, :productId, 2, 99.90, 'TRY')
+                        """)
+                .param("id", reservationId).param("productId", productId).update();
+        jdbcClient.sql("""
+                        INSERT INTO idempotency_records (id, scope, principal_id, idempotency_key, request_hash,
+                                                         response_status, response_body, expires_at)
+                        VALUES (gen_random_uuid(), 'CREATE_RESERVATION', :customerId, 'expired-key', repeat('a', 64),
+                                201, '{}'::jsonb, clock_timestamp() - interval '1 second')
+                        """)
+                .param("customerId", customerId).update();
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+            assertThat(jdbcClient.sql("SELECT status FROM reservations WHERE id = :id").param("id", reservationId)
+                    .query(String.class).single()).isEqualTo("EXPIRED");
+            assertThat(jdbcClient.sql("SELECT count(*) FROM idempotency_records").query(Long.class).single())
+                    .isZero();
+        });
+        assertThat(invariantAssertions.stockOf(productId).reserved()).isZero();
+        assertThat(jdbcClient.sql("""
+                        SELECT count(*) FROM outbox_events
+                         WHERE aggregate_id = :id AND event_type = 'ReservationExpired' AND correlation_id IS NOT NULL
+                        """).param("id", reservationId).query(Long.class).single()).isEqualTo(1);
+    }
+}

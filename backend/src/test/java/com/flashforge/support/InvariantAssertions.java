@@ -14,7 +14,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * <p>Covers the inventory invariants and invariant 5 of Architecture.md §6.0 (reserved = sum of the
  * reservations that hold stock). Invariant 5 holds only where stock is reserved through reservations, not
  * where a test calls the inventory module directly. Also checks that each reservation has its
- * {@code ReservationCreated} outbox event (OUT-001).
+ * {@code ReservationCreated} outbox event (OUT-001) and each expired reservation its {@code ReservationExpired}
+ * event (RES-004).
  */
 public class InvariantAssertions {
 
@@ -88,6 +89,27 @@ public class InvariantAssertions {
                 .list();
         assertThat(mismatched).as("reservations without exactly one ReservationCreated event, or events without one")
                 .isEmpty();
+    }
+
+    /**
+     * Outbox atomicity of T3 (RES-004): every {@code EXPIRED} reservation has exactly one
+     * {@code ReservationExpired} event, and every such event belongs to an {@code EXPIRED} reservation. An expiry
+     * that was applied twice, or rolled back without its event, breaks this.
+     */
+    public void assertEveryExpiredReservationHasExactlyOneExpiredEvent() {
+        List<UUID> mismatched = jdbcClient.sql("""
+                        SELECT coalesce(r.id, e.aggregate_id)
+                          FROM (SELECT id FROM reservations WHERE status = 'EXPIRED') r
+                          FULL JOIN (SELECT aggregate_id, count(*) AS events
+                                       FROM outbox_events
+                                      WHERE event_type = 'ReservationExpired' AND aggregate_type = 'RESERVATION'
+                                      GROUP BY aggregate_id) e ON e.aggregate_id = r.id
+                         WHERE r.id IS NULL OR e.aggregate_id IS NULL OR e.events <> 1
+                        """)
+                .query(UUID.class)
+                .list();
+        assertThat(mismatched).as("expired reservations without exactly one ReservationExpired event, or events"
+                + " without one").isEmpty();
     }
 
     public record StockSnapshot(long onHand, long reserved) {

@@ -109,7 +109,7 @@
 
 ### 4.5 Rezervasyon oluşturma (T1)
 
-`POST /reservations` — oturum, CSRF ve `Idempotency-Key` gerekir.
+`POST /reservations` — `CUSTOMER` rolüyle oturum, CSRF ve `Idempotency-Key` gerekir. `ADMIN` oturumu, idempotency claim'i ve herhangi bir yazımdan önce `403 ACCESS_DENIED` alır (proje sahibi kararı, 22.12.2026).
 
 ```json
 {
@@ -176,6 +176,11 @@ Yanıt: `201 Created` ve `Location: /api/v1/reservations/{reservationId}`.
 - Yanıt, §4.5'teki gövdeyle aynıdır.
 - **`orderId`:** Sipariş oluşturulduysa doludur, aksi hâlde `null`'dır. Kullanım: T2 yanıtı kaybolursa istemci bu alandan siparişi bulur.
 - **`status`:** `ACTIVE`, `PAYMENT_PENDING`, `CONFIRMED`, `EXPIRED`, `RELEASED` (`Architecture.md` §6.0).
+- **Varsayımlar (RES-002, 22.12.2026; belge bu noktaları tanımlamıyordu):**
+  - Yanıt `200 OK`'tir. Gövde, `POST` yanıtıyla aynı alanlara ve biçime sahiptir (aynı `ReservationView`); `status` ve diğer alanlar okuma anındaki kayıttan gelir. `POST` replay'i ise saklanan ilk yanıtı döndürür; bu yüzden replay'deki `status` eski kalabilir (ör. `ACTIVE`), güncel durum için `GET` kullanılır.
+  - Phase 2'de sipariş olmadığı için `orderId` her zaman `null`'dır (ORD-001/ORD-002 doldurur).
+  - Path'teki ID bir UUID değilse, diğer path parametrelerinde olduğu gibi `400 VALIDATION_FAILED` döner; böyle bir ID hiçbir kaydı gösteremeyeceği için sahiplik bilgisi sızmaz.
+  - Rol kısıtı yoktur; yalnızca oturum gerekir. `ADMIN` bir oturum da yalnızca kendi rezervasyonunu görür; başkasınınki `404`'tür (Admin listesi `/admin/reservations`, OPS-001).
 
 ### 4.7 Sipariş oluşturma (T2)
 
@@ -311,7 +316,7 @@ Problem Details (RFC 9457) biçimi kullanılır. Gövdede `code` ve `correlation
 | `IDEMPOTENCY_KEY_INVALID` | 400 | Idempotent endpoint'ler | Anahtar formatı veya uzunluğu geçersiz |
 | `AUTHENTICATION_REQUIRED` | 401 | Korumalı endpoint'ler | Oturum yok veya süresi dolmuş |
 | `INVALID_CREDENTIALS` | 401 | `POST /auth/login` | Hatalı e-posta veya parola |
-| `ACCESS_DENIED` | 403 | `/admin/*` | Rol yetersiz |
+| `ACCESS_DENIED` | 403 | `/admin/*`, `POST /reservations` | Rol yetersiz (rezervasyon yalnızca `CUSTOMER`) |
 | `CSRF_TOKEN_INVALID` | 403 | Durum değiştiren istekler | CSRF token'ı eksik veya geçersiz |
 | `RESOURCE_NOT_FOUND` | 404 | Tümü | İstenen yol yok |
 | `PRODUCT_NOT_FOUND` | 404 | Ürün endpoint'leri, `POST /reservations` | Ürün yok |

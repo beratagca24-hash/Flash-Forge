@@ -74,6 +74,32 @@ class InventoryServiceTest {
                 });
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1, Integer.MIN_VALUE})
+    void releaseRejectsNonPositiveQuantityWithoutTouchingTheDatabase(int quantity) {
+        assertThatThrownBy(() -> service.release(PRODUCT_ID, quantity))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("quantity must be positive");
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void releaseSucceedsWhenTheConditionalUpdateMatchesTheRow() {
+        when(repository.tryRelease(PRODUCT_ID, 2)).thenReturn(true);
+
+        assertThatCode(() -> service.release(PRODUCT_ID, 2)).doesNotThrowAnyException();
+    }
+
+    /** Architecture.md §6.0 rule 3: after the state gate, a release that matches no row is an invariant breach. */
+    @Test
+    void releaseFailsWhenTheConditionalUpdateMatchesNoRow() {
+        when(repository.tryRelease(PRODUCT_ID, 2)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.release(PRODUCT_ID, 2))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(PRODUCT_ID.toString());
+    }
+
     @Test
     void reportsProductNotFoundWhenNoInventoryRowExists() {
         when(repository.tryReserve(PRODUCT_ID, 1)).thenReturn(false);

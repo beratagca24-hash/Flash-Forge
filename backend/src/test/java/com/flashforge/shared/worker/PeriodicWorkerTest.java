@@ -1,0 +1,112 @@
+package com.flashforge.shared.worker;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+
+import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+
+/** {@link PeriodicWorker} on a real scheduler built like the worker scheduler (marked worker threads). */
+class PeriodicWorkerTest {
+
+    private static final Duration DELAY = Duration.ofMillis(10);
+
+    private ThreadPoolTaskScheduler scheduler;
+
+    @BeforeEach
+    void startScheduler() {
+        scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setPoolSize(1);
+        scheduler.setThreadFactory(WorkerThreads.factory("test-worker-"));
+        // A cancelled schedule then leaves the queue at once, so the tests can see that it was cancelled.
+        scheduler.setRemoveOnCancelPolicy(true);
+        scheduler.initialize();
+    }
+
+    @AfterEach
+    void stopScheduler() {
+        scheduler.shutdown();
+    }
+
+    /** Rounds repeat on a worker thread; a round that throws does not stop the following ones. */
+    @Test
+    void runsRoundsRepeatedlyOnAWorkerThreadAndSurvivesAFailingRound() throws Exception {
+        CountDownLatch threeRounds = new CountDownLatch(3);
+        AtomicInteger rounds = new AtomicInteger();
+        AtomicInteger onWorkerThread = new AtomicInteger();
+        PeriodicWorker worker = new PeriodicWorker("test", scheduler, () -> {
+            if (WorkerThreads.isCurrent()) {
+                onWorkerThread.incrementAndGet();
+            }
+            threeRounds.countDown();
+            if (rounds.incrementAndGet() == 1) {
+                throw new IllegalStateException("first round fails");
+            }
+        }, DELAY, true);
+
+        worker.start();
+        try {
+            assertThat(worker.isRunning()).isTrue();
+            assertThat(threeRounds.await(10, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            worker.stop();
+        }
+
+        assertThat(worker.isRunning()).isFalse();
+        assertThat(onWorkerThread.get()).isGreaterThanOrEqualTo(3);
+        assertThat(scheduler.getScheduledThreadPoolExecutor().getQueue()).isEmpty();
+    }
+
+    /** A disabled worker is never scheduled. */
+    @Test
+    void aDisabledWorkerIsNeverScheduled() {
+        PeriodicWorker worker = new PeriodicWorker("test", scheduler, () -> {
+            throw new AssertionError("must not run");
+        }, DELAY, false);
+
+        worker.start();
+
+        assertThat(worker.isRunning()).isFalse();
+        assertThat(scheduler.getScheduledThreadPoolExecutor().getQueue()).isEmpty();
+        assertThat(scheduler.getScheduledThreadPoolExecutor().getTaskCount()).isZero();
+    }
+
+    /**
+     * Started twice, the worker is scheduled once: with a one-hour delay the round runs once at start and then
+     * waits in the queue as the only task.
+     */
+    @Test
+    void startingTwiceSchedulesOnce() {
+        AtomicInteger rounds = new AtomicInteger();
+        PeriodicWorker worker = new PeriodicWorker("test", scheduler, rounds::incrementAndGet, Duration.ofHours(1),
+                true);
+
+        worker.start();
+        worker.start();
+        try {
+            await().atMost(Duration.ofSeconds(10)).until(() -> rounds.get() >= 1
+                    && scheduler.getScheduledThreadPoolExecutor().getActiveCount() == 0);
+            assertThat(rounds).hasValue(1);
+            assertThat(scheduler.getScheduledThreadPoolExecutor().getQueue()).hasSize(1);
+        } finally {
+            worker.stop();
+        }
+        assertThat(scheduler.getScheduledThreadPoolExecutor().getQueue()).isEmpty();
+    }
+
+    @Test
+    void rejectsADelayThatIsNotPositive() {
+        assertThatThrownBy(() -> new PeriodicWorker("test", scheduler, () -> { }, Duration.ZERO, true))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new PeriodicWorker("test", scheduler, () -> { }, Duration.ofSeconds(-1), true))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+}

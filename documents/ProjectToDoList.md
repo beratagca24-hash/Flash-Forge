@@ -202,17 +202,17 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
     - Hata eşlemesi `ApiSpecification.md` §4.5 ve §7'ye uyar.
     - I-01 – I-07, I-09, I-10, I-15, V-01 – V-09, C-01 – C-04, C-06 – C-09, C-13, D-03 ve A-08 testleri geçer.
     - `ReservationCreated` olayı OUT-001'de bağlanır; I-03'ün Outbox kontrolü orada tamamlanır.
-- [ ] **RES-002 — Rezervasyon sorgulama API'sini geliştir**
-  - Priority: P1 | Status: TODO | Dependencies: RES-001, SEC-003
+- [x] **RES-002 — Rezervasyon sorgulama API'sini geliştir**
+  - Priority: P1 | Status: DONE (22.12.2026): `GET /api/v1/reservations/{id}`; `ReservationQueries` + `ReservationRepository.findOwned` (`customer_id = :principalId` sorgunun içinde); gövde `POST` yanıtıyla aynı `ReservationView` (`orderId` Phase 2'de `null`); başkasının veya olmayan kayıt → `404 RESERVATION_NOT_FOUND`. `ReservationQueryIT` (L-09 ilk yarısı, A-02 rezervasyon kısmı, C-13'ün `GET` kısmı, güncel durum, `401`, UUID olmayan ID → `400`) geçti; `./mvnw -q verify`: 127 unit + 290 integration testi, 0 hata | Dependencies: RES-001, SEC-003
   - Kabul kriterleri: Durum, expiry ve `orderId` döner (Phase 2'de her zaman `null`); sahiplik kontrolü yapılır (A-02 rezervasyon kısmı, L-09 ilk yarısı).
-- [ ] **RES-003 — Rezervasyon durum geçiş kurallarını geliştir**
-  - Priority: P0 | Status: TODO | Dependencies: RES-001
+- [x] **RES-003 — Rezervasyon durum geçiş kurallarını geliştir**
+  - Priority: P0 | Status: DONE (22.12.2026): `ReservationTransitions.expire` (T3); kapı `UPDATE reservations ... WHERE id = :id AND status IN ('ACTIVE') AND expires_at <= clock_timestamp()`; `0` satır → stok ve Outbox'a dokunulmaz; `1` satırdan sonra stok serbest bırakma (`InventoryService.release`) `1` satır etkilemezse exception + tam rollback (§6.0 kural 3). T1, RES-001'deki insert'tir. `ReservationExpiryIT` (L-01'in T1/T3 kısmı: `PAYMENT_PENDING`, `CONFIRMED`, `EXPIRED`, `RELEASED` ve süresi dolmamış `ACTIVE` → `0` satır, yan etki yok; tekrarlanan T3 → `0` satır), `InventoryServiceTest`/`InventoryServiceIT` (`release`) geçti; `./mvnw -q verify` başarılı | Dependencies: RES-001
   - Kabul kriterleri:
     - Phase 2 kapsamı yalnızca rezervasyonun T1 ve T3 geçişleridir; `Architecture.md` §6.0'a göre koşullu UPDATE ile uygulanır.
     - Geçersiz veya tekrarlanan T3 `0` satır etkiler ve yan etki üretmez (L-01'in T1/T3 kısmı).
     - T2, T4 – T7, T6', R1 ve D0 ile testleri Phase 3 görevlerindedir.
-- [ ] **RES-004 — Rezervasyon expiry worker'ını geliştir**
-  - Priority: P0 | Status: TODO | Dependencies: RES-003, OUT-001, BE-006
+- [x] **RES-004 — Rezervasyon expiry worker'ını geliştir**
+  - Priority: P0 | Status: DONE (22.12.2026): `ReservationExpiryWorker.runOnce` (poll başına en fazla 100 kayıt, kayıt başına bir transaction: `FOR UPDATE SKIP LOCKED` + T3 + `ReservationExpired`), `shared.worker.PeriodicWorker` ile worker scheduler'ında 1 sn aralıkla; `flashforge.reservation.expiry.{enabled,interval,batch-size}`; test profilinde kapalı. Sürekli hata veren kayıt o poll'un geri kalanında atlanır; kayıt başına yeni correlation ID MDC'de, sonra silinir. `ReservationExpiryIT` (L-02, L-03, O-18'in T3 kısmı, D-09, correlation ID, sürekli hata veren kayıt), `ReservationExpiryConcurrencyIT` (L-11 ×3, L-12 ×20 deneme), `ScheduledWorkersIT`, `ReservationExpiryWorkerTest`, `PeriodicWorkerTest` geçti; yeni worker ve eşzamanlılık testleri 6 koşuda flaky olmadı; `./mvnw -q verify`: 127 unit + 290 integration testi, 0 hata | Dependencies: RES-003, OUT-001, BE-006
   - Kabul kriterleri:
     - Her kayıt kendi transaction'ında `FOR UPDATE SKIP LOCKED` ile işlenir; stok bir kez serbest kalır; `ReservationExpired` olayı yazılır; `PAYMENT_PENDING` rezervasyonlara dokunulmaz.
     - Sürekli hata veren bir kayıt aynı turdaki diğer kayıtları engellemez.
@@ -323,8 +323,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
     - Manuel mutabakat, worker ile aynı tek kayıt lease ve token kurallarını kullanır; deadline öncesi `NOT_FOUND` → aynı ID ile `authorize`.
     - Zorla `FAILED` yapma veya stok serbest bırakma yok. Gönderilmemiş (A0) ödemeler için tek manuel araç OUT-005 replay'idir.
     - R-11 – R-13 testleri geçer.
-- [ ] **OPS-006 — Idempotency cleanup worker'ını geliştir** *(yeni — F-15)*
-  - Priority: P1 | Status: TODO | Dependencies: DB-008, BE-006
+- [x] **OPS-006 — Idempotency cleanup worker'ını geliştir** *(yeni — F-15)*
+  - Priority: P1 | Status: DONE (22.12.2026): `IdempotencyCleanupWorker.runOnce`: `DELETE ... WHERE id IN (SELECT id ... WHERE expires_at < statement_timestamp() LIMIT 1000 FOR UPDATE SKIP LOCKED)`, kısa grup gelene kadar; 5 dk aralıkla worker scheduler'ında; `flashforge.idempotency.cleanup.{enabled,interval,batch-size}`; grup başına yeni correlation ID. `IdempotencyCleanupIT` (I-13; 2.500 kayıt → 1000/1000/500 grup, her grup ayrı correlation ID; kilitli kayıt beklenmeden atlanır), `ScheduledWorkersIT`, `IdempotencyCleanupPropertiesTest` geçti; `./mvnw -q verify` başarılı | Dependencies: DB-008, BE-006
   - Kabul kriterleri: 5 dakikada bir, 1000'lik gruplar hâlinde `SKIP LOCKED` ile siler; yalnızca `expires_at` geçmiş kayıtları siler (I-13). Worker kendi başlattığı iş için yeni bir correlation ID üretip MDC'ye koyar ve iş bitince siler (ADR-010 §5).
 
 ## 10. Frontend
@@ -446,3 +446,21 @@ Phase 2, rezervasyon motorudur (sorgulama, expiry ve cleanup dahil).
 - **Phase 2 dışı:** CAM-003 (müşteri kotası), ORD-*, PAY-*, OUT-002 – OUT-005 ve TEST-004 Phase 3 veya sonrasıdır. CAM-004 ve CAT-002 frontend aşamasına aittir.
 - **Phase 2 production-ready değildir:** dispatcher olmadığı için Outbox olayları `PENDING` birikir; ödeme ve sipariş akışı yoktur.
 - **Ortak Definition of Done:** `ProjectRules.md` §10. Buna ek olarak `./mvnw verify` geçmeden commit atılmaz.
+
+## 17. Phase 3 kapsamı ve uygulama sırası
+
+Phase 3; sipariş, simüle ödeme, Outbox dispatcher'ı, mutabakat/kurtarma ve müşteri kotasıdır (22.12.2026, proje sahibinin "Faz 3'e geç" talimatıyla). Sıra §14 bağımlılık grafiğinden türetilmiştir.
+
+| Aşama | Sıra |
+|---|---|
+| 3A — Şema | DB-006 → DB-007; DB-013 |
+| 3B — Sipariş | ORD-001 → ORD-002 |
+| 3C — Outbox dispatcher | OUT-002 → OUT-003 → OUT-004 |
+| 3D — Ödeme | PAY-001 → PAY-002 |
+| 3E — Kurtarma | PAY-003 → OUT-005 → PAY-004 |
+| 3F — Kota ve test paketleri | CAM-003; TEST-004; TEST-005 |
+| 3G — Operasyon | INV-001 → INV-003; OPS-002; OPS-001 → OPS-005; DB-011 |
+
+- Aşamalar sırayla yürütülür; aynı anda iki Maven build'i `target/` klasörünü paylaştığı için paralel çalıştırılmaz.
+- **Phase 3 dışı:** frontend (ENV-003, FE-*, CAT-002, CAM-004), OPS-003, OPS-004, TEST-006 – TEST-009, ADV-*.
+- Definition of Done §16 ile aynıdır.

@@ -4,6 +4,9 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -63,5 +66,110 @@ public class ReservationRepository {
                 .param("unitPrice", unitPrice)
                 .param("currency", currency)
                 .update();
+    }
+    /**
+     * The customer's reservation with its items, for {@code GET /reservations/{id}}. The ownership condition is
+     * part of the query (SEC-003): someone else's reservation is not found, exactly like an unknown one.
+     *
+     * @param principalId the logged-in customer
+     */
+    public Optional<StoredReservation> findOwned(UUID id, UUID principalId) {
+        List<StoredRow> rows = jdbcClient.sql("""
+                        SELECT r.id, r.campaign_id, r.status, r.expires_at,
+                               ri.product_id, ri.quantity, ri.unit_price, ri.currency
+                          FROM reservations r
+                          JOIN reservation_items ri ON ri.reservation_id = r.id
+                         WHERE r.id = :id AND r.customer_id = :principalId
+                         ORDER BY ri.product_id
+                        """)
+                .param("id", id)
+                .param("principalId", principalId)
+                .query((rs, rowNum) -> new StoredRow(rs.getObject("id", UUID.class),
+                        rs.getObject("campaign_id", UUID.class), ReservationStatus.valueOf(rs.getString("status")),
+                        rs.getObject("expires_at", OffsetDateTime.class).toInstant(),
+                        new StoredItem(rs.getObject("product_id", UUID.class), rs.getInt("quantity"),
+                                rs.getBigDecimal("unit_price"), rs.getString("currency"))))
+                .list();
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+        StoredRow first = rows.getFirst();
+        return Optional.of(new StoredReservation(first.id(), first.campaignId(), first.status(), first.expiresAt(),
+                rows.stream().map(StoredRow::item).toList()));
+    }
+
+    /**
+     * Locks the {@code ACTIVE} reservation that expired first, skipping rows other transactions hold: the scan of
+     * the expiry worker (T3, {@code Architecture.md} §6.4, ADR-010 §1). The lock is held until the caller's
+     * transaction ends, so the transition must follow in the same transaction.
+     *
+     * <p>A scan, so it compares with {@code statement_timestamp()} (ADR-009 §3) and can use the partial index
+     * {@code ix_reservations_active_expires_at}. Under READ COMMITTED, {@code FOR UPDATE} checks the condition
+     * again on the newest row version, so a reservation another transaction just changed is never returned.
+     *
+     * @param excluded reservations to pass over (those that already failed in the current round)
+     * @return the locked reservation's ID, or empty if no unlocked reservation is due
+     */
+    public Optional<UUID> lockNextExpired(Collection<UUID> excluded) {
+        String exclusion = excluded.isEmpty() ? "" : "AND id NOT IN (:excluded)";
+        JdbcClient.StatementSpec statement = jdbcClient.sql("""
+                        SELECT id
+                          FROM reservations
+                         WHERE status = :active
+                           AND expires_at <= statement_timestamp()
+                           %s
+                         ORDER BY expires_at
+                         LIMIT 1
+                         FOR UPDATE SKIP LOCKED
+                        """.formatted(exclusion))
+                .param("active", ReservationStatus.ACTIVE.name());
+        if (!excluded.isEmpty()) {
+            statement = statement.param("excluded", List.copyOf(excluded));
+        }
+        return statement.query(UUID.class).optional();
+    }
+
+    /**
+     * Transition T3 ({@code Architecture.md} §6.0): {@code ACTIVE} → {@code EXPIRED}, as a conditional UPDATE
+     * whose WHERE clause is the transition's guard: the status is a source state of T3 and {@code expires_at}
+     * has passed. The time is compared with {@code clock_timestamp()}, because the row is locked when the
+     * decision is made (ADR-009 §2).
+     *
+     * @return the reservation's item if the row changed; empty if the guard did not hold, in which case nothing
+     *     changed and the caller must not apply any other effect of T3 (§6.0, implementation rule 2)
+     */
+    public Optional<ExpiredItem> markExpired(UUID id) {
+        return jdbcClient.sql("""
+                        UPDATE reservations r
+                           SET status = :expired, updated_at = clock_timestamp()
+                          FROM reservation_items ri
+                         WHERE r.id = :id
+                           AND ri.reservation_id = r.id
+                           AND r.status IN (:sources)
+                           AND r.expires_at <= clock_timestamp()
+                        RETURNING ri.product_id, ri.quantity
+                        """)
+                .param("id", id)
+                .param("expired", ReservationStatus.EXPIRED.name())
+                .param("sources", List.of(ReservationStatus.ACTIVE.name()))
+                .query((rs, rowNum) -> new ExpiredItem(rs.getObject("product_id", UUID.class), rs.getInt("quantity")))
+                .optional();
+    }
+
+    /** A reservation as stored; {@code items} holds exactly one item in the MVP. */
+    public record StoredReservation(UUID id, UUID campaignId, ReservationStatus status, Instant expiresAt,
+            List<StoredItem> items) {
+    }
+
+    /** @param unitPrice the price snapshot taken at reservation time */
+    public record StoredItem(UUID productId, int quantity, BigDecimal unitPrice, String currency) {
+    }
+
+    /** The stock an expired reservation held: what T3 gives back. */
+    public record ExpiredItem(UUID productId, int quantity) {
+    }
+
+    private record StoredRow(UUID id, UUID campaignId, ReservationStatus status, Instant expiresAt,
+            StoredItem item) {
     }
 }

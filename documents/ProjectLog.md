@@ -669,6 +669,62 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-22 — Phase 2 F aşaması: RES-002, RES-003, RES-004, OPS-006
+
+### Görevler
+- `RES-002` — Status: TODO → DONE
+  - Yapılan: `GET /api/v1/reservations/{id}`. `reservation.application.ReservationQueries`, `ReservationRepository.findOwned` (sahiplik koşulu sorgunun içinde), `reservation.domain.ReservationNotFoundException` (`404 RESERVATION_NOT_FOUND`). Gövde `POST` yanıtıyla aynı `ReservationView`'dur.
+  - Doğrulama: `ReservationQueryIT` (7 test): L-09'un ilk yarısı (`orderId: null`, gövde `POST` gövdesiyle alan alan aynı), A-02'nin rezervasyon kısmı (başka müşteri ve `ADMIN` → `404`, olmayan kayıtla aynı yanıt), C-13'ün `GET` kısmı (kampanya ve ürün fiyatı değişse de snapshot döner), T3 sonrası güncel durum (`EXPIRED`), oturumsuz `401`, UUID olmayan ID `400`.
+- `RES-003` — Status: TODO → DONE
+  - Yapılan: `reservation.application.ReservationTransitions` (T3), `ReservationRepository.markExpired` (koşullu UPDATE kapısı) ve `lockNextExpired` (tarama), `InventoryService.release` + `InventoryRepository.tryRelease` (`tryReserve`'ün tersi, koşullu UPDATE).
+  - Doğrulama: `ReservationExpiryIT`: L-01'in T1/T3 kısmı (T1 → `ACTIVE` + stok + `ReservationCreated`; `PAYMENT_PENDING`, `CONFIRMED`, `EXPIRED`, `RELEASED` ve süresi dolmamış `ACTIVE` için T3 → `0` satır, durum, stok ve Outbox değişmez; tekrarlanan T3 → `0` satır, ikinci olay ve ikinci serbest bırakma yok). `InventoryServiceTest` (+5) ve `InventoryServiceIT` (+2): `release`.
+- `RES-004` — Status: TODO → DONE
+  - Yapılan: `reservation.application.ReservationExpiryWorker`, `ReservationExpiryProperties` (`flashforge.reservation.expiry.{enabled,interval,batch-size}` = `true`, `1s`, `100`), `ReservationExpiryConfiguration`, `ReservationExpiredPayload`; `shared.worker.PeriodicWorker` (worker scheduler'ında sabit gecikmeli zamanlama, `SmartLifecycle`); `CorrelationId.generate`. `test` profilinde zamanlama kapalı.
+  - Doğrulama: `ReservationExpiryIT` (10 test): L-02 (tek expire, stok bir kez serbest; ikinci tur `0`), L-03 (`PAYMENT_PENDING` + geçmiş `expires_at` → dokunulmaz, `updated_at` bile değişmez), O-18'in T3 kısmı (`ReservationExpired` `PENDING`, `attempt_count = 0`, kilit ve `processed_at` boş; payload yalnızca `reservationId`, `productId`, `quantity`), kayıt başına farklı yeni correlation ID ve sonrasında boş MDC, sürekli hata veren en eski kayıt diğer ikisini engellemez (trigger ile), D-09 (HTTP havuzunun 20 bağlantısı tutulurken worker 10 sn içinde bitirir). `ReservationExpiryConcurrencyIT`: L-11 (iki worker turu aynı 60 kayıt üzerinde bariyerle; her kayıt tek kez, 3 tekrar), L-12 (20 deneme; yeni istek `201` veya `409 INSUFFICIENT_STOCK`, eski rezervasyon tek kez expire, invariant'lar). `ScheduledWorkersIT` (zamanlama açıkken iki worker da kendiliğinden çalışır). `ReservationExpiryWorkerTest`, `ReservationExpiryPropertiesTest`, `PeriodicWorkerTest`. `InvariantAssertions.assertEveryExpiredReservationHasExactlyOneExpiredEvent` eklendi.
+- `OPS-006` — Status: TODO → DONE
+  - Yapılan: `shared.idempotency.IdempotencyCleanupWorker`, `IdempotencyCleanupProperties` (`flashforge.idempotency.cleanup.{enabled,interval,batch-size}` = `true`, `5m`, `1000`), `IdempotencyCleanupConfiguration`, `IdempotencyRecordRepository.deleteExpired`.
+  - Doğrulama: `IdempotencyCleanupIT`: I-13 (süresi dolmuş kayıt silinmeden önce replay edilir; yalnızca o silinir; sonra aynı anahtar yeni rezervasyon oluşturur), 2.500 süresi dolmuş kayıt → 1000/1000/500 grup, her grup logunda farklı correlation ID, süresi dolmamış kayıtlar kalır, MDC sonra boş; başka transaction'ın kilitlediği kayıt beklenmeden atlanır ve sonraki turda silinir. `IdempotencyCleanupPropertiesTest`, `ScheduledWorkersIT`.
+- Toplam doğrulama: `./mvnw -q verify`; 127 unit + 290 integration testi, 0 hata (başlangıç: 103 + 262; 290, rezervasyonun `CUSTOMER` rolüne kısıtlanması testini de içerir). Yeni worker ve eşzamanlılık testleri (`ReservationExpiryIT`, `ReservationExpiryConcurrencyIT`, `IdempotencyCleanupIT`, `ReservationQueryIT`, `PeriodicWorkerTest`, `ReservationExpiryWorkerTest`) 6 koşuda (1 hedefli, 2 tam `verify`, 3 ayrı tekrar), `ScheduledWorkersIT` 4 koşuda (3 ayrı, 1 tam `verify`) flaky olmadı. L-11'de iki tur her koşuda kayıtları paylaştı (30/30); L-12'de her koşuda iki sonuç da görüldü (18–19 × `201`, 1–2 × `409`).
+
+### Kararlar
+- T3 kapısı, §6.0'daki T3 koşulunun tamamıdır: `status IN ('ACTIVE') AND expires_at <= clock_timestamp()` (satır kilitli, ADR-009 §2). `UPDATE ... FROM reservation_items ... RETURNING` ürün ve miktarı tek ifadede döndürür; tarama yalnızca `reservations.id`'yi kilitler. `Architecture.md` §6.4'e varsayım olarak yazıldı.
+- T3 transaction'ı: tarama (`statement_timestamp()`, `ORDER BY expires_at LIMIT 1 FOR UPDATE SKIP LOCKED`) → kapı → (CAM-003 kota yeri, kodda işaretli) → `InventoryService.release` → `OutboxWriter.append(ReservationExpired)`. Kilit sırası `reservations` → `inventory` (§8). Kapıdan sonra serbest bırakma `1` satır etkilemezse `IllegalStateException` ve tam rollback (§6.0 kural 3).
+- Sürekli hata veren kayıt: worker, kaydı claim ettiği anda ID'sini öğrenir. Transaction (retry'lardan sonra) yine başarısızsa kayıt o poll'da taramadan çıkarılır; hata claim'den önceyse poll biter. Poll başına 100 sınırı başarısız denemeleri de sayar.
+- Zamanlama `@EnableScheduling` ile değil, `shared.worker.PeriodicWorker` (`SmartLifecycle`) ile yapılır: worker'lar adıyla alınan `workerTaskScheduler`'da çalışır (worker havuzu, D-11), `enabled = false` ise hiç zamanlanmaz. `test` profili iki worker'ı da kapatır; testler `runOnce()`'ı `workerTaskScheduler.submit` ile worker thread'inde çağırır (`support.WorkerThread`). Böylece mevcut testler worker'dan etkilenmez.
+- Correlation ID: expiry'de kayıt başına, cleanup'ta grup başına yeni bir ID (`CorrelationId.generate`) MDC'ye konur ve `finally`'de silinir. `ReservationExpired` olayının `correlation_id`'si bu ID'dir.
+- Cleanup bir turda kısa grup gelene kadar `DELETE` gruplarını tekrarlar; her grup transaction dışında tek ifadedir. `IdempotencyRecordRepository` paket içi kalır; worker aynı pakettedir. `Architecture.md` §9.5'e varsayım olarak yazıldı.
+- `GET` yanıtı: `200`, `POST` ile aynı gövde, durum okuma anından; `POST` replay'i saklanan ilk yanıtı döndürdüğü için replay'deki `status` eski kalabilir. UUID olmayan ID `400 VALIDATION_FAILED`. Rol kısıtı yok; `ADMIN` da başkasının rezervasyonu için `404` alır. `ApiSpecification.md` §4.6'ya varsayım olarak yazıldı.
+
+### Sınırlar
+- Yalnızca T1 ve T3 vardır. T2, T4 – T7, T6', R1, D0 ve L-01'in diğer kısımları Phase 3'tedir (ORD-001, PAY-002, PAY-003, PAY-004).
+- CAM-003 kotası yoktur; T3'te kota azaltmasının yeri kodda işaretli. Invariant 6 bu yüzden test edilmedi.
+- Dispatcher yoktur: `ReservationExpired` olayları da `PENDING` birikir (O-18).
+- `orderId` Phase 2'de her zaman `null`'dır; L-09'un sipariş sonrası yarısı ve A-02'nin sipariş kısmı ORD-001/ORD-002'dedir.
+- `flashforge_reservation_expired_total` metriği eklenmedi (OPS-002).
+- L-11 tek uygulama instance'ında iki eşzamanlı worker turuyla yapıldı; çok instance'lı tekrar ADV-003'tür.
+
+---
+
+## 2026-12-22 — Rezervasyon oluşturma yalnızca CUSTOMER rolüne açıldı
+
+### Kararlar
+- Proje sahibi kararı (varsayım değildir): `POST /api/v1/reservations` yalnızca `CUSTOMER` rolüne açıktır. `ADMIN` oturumu `403 ACCESS_DENIED` alır; oturumsuz istek `401`, CSRF'siz istek `403 CSRF_TOKEN_INVALID` olarak kalır.
+- Kural `SecurityConfiguration` içinde, genel `authenticated()` kuralından önce tanımlıdır; ret, idempotency claim'inden ve her yazımdan önce gerçekleşir.
+- `GET /reservations/{id}` sahiplik kuralıyla kalır (başkasının rezervasyonu `404`).
+
+### Doğrulama
+- `ReservationIT.anAdminCannotCreateAReservation`: `403 ACCESS_DENIED`, hiçbir tabloya yazım yok, ardından müşteri isteği `201`. `ReservationIT` (40) ve `SecurityIT` (9) geçti; tam `./mvnw verify` sonucu aşağıdaki Phase 2 kapanış doğrulamasındadır.
+
+---
+
+## 2026-12-22 — Günlük commit sınırına proje sahibi istisnası
+
+### Yapılan
+- Proje sahibinin açık isteğiyle DB-008, DB-009 ve DB-010 imzalı commit'ler olarak `main`'e push edildi (`f6e4547`, `c86d64e`, `edebea6`). O gün 3 commit atılmıştı; bu, günde en fazla 3 commit kuralına proje sahibinin onayladığı tek seferlik bir istisnadır. Kural yürürlüktedir.
+- Commit'ler, görevler bittiğinde alınan ve `verify`'dan geçmiş ağaç snapshot'larından oluşturuldu; çalışma ağacındaki diğer bitmiş görevler değişmedi.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

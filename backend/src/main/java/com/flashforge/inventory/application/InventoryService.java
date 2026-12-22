@@ -59,4 +59,29 @@ public class InventoryService {
         }
         throw new InsufficientStockException(productId, quantity);
     }
+
+    /**
+     * Gives {@code quantity} reserved units of the product back to available stock: the inventory part of a
+     * transition that ends a stock hold (T3; later T5 and T7, {@code Architecture.md} §6.0).
+     *
+     * <p>Joins the caller's transaction, like {@link #reserve}. The caller has already passed its state gate,
+     * so the release must hit exactly one row (§6.0, implementation rule 3). If it does not, the reserved
+     * quantity no longer matches the reservations (invariant 5): this method throws and the caller's whole
+     * transaction rolls back, the state change included.
+     *
+     * @throws IllegalArgumentException if {@code quantity} is not positive (caller bug)
+     * @throws IllegalStateException if the product has no inventory row or reserves fewer than {@code quantity}
+     *     units
+     */
+    @CommandTransaction
+    public void release(UUID productId, int quantity) {
+        Objects.requireNonNull(productId, "productId");
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("quantity must be positive, was " + quantity);
+        }
+        if (!inventoryRepository.tryRelease(productId, quantity)) {
+            throw new IllegalStateException("Releasing " + quantity + " units of product " + productId
+                    + " matched no inventory row: the reserved quantity does not cover the reservation");
+        }
+    }
 }

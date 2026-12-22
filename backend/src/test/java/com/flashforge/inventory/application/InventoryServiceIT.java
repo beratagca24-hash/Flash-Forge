@@ -119,6 +119,29 @@ class InventoryServiceIT extends PostgresIntegrationTest {
         invariantAssertions.assertNoInventoryRowViolatesStockBounds();
     }
 
+    /** The release used by T3 (RES-004) gives reserved units back; on-hand stock does not change. */
+    @Test
+    void releasesReservedStock() {
+        UUID productId = testData.createProductWithStock(10, 4);
+
+        inventoryService.release(productId, 3);
+
+        assertThat(invariantAssertions.stockOf(productId)).isEqualTo(new StockSnapshot(10, 1));
+    }
+
+    /** A release larger than the reserved quantity, or of an unknown product, matches no row and changes nothing. */
+    @Test
+    void refusesToReleaseMoreThanIsReservedAndLeavesStockUnchanged() {
+        UUID productId = testData.createProductWithStock(10, 2);
+
+        assertThatThrownBy(() -> inventoryService.release(productId, 3)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> inventoryService.release(UUID.randomUUID(), 1))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(invariantAssertions.stockOf(productId)).isEqualTo(new StockSnapshot(10, 2));
+        invariantAssertions.assertNoInventoryRowViolatesStockBounds();
+    }
+
     /**
      * The reservation joins an enclosing transaction (as the reservation use case will do in T1), so a
      * later failure in that transaction also undoes the stock change.

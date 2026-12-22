@@ -70,6 +70,18 @@ flashforge:
     ttl: 10m
     # Upper bound of one reservation's quantity; independent of the per-customer campaign limit (CAM-003).
     max-quantity: 5
+    # Expiry worker (T3, Architecture.md §6.4, §9.5): polls on the worker scheduler; each poll claims at most
+    # batch-size reservations, each in its own transaction.
+    expiry:
+      enabled: true
+      interval: 1s
+      batch-size: 100
+  # Cleanup of idempotency records past their 24-hour retention (OPS-006, ADR-007 §8).
+  idempotency:
+    cleanup:
+      enabled: true
+      interval: 5m
+      batch-size: 1000
 
 logging:
   pattern:
