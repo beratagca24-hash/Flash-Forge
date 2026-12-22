@@ -588,6 +588,20 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-22 — DB-005: Rezervasyon tabloları
+
+### Görevler
+- `DB-005` — Status: TODO → DONE
+  - Yapılan: `V11__create_reservations.sql` (`reservations`, `reservation_items`).
+  - Doğrulama: `./mvnw -q verify` (200 IT, 0 hata); `ReservationSchemaIT` (V-10, durum/FK/UNIQUE/fiyat/para birimi kısıtları, partial index).
+
+### Kararlar
+- `reservations.updated_at` V8'deki `set_updated_at()` trigger'ıyla DB saatinden güncellenir (ADR-009); yazımlar JDBC ile olsa da tek kaynak korunur.
+- Tasarıma eklenenler: `reservation_items.currency` biçim kontrolü (`ck_reservation_items_currency_iso4217`, `products` ile aynı), `reservations(campaign_id)` ve `reservation_items(product_id)` FK index'leri (RESTRICT kontrolleri ve kampanya kotası sorguları için).
+- Test temizliği (`PostgresIntegrationTest`) yeni tabloları da `TRUNCATE` eder.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

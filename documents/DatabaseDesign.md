@@ -524,6 +524,7 @@ Tam liste ve kilit sırası `Architecture.md` §6.0 ve §8'dedir.
 | `V8__set_products_updated_at.sql` | `products.updated_at`'i DB saatiyle güncelleyen trigger (JPA bu kolonu yazmaz) | Testcontainers'ta doğrulandı |
 | `V9__set_campaigns_updated_at.sql` | `campaigns.updated_at`'i DB saatiyle güncelleyen trigger (V8'deki `set_updated_at()` fonksiyonunu kullanır) | Testcontainers'ta doğrulandı |
 | `V10__require_positive_sale_price.sql` | `campaign_products.sale_price` kısıtını `>= 0`'dan `> 0`'a çevirir (`ck_campaign_products_sale_price_positive`) | Testcontainers'ta doğrulandı |
+| `V11__create_reservations.sql` | `reservations`, `reservation_items`; `updated_at` trigger'ı (V8 fonksiyonu) | Testcontainers'ta doğrulandı |
 
 **Demo seed (DB-012):** `demo` profili açıksa uygulama açılışta `customer@flashforge.local` ve `admin@flashforge.local` hesaplarını oluşturur. Parolalar `FLASHFORGE_DEMO_CUSTOMER_PASSWORD` ve `FLASHFORGE_DEMO_ADMIN_PASSWORD` değişkenlerinden okunur; var olan hesap değiştirilmez.
 

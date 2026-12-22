@@ -103,8 +103,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 - [x] **DB-004 — Inventory tablosu ve invariant kısıtlarını oluştur**
   - Priority: P0 | Status: DONE (21.12.2026, `feature/backend-foundation-inventory`): `V3__create_inventory_table.sql`; negatif değerler, `reserved > on_hand`, FK ve `version` kolonunun yokluğu `SchemaConstraintsIT` ile doğrulandı | Dependencies: DB-003
   - Kabul kriterleri: Negatif stok ve ayrılmış miktarı aşan stok DB tarafından reddedilir; `version` kolonu yok.
-- [ ] **DB-005 — Reservation ve reservation item tablolarını oluştur**
-  - Priority: P0 | Status: TODO | Dependencies: DB-003, DB-012
+- [x] **DB-005 — Reservation ve reservation item tablolarını oluştur**
+  - Priority: P0 | Status: DONE (22.12.2026): `V11` migration; durum `CHECK`'i §6.0 ile aynı, `ACTIVE` partial expiry index'i, `UNIQUE (reservation_id)`; V-10 ve kısıtlar `ReservationSchemaIT` ile geçti; `./mvnw verify` başarılı | Dependencies: DB-003, DB-012
   - Kabul kriterleri:
     - `customer_id NOT NULL FK users`, `campaign_id NOT NULL`.
     - Durum `CHECK` kısıtı `Architecture.md` §6.0 ile birebir aynı.
