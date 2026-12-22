@@ -1,6 +1,8 @@
 package com.flashforge.outbox.infrastructure;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
@@ -170,6 +172,50 @@ public class OutboxEventRepository {
                 .param("token", token)
                 .param("lastError", lastError)
                 .update();
+    }
+
+    /**
+     * Reads and locks the event ({@code FOR UPDATE}) inside the caller's transaction, for an Admin operation that
+     * decides on its current state. A {@code DEAD_LETTER} event is never leased, so this does not wait for a
+     * worker.
+     *
+     * @return the event's state, or empty if there is no such event
+     */
+    public Optional<LockedEventRow> lockForAdmin(UUID id) {
+        return jdbcClient.sql("""
+                        SELECT event_type, status, attempt_count, last_error
+                          FROM outbox_events
+                         WHERE id = :id
+                           FOR UPDATE
+                        """)
+                .param("id", id)
+                .query((rs, rowNum) -> new LockedEventRow(rs.getString("event_type"), rs.getString("status"),
+                        rs.getInt("attempt_count"), rs.getString("last_error")))
+                .optional();
+    }
+
+    /**
+     * Admin replay (OUT-005, {@code Architecture.md} §6.8): a {@code DEAD_LETTER} event becomes {@code PENDING}
+     * again, due at once on the database clock, with {@code attempt_count = 0} (a full set of attempts) and no
+     * {@code last_error}. Only a {@code DEAD_LETTER} event changes, so a replay of anything else changes no row.
+     *
+     * @return the new {@code next_attempt_at}, or empty if the event is not {@code DEAD_LETTER}
+     */
+    public Optional<Instant> replayDeadLetter(UUID id) {
+        return jdbcClient.sql("""
+                        UPDATE outbox_events
+                           SET status = 'PENDING', attempt_count = 0, next_attempt_at = clock_timestamp(),
+                               last_error = NULL, updated_at = clock_timestamp()
+                         WHERE id = :id AND status = 'DEAD_LETTER'
+                        RETURNING next_attempt_at
+                        """)
+                .param("id", id)
+                .query((rs, rowNum) -> rs.getObject("next_attempt_at", OffsetDateTime.class).toInstant())
+                .optional();
+    }
+
+    /** An event as {@link #lockForAdmin} read it. */
+    public record LockedEventRow(String eventType, String status, int attemptCount, String lastError) {
     }
 
     /** An event as the claim returned it; {@code attemptCount} already counts this attempt. */

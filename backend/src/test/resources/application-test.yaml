@@ -18,3 +18,8 @@ flashforge:
   outbox:
     dispatcher:
       enabled: false
+  payment:
+    reconciliation:
+      enabled: false
+    stale-pending-recovery:
+      enabled: false

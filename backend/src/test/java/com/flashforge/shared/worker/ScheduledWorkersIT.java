@@ -15,8 +15,9 @@ import org.springframework.test.context.TestPropertySource;
 import com.flashforge.support.PostgresIntegrationTest;
 
 /**
- * The production wiring of the schedules (RES-004, OPS-006, OUT-002): with the workers enabled, as outside the test
- * profile, the application starts its {@link PeriodicWorker}s on the worker scheduler, and they act on their own
+ * The production wiring of the schedules (RES-004, OPS-006, OUT-002, PAY-003, PAY-004): with the workers enabled, as
+ * outside the test profile, the application starts its {@link PeriodicWorker}s on the worker scheduler (the
+ * reconciliation and stale {@code PENDING} recovery schedules included), and they act on their own
  * — an expired reservation is expired, an expired idempotency record deleted, and the outbox events of both the
  * reservation and its expiry are dispatched (no handler → {@code PROCESSED}), with nobody calling a round.
  * Short intervals keep the test fast; the outcome is awaited, not slept for. The context is closed afterwards, so
@@ -29,7 +30,11 @@ import com.flashforge.support.PostgresIntegrationTest;
         "flashforge.idempotency.cleanup.enabled=true",
         "flashforge.idempotency.cleanup.interval=100ms",
         "flashforge.outbox.dispatcher.enabled=true",
-        "flashforge.outbox.dispatcher.interval=100ms"})
+        "flashforge.outbox.dispatcher.interval=100ms",
+        "flashforge.payment.reconciliation.enabled=true",
+        "flashforge.payment.reconciliation.interval=100ms",
+        "flashforge.payment.stale-pending-recovery.enabled=true",
+        "flashforge.payment.stale-pending-recovery.interval=100ms"})
 class ScheduledWorkersIT extends PostgresIntegrationTest {
 
     @Autowired
@@ -41,11 +46,19 @@ class ScheduledWorkersIT extends PostgresIntegrationTest {
     @Autowired
     private PeriodicWorker outboxDispatcherSchedule;
 
+    @Autowired
+    private PeriodicWorker paymentReconciliationSchedule;
+
+    @Autowired
+    private PeriodicWorker stalePendingRecoverySchedule;
+
     @Test
     void theWorkersRunOnTheirScheduleWhenEnabled() {
         assertThat(reservationExpirySchedule.isRunning()).isTrue();
         assertThat(idempotencyCleanupSchedule.isRunning()).isTrue();
         assertThat(outboxDispatcherSchedule.isRunning()).isTrue();
+        assertThat(paymentReconciliationSchedule.isRunning()).isTrue();
+        assertThat(stalePendingRecoverySchedule.isRunning()).isTrue();
         UUID customerId = testData.createUser();
         UUID productId = testData.createProductWithStock(5, 2);
         UUID campaignId = testData.createActiveCampaign(productId, new BigDecimal("99.90"));

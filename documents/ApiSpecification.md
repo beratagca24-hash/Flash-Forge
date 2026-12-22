@@ -315,6 +315,16 @@ Tüm Admin endpoint'leri `ADMIN` rolü gerektirir. Durum değiştiren isteklerde
 - **Kurallar:** `0 < salePrice <= unitPrice`, en fazla 2 ondalık ve 10 tam basamak; fiyat ürünün para birimindedir. `flashforge.campaign.customer-limit.enabled = false` iken dolu `maxQuantityPerCustomer` reddedilir; açıkken `> 0` olmalıdır. İhlal `400 VALIDATION_FAILED`.
 - Kampanya bitmişse (`ENDED` veya `endsAt` geçmiş) `409 CAMPAIGN_INVALID_TRANSITION`; kampanya yoksa `404 CAMPAIGN_NOT_FOUND`, ürün yoksa `404 PRODUCT_NOT_FOUND`.
 
+### 5.4 Olay replay'i (OUT-005)
+
+Varsayımlar 22.12.2026; belge yanıt gövdesini tanımlamıyordu.
+
+- **`POST /admin/events/{eventId}/replay`:** Gövde yok, `Idempotency-Key` yok. Yalnızca `DEAD_LETTER` olay replay edilir; ikinci replay `409` alır, olayı iki kez kuyruğa koymaz.
+- **Yanıt:** `200 { "eventId", "eventType", "status": "PENDING", "attemptCount": 0, "nextAttemptAt" }`. `nextAttemptAt` DB saatine göre "hemen"dir; dispatcher olayı bir sonraki turunda alır.
+- **Etkisi:** `status = PENDING`, `attempt_count = 0`, `last_error = NULL` (varsayım: önceki hata audit kaydında saklanır). Audit `OUTBOX_EVENT_REPLAYED`, `entity_type = OUTBOX_EVENT`, `metadata = { eventType, previousAttemptCount, previousLastError }`; replay ile aynı transaction'da yazılır.
+- **Hatalar:** Olay yoksa `404 EVENT_NOT_FOUND`, `DEAD_LETTER` değilse `409 EVENT_NOT_REPLAYABLE`, `eventId` UUID değilse `400 VALIDATION_FAILED`; oturum yoksa `401`, `ADMIN` değilse `403 ACCESS_DENIED`, CSRF token'ı yoksa `403 CSRF_TOKEN_INVALID`.
+- `GET /admin/events` (olay geçmişi) OPS-001 kapsamındadır ve henüz uygulanmadı.
+
 ## 6. Pagination ve filtreleme
 
 - **MVP:** Offset sayfalama. `page` 0 tabanlıdır; `size` varsayılan 20, en fazla 100. Yanıt alanları: `items`, `page`, `size`, `totalElements`, `totalPages`.

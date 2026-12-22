@@ -9,6 +9,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Future;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.flashforge.outbox.application.ClaimedOutboxEvent;
 import com.flashforge.outbox.application.OutboxDispatcher;
@@ -174,8 +176,8 @@ class PaymentLeaseIT extends PaymentTestSupport {
     }
 
     /**
-     * P-06: while the handler waits for its (lost) response, T6' makes the attempt {@code UNKNOWN} (emulated: the
-     * stale PENDING worker is PAY-004; the fixture writes what T6' writes, including its
+     * P-06: while the handler waits for its (lost) response, T6' makes the attempt {@code UNKNOWN} (the transition
+     * of the stale PENDING worker, PAY-004, run by a test hook at that moment, with its
      * {@code PaymentOutcomeUnknown} {@code STALE_PENDING}). The handler's T6 gate changes nothing: the event is
      * {@code PROCESSED}, there is no second {@code PaymentOutcomeUnknown}, the attempt keeps T6''s schedule.
      */
@@ -201,23 +203,11 @@ class PaymentLeaseIT extends PaymentTestSupport {
         invariantAssertions.assertAllStateInvariants();
     }
 
-    /** What T6' (PAY-004, §6.5.2) writes for the attempt, in its own transaction. */
+    /** T6' (PAY-004, §6.5.2) for the attempt, through the transition its worker uses, in its own transaction. */
     private void emulateT6Prime(PendingOrder order) {
-        jdbcClient.sql("""
-                        WITH unknown AS (
-                            UPDATE payment_attempts
-                               SET status = 'UNKNOWN', reconcile_deadline_at = clock_timestamp() + interval '15 minutes',
-                                   next_reconcile_at = clock_timestamp(), updated_at = clock_timestamp()
-                             WHERE id = :id AND status = 'PENDING' AND authorization_started_at IS NOT NULL
-                            RETURNING id, order_id, reconcile_deadline_at)
-                        INSERT INTO outbox_events (id, aggregate_type, aggregate_id, event_type, schema_version, payload,
-                                                   status, next_attempt_at)
-                        SELECT gen_random_uuid(), 'PAYMENT', id, 'PaymentOutcomeUnknown', 1,
-                               jsonb_build_object('orderId', order_id::text, 'paymentAttemptId', id::text,
-                                                  'reason', 'STALE_PENDING', 'reconcileDeadlineAt',
-                                                  reconcile_deadline_at::text),
-                               'PENDING', clock_timestamp()
-                          FROM unknown
-                        """).param("id", order.attemptId()).update();
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        Boolean changed = template.execute(status -> transitions.markUnknownAfterStalePending(order.attemptId()));
+        assertThat(changed).isTrue();
     }
 }

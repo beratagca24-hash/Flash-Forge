@@ -246,8 +246,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
     - Sonuç eşlemesi `Architecture.md` §6.3'e uygun (T4, T5, T6, T7).
     - Olay `PROCESSED` / `RETRY_SCHEDULED` işaretlemesi iş geçişiyle aynı transaction'da ve lease token'ı ile yapılır; `0` satır → tam rollback.
     - L-01'in T4 – T7 ve D0 kısmı, P-02, P-06, P-07, O-15 ve O-16 testleri geçer.
-- [ ] **PAY-003 — Belirsiz ödeme sonucu için mutabakat akışını geliştir**
-  - Priority: P1 | Status: TODO | Dependencies: PAY-002
+- [x] **PAY-003 — Belirsiz ödeme sonucu için mutabakat akışını geliştir**
+  - Priority: P1 | Status: DONE (22.12.2026): `payment.application.PaymentReconciler` (tek kayıt lease claim → token + süre kontrollü yenileme → deadline öncesi `query` / `NOT_FOUND` → aynı ID, tutar ve para birimiyle `authorize`, deadline sonrası `void` → T4/T5/T7 veya R1; tur başına en fazla 20 claim, `PeriodicWorker` 5 sn), `PaymentAttemptRepository.claimNextDue` / `renewLease` / `reschedule` / `markTerminalLeased` (her terminal geçiş ve R1 üç lease alanını aynı ifadede temizler), `ReconciliationSchedule.retryDelay` / `voidRetryDelay`, lease kuralı başlangıçta (`requireCovers`), kayıt başına MDC'de correlation ID, `flashforge_worker_lease_lost_total{worker="reconciliation"}` ve `flashforge_payment_reauthorize_total` sayaçları. `ReconciliationIT` (R-01 – R-08, R-14, P-07, P-11 (c), `INVALID_REQUEST`, MDC, claim filtresi), `ReconciliationLeaseIT` (R-10, R-15, R-16 (a), (b), R-17, yeniden `authorize` öncesi yenileme, sonuç yazımı hatası → R1), `ReconciliationTransitionsIT` (L-01'in `UNKNOWN` kaynaklı kısmı), `ReconciliationConcurrencyIT` (R-09 ve dispatcher + mutabakat + T6' birlikte, ×5), `LatePaymentRecoveryIT` (P-09 (b)), `ReconciliationScheduleTest`, `ReconciliationLeaseRuleTest` (O-17) geçti; `./mvnw verify`: 241 unit + 680 integration testi, 0 hata (başlangıç: 218 + 586); eşzamanlılık ve lease testleri ayrıca 5 koşuda tekrarlandı (`ProjectLog.md`). R-11 – R-13 OPS-005 kapsamındadır | Dependencies: PAY-002
   - Kabul kriterleri:
     - Tek kayıt lease claim (`locked_by`, `locked_at`, `locked_until`); her dış çağrı öncesi token + süre kontrollü yenileme; heartbeat yok (ADR-010 §3).
     - `query` / `void` kararı; deadline öncesi `NOT_FOUND` → aynı ID, tutar ve para birimiyle `authorize` (`Architecture.md` §6.6.1); deadline sonrası `void`.
@@ -256,8 +256,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
     - Lease/timeout konfigürasyon kuralı başlangıçta doğrulanır.
     - R-01 – R-10, R-14 – R-17, P-09 (b) ve P-11 testleri geçer.
     - Worker, kaydı işlerken kaydın `correlation_id` değerini (yoksa `CorrelationId.resolve` ile yeni ID) MDC'ye koyar ve iş bitince siler (ADR-010 §5).
-- [ ] **PAY-004 — Takılı PENDING ödeme kurtarma worker'ını geliştir** *(yeni — F-04)*
-  - Priority: P1 | Status: TODO | Dependencies: PAY-003, OUT-005
+- [x] **PAY-004 — Takılı PENDING ödeme kurtarma worker'ını geliştir** *(yeni — F-04)*
+  - Priority: P1 | Status: DONE (22.12.2026): `payment.application.StalePendingRecoveryWorker` (tur başına en fazla 100 kayıt, her biri kendi transaction'ında `FOR UPDATE SKIP LOCKED` + T6', `PeriodicWorker` 30 sn), `PaymentAttemptTransitions.recoverNextStalePending` / `markUnknownAfterStalePending` (`STALE_PENDING`, `next_reconcile_at = clock_timestamp()`), `authorization_started_at IS NULL` olan attempt'e dokunulmaz; `flashforge_payment_stale_pending_recovered_total` sayacı ve `flashforge_payment_not_dispatched_oldest_age_seconds` gauge'u (dışa açılmaları OPS-002). `StalePendingRecoveryIT` (T6' temel, P-01, P-04 ×2, P-05, P-08, P-10 (b), (c), T6' ↔ D0 kilit yarışının iki yönü), `LatePaymentRecoveryIT` (P-03), `ReconciliationConcurrencyIT` (×5), `PaymentLeaseIT` P-06 (artık gerçek T6' geçişiyle) geçti | Dependencies: PAY-003, OUT-005
   - Kabul kriterleri:
     - T6': yalnızca `authorization_started_at` 5 dakikadan eski `PENDING` → `UNKNOWN` (`STALE_PENDING`); `authorization_started_at IS NULL` olan attempt'lere hiçbir zaman dokunulmaz; kayıt başına tek transaction + `SKIP LOCKED`.
     - `flashforge_payment_stale_pending_recovered_total` ve `flashforge_payment_not_dispatched_oldest_age_seconds` metrikleri.
@@ -280,8 +280,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 - [x] **OUT-004 — Retry ve backoff politikasını geliştir**
   - Priority: P1 | Status: DONE (22.12.2026): `OutboxRetryPolicy` (saf fonksiyon, enjekte rastgelelik: `jitter(min(10 sn × 2^(n−1), 5 dk))`, ±%20; `attempt_count ≥ 10` hatada ve claim'de `> 10` → `DEAD_LETTER`), `NonRetryableOutboxEventException` (kalıcı hata → hemen `DEAD_LETTER`), diğer exception'lar geçici → `RETRY_SCHEDULED`; `last_error` en fazla 1000 karakter, DB hatalarında yalnızca tip + SQLSTATE; `flashforge.outbox.retry.*`; `flashforge_outbox_dead_letter_total` ve `flashforge_worker_lease_lost_total` sayaçları. `OutboxRetryIT` (O-07, O-12'nin outbox kısmı, O-06'nın dispatcher kısmı, kalıcı hata, tamamlamadan dönen handler, `last_error` sınırı, eski sahibin hata yazımı `0` satır), `OutboxRetryPolicyTest` (jitter uçları 0,8/1,2), `OutboxErrorsTest` geçti | Dependencies: OUT-003
   - Kabul kriterleri: Geçici ve kalıcı hata ayrımı; 10 sn × 2^n (en fazla 5 dk) ± %20 jitter; en fazla 10 deneme (O-07, O-12).
-- [ ] **OUT-005 — Dead Letter ve manuel replay akışını geliştir**
-  - Priority: P1 | Status: TODO | Dependencies: OUT-004, SEC-002, DB-010
+- [x] **OUT-005 — Dead Letter ve manuel replay akışını geliştir**
+  - Priority: P1 | Status: DONE (22.12.2026): `POST /api/v1/admin/events/{eventId}/replay` (`outbox.api.AdminOutboxEventController`, `outbox.application.OutboxReplay`): `ADMIN` + CSRF; tek transaction'da satır kilidi, yalnızca `DEAD_LETTER` → `PENDING`, `attempt_count = 0`, hemen vadeli, `last_error = NULL` (varsayım; önceki hata audit'te) ve `OUTBOX_EVENT_REPLAYED` audit kaydı; diğer durumlar `409 EVENT_NOT_REPLAYABLE`, olmayan olay `404 EVENT_NOT_FOUND`. `OutboxReplayIT` (12 test: O-08 A0 replay → ödeme, sonucu olan `OrderCreated` replay'i `authorize` göndermez, mutabakat lease'i sırasında replay, handler'sız tip, 4 durumda `409`, ikinci replay, 8 eşzamanlı replay → tek replay ve tek audit, `404`/`400`, `401`/`403`/CSRF) geçti; O-06'nın dispatcher ve sayaç kısmı OUT-004'tedir. `GET /admin/events` OPS-001'dedir | Dependencies: OUT-004, SEC-002, DB-010
   - Kabul kriterleri: Sürekli çöken olay `DEAD_LETTER` olur; yalnızca `DEAD_LETTER` replay edilir; audit log (O-06, O-08).
 
 ## 9. Security ve Operations

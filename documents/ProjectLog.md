@@ -852,6 +852,39 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-22 — Phase 3 E aşaması: PAY-003, OUT-005, PAY-004 (Kurtarma)
+
+### Görevler
+- `PAY-003` — Status: TODO → DONE
+  - Yapılan: `PaymentReconciler` (claim → yenileme → `query` / `NOT_FOUND` sonrası aynı ID ile `authorize` / deadline sonrası `void` → T4, T5, T7 veya R1), `ClaimedAttempt`, `ReconciliationResult`, `PaymentWorkersConfiguration` (`paymentReconciliationSchedule`), `PaymentAttemptRepository.claimNextDue` / `renewLease` / `reschedule` / `markTerminalLeased`, `PaymentAttemptTransitions`'a lease'li `succeed` / `fail` / `markVoided`, `ReconciliationSchedule.retryDelay` / `voidRetryDelay`, `PaymentProperties.Reconciliation`'a `backoff-multiplier`, `max-delay`, `void-retry-interval`, `enabled`, `interval`, `max-per-poll`. Ortak hata metni `shared.error.FailureDescriptions`'a taşındı (`OutboxErrors` onu kullanır, API'si değişmedi).
+  - Doğrulama: `ReconciliationIT` (20): R-01; R-02 (`SUCCEEDED`/`FAILED`/`VOIDED`, `void` yok); R-03; R-04 (`LEAST` ile deadline'a kesme); R-05/R-06/R-07 (4 sağlayıcı durumu, `query` yok); R-08 (20 tur ulaşılamayan sağlayıcı, her tur 4–6 dk, stok rezerve, overdue; sağlayıcı dönünce T7); R-14 (`SUCCEED`/`FAIL`/`HOLD`, `authorize_request_count` 2, tek simülatör satırı, sayaç +1); P-07'nin mutabakat kısmı; P-11 (c); `INVALID_REQUEST` → R1; MDC'de correlation ID; claim filtresi ve `max-per-poll`. `ReconciliationLeaseIT` (7): R-10, R-15 (eski sahibin T5'i `0` satır, tek `PaymentSucceeded`, sayaç +1), R-16 (a), (b) (spy: 0 çağrı), R-17, yeniden `authorize` öncesi yenileme, sonuç yazımı hatası → R1. `ReconciliationTransitionsIT` (33): L-01'in `UNKNOWN` kaynaklı kısmı (yanlış token, lease'siz, `PENDING`/`SUCCEEDED`/`FAILED`/`VOIDED` kaynaklarında `0` satır ve yan etki yok), T6' kaynak kontrolü, lease'li mutlu yol, transaction dışı çağrının reddi. `LatePaymentRecoveryIT` P-09 (b). `ReconciliationScheduleTest` (18; R-04 adımları 60/120/240/300 sn, jitter uçları 0,8/1,2, void 4–6 dk), `PaymentPropertiesTest` (19), `ReconciliationLeaseRuleTest` (2; O-17).
+- `OUT-005` — Status: TODO → DONE
+  - Yapılan: `outbox.api.AdminOutboxEventController`, `outbox.application.OutboxReplay`, `OutboxEventNotFoundException`, `OutboxEventNotReplayableException`, `OutboxEventRepository.lockForAdmin` / `replayDeadLetter`.
+  - Doğrulama: `OutboxReplayIT` (12): O-08 (A0 `OrderCreated` replay → `200` gövde, olay `PENDING`/`attempt_count = 0`/`last_error = NULL`, audit kaydı aktör + metadata + correlation ID; dispatcher siparişi bir kez öder); sonucu olan attempt'in `OrderCreated` replay'i `authorize` göndermez; mutabakat lease'i sırasında replay lease'e dokunmaz ve sahibi kayda devam eder; handler'sız tip `PROCESSED`; `PENDING`/`PROCESSING`/`RETRY_SCHEDULED`/`PROCESSED` → `409`, satır değişmez, audit yok; ikinci replay `409`; 8 eşzamanlı replay → tek `200` ve tek audit; `404`, `400`; `401`, `403 ACCESS_DENIED`, `403 CSRF_TOKEN_INVALID`.
+- `PAY-004` — Status: TODO → DONE
+  - Yapılan: `StalePendingRecoveryWorker` (`stalePendingRecoverySchedule`), `PaymentAttemptTransitions.recoverNextStalePending` / `markUnknownAfterStalePending`, `PaymentAttemptRepository.lockNextStalePending` / `oldestNotDispatchedAgeSeconds`, `flashforge.payment.stale-pending-threshold` ve `flashforge.payment.stale-pending-recovery.*`.
+  - Doğrulama: `StalePendingRecoveryIT` (10): T6' temel (`STALE_PENDING` olayı, `next_reconcile_at` hemen, sayaç); P-05; P-08 (A0'a dokunulmaz, gauge ≥ 600, sonra `0`); P-01; P-04 (iki senaryo); P-10 (b), (c); T6' kilidi tutarken D0 bekler ve `authorize` göndermez; D0 kilidi tutarken T6' kaydı atlar. `LatePaymentRecoveryIT` P-03 (void sonrası gelen `authorize` → `VOIDED`, stok bir kez serbest). `PaymentLeaseIT` P-06 artık SQL emülasyonu yerine gerçek T6' geçişini kullanır.
+- Eşzamanlılık: `ReconciliationConcurrencyIT` (`@RepeatedTest(5)` × 2): (1) R-09, 4 reconciler aynı anda 40 `UNKNOWN` attempt üzerinde (5 sağlayıcı durumu): her attempt tek claim, tek `query`, yalnızca `NOT_FOUND` olanlara `authorize`, `void` yok, lease kaybı yok. (2) Dispatcher, iki reconciler ve T6' + dispatcher döngüsü aynı anda: taze siparişler, deadline öncesi/sonrası `UNKNOWN`, aynı anda yeniden teslim edilen takılı `PENDING`; sıralı boşaltmadan sonra her attempt tek beklenen son duruma ulaşır, attempt başına tek simülatör satırı ve tek sonuç olayı, bütün olaylar `PROCESSED`, invariant'lar tutar.
+- `ScheduledWorkersIT`: iki yeni zamanlama açıkken çalışır.
+- Toplam doğrulama: `./mvnw verify`; 241 unit + 680 integration testi, 0 hata (başlangıç: 218 + 586). Tekrar kanıtı: yeni eşzamanlılık, lease ve replay sınıfları (`ReconciliationConcurrencyIT`, `ReconciliationLeaseIT`, `StalePendingRecoveryIT`, `OutboxReplayIT`, `LatePaymentRecoveryIT`, `PaymentLeaseIT`) 1–2 hedefli koşu, 1 tam `verify` ve ayrı 5 koşuda (toplam 7) hep geçti, flaky olmadı (ilk hedefli koşudaki iki hata testin kendisindeydi: `Timestamp` tip dönüşümü ve T6' olayını da alan dispatcher turu sayısı; düzeltildi). `ReconciliationConcurrencyIT` 7 × 5 = 35 tekrar: R-09 1.400 attempt'te çift claim 0, lease kaybı 0; birleşik yarış 35 × 33 attempt'te her seferinde beklenen tek son durum. Sınıf koşu başına yaklaşık 19–27 sn.
+
+### Kararlar
+- **Sonuç yazımı başarısız olursa R1 (varsayım):** Sağlayıcının cevabı lease kaybı dışında bir hatayla yazılamazsa kayıt R1 ile yeniden zamanlanır; cevap bir sonraki kontrolde simülatörden yeniden okunur. `Architecture.md` §6.6.
+- **Yenilemede lease kaybı da sayılır (varsayım):** Dış çağrı öncesi yenilemenin `0` satırı `flashforge_worker_lease_lost_total{worker="reconciliation"}`'i artırır.
+- **T6' ortak yazımı:** T6' handler T6'sının `markUnknown` yazımını kullanır; bu yazıma `authorization_started_at IS NOT NULL` eklendi (A0 hiçbir yoldan `UNKNOWN` olamaz).
+- **Gönderilmemiş ödeme gauge'u T6' worker'ı tarafından yenilenir (varsayım):** her tur sonunda, en fazla 30 sn eski. `Architecture.md` §6.5.2.
+- **Replay `last_error`'ı siler (varsayım):** önceki hata, deneme sayısı ve tip audit metadata'sında saklanır. Yanıt gövdesi `{eventId, eventType, status, attemptCount, nextAttemptAt}`. `ApiSpecification.md` §5.4, `Architecture.md` §6.8.
+- **Ayar adları:** `flashforge.payment.reconciliation.{backoff-multiplier,max-delay,void-retry-interval,enabled,interval,max-per-poll}`, `flashforge.payment.stale-pending-threshold`, `flashforge.payment.stale-pending-recovery.{enabled,interval,batch-size}`; `test` profilinde iki zamanlama kapalıdır.
+- `PaymentReconciler.claimNext` / `reconcile(ClaimedAttempt)` ve `ReconciliationResult`, OPS-005'in manuel tetiklemesi için bırakıldı.
+
+### Sınırlar
+- Manuel mutabakat endpoint'i (R-11 – R-13), overdue gauge'ları ve overdue ekranı OPS-005'tedir; R-08 overdue sorgusunu doğrudan doğrular. `GET /admin/events` OPS-001'dedir.
+- Sayaç ve gauge'lar kaydedilir ama dışa açılmaz (OPS-002). `INVALID_REQUEST` "kritik alarm"ı şimdilik `CRITICAL` önekli ERROR logudur.
+- CAM-003 kotası yoktur; T5/T7 kota iadesi yeri değişmedi.
+- `TestingStrategy.md` §10 lease testlerini ≥ 20 tekrarda ister; bu aşamada eşzamanlılık testleri koşu başına 5 tekrarla çalıştı (yukarıdaki tekrar kanıtı). Kalan tekrarlar TEST-005/TEST-009 kapsamındadır.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

@@ -354,6 +354,13 @@ WHERE id = :id AND status = 'PENDING' AND authorization_started_at IS NOT NULL;
 2. Bir yeniden teslim D0'ı commit ettikten hemen sonra T6' çalışırsa (ilk gönderim 5 dk önceyse) çağrı havadadır; handler'ın sonuç kapısı `0` satır etkiler, olay `PROCESSED` olur ve simülatördeki etki mutabakatın `query` çağrısıyla bulunur. Çift ödeme oluşmaz, çünkü tüm istekler aynı ID'yi taşır.
 3. Ağda gecikmiş bir `authorize`, void'den sonra simülatöre ulaşırsa `VOIDED` tombstone onu reddeder (ADR-008).
 
+**Uygulama (PAY-004; varsayımlar 22.12.2026, belge bu noktaları tanımlamıyordu):**
+
+- **Bileşenler:** `payment.application.StalePendingRecoveryWorker.runOnce` (tur) ve `PaymentAttemptTransitions.recoverNextStalePending` (tek kayıt, kendi transaction'ı: yukarıdaki `SELECT ... FOR UPDATE SKIP LOCKED` + T6'). T6' handler'ın T6'sı ile aynı yazımı kullanır (`markUnknown`; ilk kontrol gecikmesi `0`, `reason = STALE_PENDING`); bu ortak yazıma `authorization_started_at IS NOT NULL` koşulu eklendi. Handler T6'yı yalnızca D0'dan sonra yaptığı için onun davranışı değişmez.
+- **Tur:** En fazla `batch-size` (100) kayıt, her biri ayrı transaction'da (`TransientDbRetryExecutor` ile). Bir kaydın transaction'ı hata verirse kayıt bu turda bir daha seçilmez (`AND id NOT IN (...)`), tur diğerleriyle devam eder. Kaydın `correlation_id` değeri (yoksa yeni ID) işlenirken MDC'dedir. `flashforge_payment_stale_pending_recovered_total` commit'ten sonra artar.
+- **`flashforge_payment_not_dispatched_oldest_age_seconds` (varsayım):** Gauge'u T6' worker'ı her turun sonunda yeniler (A0 attempt'lerin en eskisinin `created_at` yaşı, saniye; yoksa `0`). Değer en fazla bir tur (30 sn) eskidir. Dışa açılması OPS-002'dedir.
+- **Ayarlar:** `flashforge.payment.stale-pending-threshold` (`5m`), `flashforge.payment.stale-pending-recovery.{enabled,interval,batch-size}` (`true`, `30s`, `100`). Geçersiz değerde uygulama başlamaz; `test` profilinde zamanlama kapalıdır.
+
 #### 6.5.3 Outbox birikmesi ve gönderilmemiş ödemeler (A0)
 
 - A0'daki bir attempt **otomatik olarak `UNKNOWN` yapılmaz ve void edilmez**. Birikme eridiğinde ödeme normal şekilde denenir; bu yüzden birikme yüzünden satış kaybı oluşmaz.
@@ -474,6 +481,16 @@ Simülatöre ulaşılamıyorsa bir üst sınır yoktur. Bu durumdaki kayıtlar o
 | `flashforge.worker.lease` | 30 sn |
 | `flashforge.payment.reconciliation.max-per-poll` | 20 (tek kayıt claim döngüsünün tur başına üst sınırı) |
 
+**Uygulama (PAY-003; varsayımlar 22.12.2026, belge bu noktaları tanımlamıyordu):**
+
+- **Bileşenler:** `payment.application.PaymentReconciler` (`runOnce` turu; `claimNext` ve `reconcile(ClaimedAttempt)` ayrı da çağrılabilir; OPS-005'in manuel tetiklemesi bu ikisini kullanacak), `ReconciliationSchedule.retryDelay(k)` / `voidRetryDelay()` (saf fonksiyon, enjekte rastgelelik), `PaymentAttemptTransitions`'ın lease'li `succeed` / `fail` / `markVoided` aşırı yüklemeleri. SQL'ler `PaymentAttemptRepository`'dedir: `claimNextDue` (yukarıdaki claim; `RETURNING`'e `correlation_id` ve `locked_by` eklendi), `renewLease` (yeniden `authorize` öncesinde aynı ifadede `authorize_request_count + 1`), `reschedule` (R1 SQL'i), `markTerminalLeased` (T4/T5/T7; `status = 'UNKNOWN' AND locked_by = :leaseToken`, üç lease alanını aynı ifadede temizler).
+- **Sonuç yazımı başarısız olursa (varsayım):** Sonuç transaction'ı lease kaybı dışında bir hatayla (ör. geçici DB hatası, `TransientDbRetryExecutor` denemeleri tükendi) geri alınırsa kayıt R1 ile yeniden zamanlanır (`last_reconcile_error = "recording <sonuç> failed: ..."`). R1 de başarısız olursa kayıt lease'li kalır ve lease dolunca yeniden claim edilir. Kesin sonuç bir sonraki kontrolde simülatörden yeniden okunur.
+- **Lease kaybı (varsayım):** Dış çağrı öncesi yenilemenin `0` satır etkilemesi de `flashforge_worker_lease_lost_total{worker="reconciliation"}` sayacını artırır (kayıt bırakılır, çağrı yapılmaz). Yeniden `authorize` için `flashforge_payment_reauthorize_total` artar.
+- **`INVALID_REQUEST`:** R1 + `last_reconcile_error`; "kritik alarm" şimdilik `CRITICAL` önekli bir ERROR logudur (metrik/alarm OPS-002'de).
+- **`last_reconcile_error`:** `<işlem>: <Exception tipi>: <mesaj>` veya cevap açıklaması (ör. `query answered PENDING`), en fazla 500 karakter (kolon `VARCHAR(500)`); veritabanı hatalarında yalnızca tip ve SQLSTATE (`shared.error.FailureDescriptions`, outbox'ın `last_error`'ı ile aynı kural).
+- **Zamanlama ve ayarlar:** `PeriodicWorker` tek döngü, `flashforge.payment.reconciliation.{enabled,interval,max-per-poll}` (`true`, `5s`, `20`). Lease kuralı reconciler oluşturulurken `requireCovers(gateway.timeout, "payment reconciliation")` ile kontrol edilir (O-17). Kayıt işlenirken `correlation_id` (yoksa yeni ID) MDC'dedir.
+- Overdue gauge'ları (§6.10) OPS-005'tedir; R-08 overdue sorgusunu doğrudan doğrular.
+
 ### 6.7 Ödeme simülatörü sözleşmesi ve eşleme (PAY-001, ADR-008)
 
 Simülatör, her `paymentAttemptId` için tek bir satır tutar. Her işlem o satır üzerinde tek bir atomik SQL ifadesidir. Durumlar: `PENDING`, `SUCCEEDED`, `FAILED`, `VOIDED`. `NOT_FOUND` yalnızca bir sorgu sonucudur.
@@ -552,6 +569,10 @@ RETURNING *;
   - **Metrikler:** `flashforge_worker_lease_lost_total{worker="outbox"}` ve `flashforge_outbox_dead_letter_total` sayaçları artırılır; dışa açılmaları (Prometheus) OPS-002'dedir.
   - **Zamanlama ve ayarlar:** `shared.worker.PeriodicWorker` `workerTaskScheduler` üzerinde `threads` (2) bağımsız sabit gecikmeli döngü çalıştırır (§9.5 "Lease (2 thread)"). Ayarlar: `flashforge.outbox.dispatcher.{enabled,interval,max-per-poll,threads}` (`true`, `500ms`, `50`, `2`; `threads` 1–4), `flashforge.outbox.retry.{max-attempts,initial-delay,max-delay,jitter}` (`10`, `10s`, `5m`, `0.2`), `flashforge.worker.{lease,statement-timeout}` (`30s`, `15s`). Geçersiz değerde uygulama başlamaz; `test` profilinde zamanlama kapalıdır.
   - **Lease/timeout kuralı (ADR-010 §3, O-17):** `lease ≥ çağrı timeout'u + worker statement_timeout + 5 sn`. Dış çağrısı olmayan worker için çağrı timeout'u `0` alınır (`WorkerLeaseProperties` kurulurken kontrol edilir); dış çağrı yapan her outbox handler'ı için `externalCallTimeout()` ile başlangıçta kontrol edilir. PAY-002'nin handler'ı burada `flashforge.payment.gateway.timeout` değerini döndürür; PAY-003 aynı `WorkerLeaseProperties.requireCovers` kontrolünü kullanır. Worker havuzunun `statement_timeout`'u tek kaynaktan gelir: `connection-init-sql` değeri `${flashforge.worker.statement-timeout}`'tur.
+- **Uygulama (OUT-005; varsayımlar 22.12.2026, belge bu noktaları tanımlamıyordu):**
+  - `POST /api/v1/admin/events/{eventId}/replay` (`outbox.api.AdminOutboxEventController` → `outbox.application.OutboxReplay`): tek transaction'da olay satırı kilitlenir (`SELECT ... FOR UPDATE`), `UPDATE ... SET status = 'PENDING', attempt_count = 0, next_attempt_at = clock_timestamp(), last_error = NULL WHERE id = :id AND status = 'DEAD_LETTER'` çalışır ve audit kaydı yazılır. Eşzamanlı replay'lerden yalnızca biri satırı değiştirir; diğerleri ve `DEAD_LETTER` olmayan her olay `409 EVENT_NOT_REPLAYABLE` alır, audit yazılmaz.
+  - **`last_error` silinir (varsayım):** Replay sonrasında görünen hata her zaman replay'den sonraki bir denemeye aittir. Önceki hata, deneme sayısı ve olay tipi audit kaydının `metadata`'sında saklanır (`OUTBOX_EVENT_REPLAYED`, `entity_type = OUTBOX_EVENT`; `{eventType, previousAttemptCount, previousLastError}`).
+  - Replay edilen olay yeni bir olay gibi işlenir; handler'ın iş anahtarı kapısı ikinci etkiyi engeller (ör. attempt'i artık `PENDING` olmayan `OrderCreated` `authorize` göndermeden `PROCESSED` olur; mutabakatın lease'ine dokunulmaz).
 
 ### 6.9 Olay kataloğu
 
