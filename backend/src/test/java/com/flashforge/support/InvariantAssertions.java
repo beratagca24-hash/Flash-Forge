@@ -15,7 +15,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * reservations that hold stock). Invariant 5 holds only where stock is reserved through reservations, not
  * where a test calls the inventory module directly. Also checks that each reservation has its
  * {@code ReservationCreated} outbox event (OUT-001) and each expired reservation its {@code ReservationExpired}
- * event (RES-004).
+ * event (RES-004), and, since ORD-001, the cross-entity invariants 1–4 of §6.0 and the agreement of every order
+ * with its reservation, payment attempt and {@code OrderCreated} event.
  */
 public class InvariantAssertions {
 
@@ -110,6 +111,85 @@ public class InvariantAssertions {
                 .list();
         assertThat(mismatched).as("expired reservations without exactly one ReservationExpired event, or events"
                 + " without one").isEmpty();
+    }
+
+    /**
+     * Invariants 1–4 of {@code Architecture.md} §6.0, for every reservation: {@code ACTIVE} or {@code EXPIRED}
+     * has no order; {@code PAYMENT_PENDING} ⇔ order {@code PENDING_PAYMENT} ⇔ attempt {@code PENDING} or
+     * {@code UNKNOWN}; {@code CONFIRMED} ⇔ {@code CONFIRMED} ⇔ {@code SUCCEEDED}; {@code RELEASED} ⇔
+     * {@code PAYMENT_FAILED} ⇔ {@code FAILED} or {@code VOIDED}. Every order has a reservation (foreign key), so
+     * checking from the reservations covers every order too.
+     */
+    public void assertReservationOrderAndPaymentStatesAgree() {
+        List<UUID> mismatched = jdbcClient.sql("""
+                        SELECT r.id
+                          FROM reservations r
+                          LEFT JOIN orders o ON o.reservation_id = r.id
+                          LEFT JOIN payment_attempts a ON a.order_id = o.id
+                         WHERE NOT coalesce(
+                                  (r.status IN ('ACTIVE', 'EXPIRED') AND o.id IS NULL)
+                               OR (r.status = 'PAYMENT_PENDING' AND o.status = 'PENDING_PAYMENT'
+                                   AND a.status IN ('PENDING', 'UNKNOWN'))
+                               OR (r.status = 'CONFIRMED' AND o.status = 'CONFIRMED' AND a.status = 'SUCCEEDED')
+                               OR (r.status = 'RELEASED' AND o.status = 'PAYMENT_FAILED'
+                                   AND a.status IN ('FAILED', 'VOIDED')), false)
+                        """)
+                .query(UUID.class)
+                .list();
+        assertThat(mismatched).as("reservations whose order and payment attempt break invariants 1-4").isEmpty();
+    }
+
+    /**
+     * What T2 writes, for every order: exactly one item, equal to the reservation's item and price snapshot, with
+     * {@code line_total = unit_price × quantity}; the total is the sum of the lines and the currency the
+     * snapshot's; exactly one payment attempt (MVP), number 1, with the order's amount and currency; exactly one
+     * {@code OrderCreated} event whose payload names this order, its reservation and its attempt with the same
+     * amount and currency.
+     */
+    public void assertEveryOrderMatchesItsReservationAttemptAndEvent() {
+        List<UUID> mismatched = jdbcClient.sql("""
+                        SELECT o.id
+                          FROM orders o
+                          JOIN reservation_items ri ON ri.reservation_id = o.reservation_id
+                          LEFT JOIN (SELECT order_id, count(*) AS items, min(product_id::text) AS product_id,
+                                            sum(quantity) AS quantity, min(unit_price) AS unit_price,
+                                            sum(line_total) AS total, bool_and(line_total = unit_price * quantity) AS exact
+                                       FROM order_items GROUP BY order_id) oi ON oi.order_id = o.id
+                          LEFT JOIN (SELECT order_id, count(*) AS attempts, min(id::text) AS id,
+                                            min(attempt_number) AS attempt_number, min(amount) AS amount,
+                                            min(currency) AS currency
+                                       FROM payment_attempts GROUP BY order_id) a ON a.order_id = o.id
+                          LEFT JOIN (SELECT aggregate_id, count(*) AS events, min(payload::text)::jsonb AS payload
+                                       FROM outbox_events
+                                      WHERE event_type = 'OrderCreated' AND aggregate_type = 'ORDER'
+                                      GROUP BY aggregate_id) e ON e.aggregate_id = o.id
+                         WHERE NOT coalesce(
+                                   oi.items = 1 AND oi.exact
+                               AND oi.product_id = ri.product_id::text AND oi.quantity = ri.quantity
+                               AND oi.unit_price = ri.unit_price
+                               AND o.total_amount = oi.total AND o.currency = ri.currency
+                               AND a.attempts = 1 AND a.attempt_number = 1
+                               AND a.amount = o.total_amount AND a.currency = o.currency
+                               AND e.events = 1
+                               AND e.payload ->> 'orderId' = o.id::text
+                               AND e.payload ->> 'reservationId' = o.reservation_id::text
+                               AND e.payload ->> 'paymentAttemptId' = a.id
+                               AND (e.payload ->> 'amount')::numeric = o.total_amount
+                               AND e.payload ->> 'currency' = o.currency, false)
+                        """)
+                .query(UUID.class)
+                .list();
+        List<UUID> orphanEvents = jdbcClient.sql("""
+                        SELECT e.aggregate_id
+                          FROM outbox_events e
+                          LEFT JOIN orders o ON o.id = e.aggregate_id
+                         WHERE e.event_type = 'OrderCreated' AND o.id IS NULL
+                        """)
+                .query(UUID.class)
+                .list();
+        assertThat(mismatched).as("orders that differ from their reservation, attempt or OrderCreated event")
+                .isEmpty();
+        assertThat(orphanEvents).as("OrderCreated events without an order").isEmpty();
     }
 
     public record StockSnapshot(long onHand, long reserved) {

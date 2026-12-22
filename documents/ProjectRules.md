@@ -63,7 +63,7 @@ Bu kurallar geliştirme boyunca tutarlılığı, test edilebilirliği ve bakım 
 - Foreign key, unique, check ve not-null kısıtları mümkün olduğunca veritabanında tanımlanır.
 - Stok güncellemesi uygulama tarafında yalnızca `read -> calculate -> write` şeklinde yapılmaz; atomik koşullu SQL/locking ve constraint kullanılır.
 - Transaction süresi kısa tutulur; kullanıcı veya harici servis yanıtı beklenirken transaction açık tutulmaz.
-- **İzolasyon:** Kritik transaction'lar READ COMMITTED'dır. İzolasyon seviyesi bir ADR olmadan değiştirilmez (ADR-011).
+- **İzolasyon:** Kritik transaction'lar READ COMMITTED'dır. İzolasyon seviyesi bir ADR olmadan değiştirilmez (ADR-011). Çok modüllü salt okunur sorgular REPEATABLE READ snapshot'ı kullanabilir (ADR-011 Ek, 22.12.2026).
 - **Kilit sırası:** Birden fazla tabloda mevcut satır kilitleyen her transaction şu sıraya uyar:
   `idempotency_records` → `payment_attempts` → `orders` → `reservations` → `customer_campaign_quotas` → `inventory` → `outbox_events`.
   Aynı tablodaki birden fazla satır birincil anahtar veya `product_id` sırasıyla kilitlenir (`Architecture.md` §8).

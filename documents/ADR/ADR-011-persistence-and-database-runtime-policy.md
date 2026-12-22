@@ -104,3 +104,10 @@ Aşağıdaki değerler başlangıç önerisidir; yük testinden sonra yeniden de
 2. Üç ayrı bağlantı havuzu.
 3. Retry'a uygun SQLSTATE listesi ve en fazla 3 deneme.
 4. JPA/JDBC tablo listesi.
+
+## Ek (22.12.2026) — Salt okunur sorgu snapshot'ı
+
+- Birden fazla modülden okuyan salt okunur sorgular (`GET /orders/{id}`, `GET /reservations/{id}`) `@Transactional(readOnly = true, isolation = REPEATABLE_READ)` ile çalışır; yanıt tek bir snapshot'ı gösterir ve bir geçişin öncesiyle sonrasını karıştırmaz.
+- Salt okunur bir transaction satır kilidi almaz ve yazmadığı için `40001` serialization hatası almaz; §1'deki READ COMMITTED gerekçeleri (koşullu UPDATE'in commit edilmiş değeri görmesi, `SKIP LOCKED` claim'leri) yalnızca yazan transaction'lar içindir.
+- §1 değişmez: komut, worker, claim ve lease transaction'ları READ COMMITTED kalır (`@CommandTransaction`).
+- Onay: proje sahibinin Phase 3 için verdiği genel onay kapsamında (22.12.2026) eklendi; ORD-002 ile uygulandı (`Architecture.md` §6.2).

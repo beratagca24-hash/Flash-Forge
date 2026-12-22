@@ -6,18 +6,25 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.flashforge.inventory.application.InventoryService;
 import com.flashforge.outbox.application.OutboxWriter;
 import com.flashforge.outbox.domain.OutboxEventType;
+import com.flashforge.reservation.domain.ReservationExpiredException;
+import com.flashforge.reservation.domain.ReservationNotActiveException;
+import com.flashforge.reservation.domain.ReservationNotFoundException;
+import com.flashforge.reservation.domain.ReservationStatus;
 import com.flashforge.reservation.infrastructure.ReservationRepository;
 import com.flashforge.reservation.infrastructure.ReservationRepository.ExpiredItem;
+import com.flashforge.reservation.infrastructure.ReservationRepository.StoredItem;
 import com.flashforge.shared.transaction.CommandTransaction;
 
 /**
- * State transitions of a reservation after its creation (RES-003, {@code Architecture.md} §6.0). Phase 2 has
- * T3 only; T1 (creation, {@code — → ACTIVE}) is an insert in {@link ReservationCreation}. T2, T4, T5 and T7
- * come with orders and payments (Phase 3).
+ * State transitions of a reservation after its creation (RES-003, ORD-001, {@code Architecture.md} §6.0): T2
+ * (the reservation part of an order) and T3 (expiry). T1 (creation, {@code — → ACTIVE}) is an insert in
+ * {@link ReservationCreation}. T4, T5 and T7 come with payments (PAY-002).
  *
  * <p>Every transition follows the implementation rules of §6.0: the reservation row changes through a
  * conditional UPDATE whose WHERE clause is the guard ({@code WHERE id = :id AND status IN (<sources>)});
@@ -26,7 +33,8 @@ import com.flashforge.shared.transaction.CommandTransaction;
  * rolls back.
  *
  * <p>T3 locks existing rows in the order of §8: {@code reservations} → ({@code customer_campaign_quotas},
- * CAM-003) → {@code inventory}; the event is a new row.
+ * CAM-003) → {@code inventory}; the event is a new row. T2 locks only the reservation, after the idempotency
+ * claim of its caller.
  */
 @Service
 public class ReservationTransitions {
@@ -40,6 +48,42 @@ public class ReservationTransitions {
         this.reservations = reservations;
         this.inventory = inventory;
         this.outbox = outbox;
+    }
+
+    /**
+     * The reservation part of T2 ({@code Architecture.md} §6.2, steps 2 and 3), inside the order's transaction:
+     * lock the customer's reservation ({@code SELECT ... FOR UPDATE}), then move it {@code ACTIVE} →
+     * {@code PAYMENT_PENDING} with a conditional UPDATE that compares {@code expires_at} with
+     * {@code clock_timestamp()}. The time is read only after the lock is held, so a wait for the lock can never
+     * let an expired reservation through (ADR-009). The stock stays reserved: T2 does not touch inventory.
+     *
+     * <p>The lock also orders T2 against the expiry worker (T3): while T2 holds it, the worker's
+     * {@code SKIP LOCKED} scan passes the row over, and after T2 commits the reservation is no longer
+     * {@code ACTIVE}; if the worker holds it first, T2 waits and then reads {@code EXPIRED}. Exactly one of them
+     * changes the reservation.
+     *
+     * @param customerId the logged-in customer; the reservation must be theirs
+     * @return the reservation's item with its price snapshot, for the order
+     * @throws ReservationNotFoundException if the reservation does not exist or belongs to another customer
+     * @throws ReservationNotActiveException if the reservation is not {@code ACTIVE} (checked first)
+     * @throws ReservationExpiredException if it is {@code ACTIVE} but its time ran out on the database clock
+     * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is active
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ReservedItem startPayment(UUID reservationId, UUID customerId) {
+        ReservationStatus lockedStatus = reservations.lockOwned(reservationId, customerId)
+                .orElseThrow(() -> new ReservationNotFoundException(reservationId));
+        Optional<StoredItem> changed = reservations.markPaymentPending(reservationId);
+        if (changed.isEmpty()) {
+            // Error order: ApiSpecification.md §4.7. The row is locked, so its status cannot have changed since
+            // the read; an ACTIVE row that the guard refused has expired.
+            if (lockedStatus != ReservationStatus.ACTIVE) {
+                throw new ReservationNotActiveException(reservationId);
+            }
+            throw new ReservationExpiredException(reservationId);
+        }
+        StoredItem item = changed.get();
+        return new ReservedItem(item.productId(), item.quantity(), item.unitPrice(), item.currency());
     }
 
     /**

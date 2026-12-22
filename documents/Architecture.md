@@ -215,6 +215,15 @@ Tek transaction'da şu adımlar yapılır (ADR-009):
 - T2 commit ettikten sonra rezervasyon `PAYMENT_PENDING` olur; worker'ın koşullu UPDATE'i `0` satır etkiler.
 - Worker kilidi önce aldıysa, T2'nin `FOR UPDATE` ifadesi bekler, ardından güncel durumu (`EXPIRED`) görür ve `409 RESERVATION_NOT_ACTIVE` döner.
 
+**Uygulama (ORD-001, ORD-002; varsayımlar 22.12.2026, belge bu noktaları tanımlamıyordu):**
+
+- **Modüller.** `order.application.OrderCreation` use case'tir ve `IdempotentCommandExecutor` (kapsam `CREATE_ORDER`) içinde çalışır. Rezervasyon kısmı (2. ve 3. adım) `reservation.application.ReservationTransitions.startPayment`'tadır. Ödeme denemesi, bu görevle açılan `payment` modülünün `payment.application.PaymentAttempts.createPending` metoduyla yazılır; `payment_attempts`'e başka modül yazmaz. Rezervasyon, deneme ve Outbox yazımları `Propagation.MANDATORY` ile çağıranın transaction'ına katılır; transaction yoksa hata verir.
+- **2. adım** yalnızca `status`'u okur: `SELECT status FROM reservations WHERE id = :id AND customer_id = :principalId FOR UPDATE`. Süre kararı 3. adımdaki koşullu UPDATE'tedir (`status IN ('ACTIVE') AND expires_at > clock_timestamp()`). UPDATE `reservation_items` ile join yapar ve ürün, miktar ve fiyat snapshot'ını `RETURNING` ile döndürür (T3 kapısıyla aynı kalıp, §6.4). T2 stoka dokunmaz.
+- **Order numarası** `order_number_seq`'ten INSERT içinde üretilir (`DatabaseDesign.md` §3.7, `V15`).
+- **Modül bağımlılığı.** `order` modülü `reservation` ve `payment` modüllerinin `application` katmanını kullanır. `GET /reservations/{id}` yanıtındaki `orderId` için `reservation` modülü kendi arayüzünü (`ReservationOrderLookup`) tanımlar, `order` modülü bunu uygular. Böylece modüller arasında döngü oluşmaz.
+- **Sorgular.** `GET /orders/{id}` siparişi (`order`) ve deneme durumunu (`payment`) iki ayrı okumayla alır. `GET /reservations/{id}` de rezervasyonu ve sipariş ID'sini iki okumayla alır. İkisi de salt okunur bir REPEATABLE READ transaction'ında çalışır; böylece yanıt tek bir snapshot'ı gösterir. Salt okunur snapshot kilit beklemez ve serialization hatası almaz. Komut transaction'ları READ COMMITTED kalır (§9.2, ADR-011).
+- **Deterministik testler** (`OrderLockWaitIT`): L-07 ve L-08'in yanında yarışın iki sırası da test edilir. (a) Gerçek T3, rezervasyonu expire etmiş ama henüz commit etmemişken T2 bekler, sonra `409 RESERVATION_NOT_ACTIVE` alır. (b) T2 koşullu geçişi yapmıştır ve ürün satırındaki bir kilitte (`order_items` FK kontrolü) bekletilir; rezervasyonun süresi DB saatinde dolar; expiry worker satırı `SKIP LOCKED` ile atlar ve `0` kayıt işler; T2 `201` ile commit eder. HTTP isteğinin bağlantısına istek başına `application_name` verilemediği için bekleyen oturum `pg_stat_activity.query` metniyle tanınır.
+
 ### 6.3 Ödeme başlatma (`OrderCreated` handler: T4, T5, T6, T7)
 
 Ödeme, HTTP isteği içinde başlatılmaz. Outbox worker'ındaki `PaymentInitiationHandler` başlatır. Lease modeli ADR-010'dadır.

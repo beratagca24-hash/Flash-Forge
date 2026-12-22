@@ -199,7 +199,11 @@ WHERE product_id = :productId
 MVP'de sipariş iptali yoktur.
 
 - **Sahiplik kısıtı (DB-006, 22.12.2026):** `fk_orders_reservation` = `FOREIGN KEY (reservation_id, customer_id) REFERENCES reservations (id, customer_id)`. Hedefi `V12`'nin `reservations` tablosuna eklediği `uq_reservations_id_customer UNIQUE (id, customer_id)` kısıtıdır. Başka müşterinin rezervasyonuna sipariş yazılamaz.
-- `order_number` üretimi (format `FF-2026-000001`, `ApiSpecification.md`) ORD-001'e aittir; gerekirse sequence ayrı bir migration ile eklenir.
+- ~~`order_number` üretimi ORD-001'e aittir; gerekirse sequence ayrı bir migration ile eklenir.~~ **Karar (ORD-001, 22.12.2026):** `order_number`, `V15`'teki `order_number_seq` (`BIGINT`, 1'den başlar, `NO CYCLE`, `OWNED BY orders.order_number`) ile T2'nin INSERT ifadesinde üretilir: `'FF-' || to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY') || '-' || lpad(n::text, greatest(6, length(n::text)), '0')`.
+  - Sequence tüm yıllar için ortaktır ve yıl başında sıfırlanmaz. Benzersizliği numara tek başına sağlar; `uq_orders_order_number` son güvencedir.
+  - `nextval` başka transaction'ı beklemez. Bu yüzden eşzamanlı siparişler bu adımda birbirini sıraya sokmaz ve aynı numara iki kez verilmez.
+  - Numara en az 6 haneye tamamlanır; daha uzun numara kesilmez (`lpad`'in tek başına yaptığı gibi). En uzun değer 27 karakterdir (`VARCHAR(32)`'ye sığar).
+  - Geri alınan transaction'ın aldığı numara kullanılmaz; numaralarda boşluk olabilir. Müşteriye gösterilen numaranın ardışık olması gerekmediği varsayıldı.
 - `orders.total_amount = Σ order_items.line_total` ve para biriminin rezervasyon snapshot'ıyla aynı olması tablolar arası kurallardır; uygulamada (T2) sağlanır.
 
 ### 3.8 `order_items`
@@ -555,6 +559,7 @@ Tam liste ve kilit sırası `Architecture.md` §6.0 ve §8'dedir.
 | `V12__create_orders.sql` | `orders`, `order_items`; `reservations`'a `uq_reservations_id_customer` (sahiplik FK'sinin hedefi); `updated_at` trigger'ı | Testcontainers'ta doğrulandı |
 | `V13__create_payment_attempts.sql` | `payment_attempts`; dört partial index (mutabakat claim'i, overdue, T6', gönderilmemiş attempt); `updated_at` trigger'ı | Testcontainers'ta doğrulandı |
 | `V14__create_payment_simulator_schema.sql` | `payment_simulator` şeması, `simulated_payments`, `scenario_overrides`; şemanın kendi `set_updated_at()` fonksiyonu | Testcontainers'ta doğrulandı |
+| `V15__create_order_number_sequence.sql` | `order_number_seq` (`orders.order_number`'ın sayısal kısmı, §3.7; ORD-001) | Testcontainers'ta doğrulandı |
 
 **Demo seed (DB-012):** `demo` profili açıksa uygulama açılışta `customer@flashforge.local` ve `admin@flashforge.local` hesaplarını oluşturur. Parolalar `FLASHFORGE_DEMO_CUSTOMER_PASSWORD` ve `FLASHFORGE_DEMO_ADMIN_PASSWORD` değişkenlerinden okunur; var olan hesap değiştirilmez.
 

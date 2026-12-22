@@ -2,7 +2,7 @@
 
 **Doküman durumu:** Taslak / Sözleşme başlangıcı
 **Sürüm:** 0.4
-**Son güncelleme:** 21.12.2026
+**Son güncelleme:** 22.12.2026
 **API tipi:** REST + JSON
 **Base path:** `/api/v1`
 
@@ -178,7 +178,7 @@ Yanıt: `201 Created` ve `Location: /api/v1/reservations/{reservationId}`.
 - **`status`:** `ACTIVE`, `PAYMENT_PENDING`, `CONFIRMED`, `EXPIRED`, `RELEASED` (`Architecture.md` §6.0).
 - **Varsayımlar (RES-002, 22.12.2026; belge bu noktaları tanımlamıyordu):**
   - Yanıt `200 OK`'tir. Gövde, `POST` yanıtıyla aynı alanlara ve biçime sahiptir (aynı `ReservationView`); `status` ve diğer alanlar okuma anındaki kayıttan gelir. `POST` replay'i ise saklanan ilk yanıtı döndürür; bu yüzden replay'deki `status` eski kalabilir (ör. `ACTIVE`), güncel durum için `GET` kullanılır.
-  - Phase 2'de sipariş olmadığı için `orderId` her zaman `null`'dır (ORD-001/ORD-002 doldurur).
+  - ~~Phase 2'de sipariş olmadığı için `orderId` her zaman `null`'dır.~~ **Güncelleme (ORD-001/ORD-002, 22.12.2026):** `orderId`, rezervasyondan oluşturulan siparişin ID'sidir; sipariş yoksa `null`'dır. Rezervasyon ve sipariş iki ayrı okumadır; salt okunur bir REPEATABLE READ transaction'ı ikisini aynı snapshot'tan okur. Bu yüzden yanıt T2 öncesi ile sonrasını karıştırmaz (siparişi olan `ACTIVE` veya siparişi olmayan `PAYMENT_PENDING` rezervasyon dönmez). `POST` replay'i saklanan ilk yanıtı döndürdüğü için replay'de `orderId` yine `null`'dır.
   - Path'teki ID bir UUID değilse, diğer path parametrelerinde olduğu gibi `400 VALIDATION_FAILED` döner; böyle bir ID hiçbir kaydı gösteremeyeceği için sahiplik bilgisi sızmaz.
   - Rol kısıtı yoktur; yalnızca oturum gerekir. `ADMIN` bir oturum da yalnızca kendi rezervasyonunu görür; başkasınınki `404`'tür (Admin listesi `/admin/reservations`, OPS-001).
 
@@ -215,6 +215,14 @@ Yanıt: `201 Created` ve `Location: /api/v1/orders/{orderId}`.
 5. Ödeme bu istek içinde yapılmaz. `OrderCreated` olayının handler'ı simülatörü asenkron çağırır. İstemci sonucu `GET /orders/{orderId}` ile izler.
 6. Kampanya sona ermiş olsa bile, `ACTIVE` rezervasyon TTL boyunca siparişe dönüştürülebilir.
 
+**Varsayımlar (ORD-001, 22.12.2026; belge bu noktaları tanımlamıyordu):**
+
+- **Body doğrulaması:** `reservationId` zorunludur ve UUID olmalıdır; eksik, `null`, UUID olmayan değer veya nesne olmayan body → `400 VALIDATION_FAILED`. RES-001'deki gibi doğrulama idempotency claim'inden önce yapılır; geçersiz istek hiçbir kayda dokunmaz. Body'deki diğer alanlar (`customerId` dahil) yok sayılır.
+- **Idempotency:** Kapsam `CREATE_ORDER`'dır; kanonik içerik yalnızca `{"reservationId":"<uuid>"}`'dir. Rezervasyon isteğinde kullanılan bir anahtar, farklı kapsam olduğu için siparişte de kullanılabilir. Replay saklanan ilk yanıtı döndürür; replay'deki `status` ve `paymentStatus` eski kalabilir (`PENDING_PAYMENT` / `PENDING`), güncel durum için `GET /orders/{orderId}` kullanılır.
+- **Rol kuralı yoktur;** oturum yeterlidir. Rezervasyon yalnızca `CUSTOMER` rolüyle oluşturulabildiği için `ADMIN` oturumunun kendi rezervasyonu olmaz ve her istek sahiplik kuralıyla `404 RESERVATION_NOT_FOUND` alır.
+- **`orderNumber` biçimi:** `FF-<yıl>-<numara>`. Yıl, siparişin oluşturulduğu andaki DB saatinin UTC yılıdır. Numara, tüm yıllar için ortak tek bir sequence'tan (`order_number_seq`, `DatabaseDesign.md` §3.7) gelir; en az 6 haneye sıfırla tamamlanır, 999999'u geçince kesilmez (`FF-2027-1234567`). Numara her yıl başında sıfırlanmaz. Geri alınan bir transaction'ın aldığı numara yeniden kullanılmaz; numaralar ardışık olmayabilir.
+- **Tutar:** `totalAmount = unitPrice × quantity` (rezervasyon snapshot'ı); `currency` snapshot'ın para birimidir. Ödeme denemesi (`PENDING`, `attempt_number = 1`) aynı tutar ve para birimiyle oluşturulur.
+
 ### 4.8 Sipariş detayı
 
 `GET /orders/{orderId}`
@@ -224,6 +232,27 @@ Yanıt: `201 Created` ve `Location: /api/v1/orders/{orderId}`.
 - **`paymentStatus`:** `PENDING`, `UNKNOWN`, `SUCCEEDED`, `FAILED`, `VOIDED`.
   - `UNKNOWN`: Sonuç mutabakatla netleştiriliyor. İstemci "Ödeme doğrulanıyor" mesajı gösterir.
   - `VOIDED`: Ödeme alınmadan iptal edildi. Order `PAYMENT_FAILED` olur. İstemci `FAILED` durumuyla aynı mesajı gösterir: "Ödeme tamamlanamadı, ücret alınmadı."
+
+**Varsayımlar (ORD-002, 22.12.2026; belge yanıt gövdesini tanımlamıyordu):**
+
+- Yanıt `200 OK`'tir. Gövde, §4.7'deki alanların okuma anındaki değerleri ve `items` listesidir:
+
+```json
+{
+  "orderId": "c35e9d4e-c87c-4c7a-8dd5-2f9201c87f39",
+  "orderNumber": "FF-2026-000001",
+  "reservationId": "b71e77c9-9427-44b9-962f-fc2cded23f11",
+  "status": "PENDING_PAYMENT",
+  "paymentStatus": "PENDING",
+  "totalAmount": "1199.90",
+  "currency": "TRY",
+  "items": [ { "productId": "7b84b7a2-8f17-4d93-ae3c-9cf7a1d128d1", "quantity": 1,
+               "unitPrice": "1199.90", "lineTotal": "1199.90" } ]
+}
+```
+
+- `paymentStatus`, siparişin güncel ödeme denemesinin (MVP'de tek deneme) durumudur. Sipariş ve deneme salt okunur bir REPEATABLE READ transaction'ında aynı snapshot'tan okunur; yanıt bir ödeme geçişinin öncesi ile sonrasını karıştırmaz (ör. `CONFIRMED` + `PENDING` dönmez).
+- Path'teki ID bir UUID değilse `400 VALIDATION_FAILED` döner. Rol kısıtı yoktur; `ADMIN` oturumu da başkasının siparişi için `404` alır.
 
 ## 5. Admin endpoint'leri
 

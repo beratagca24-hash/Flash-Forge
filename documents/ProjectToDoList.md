@@ -221,14 +221,14 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 
 ## 7. Order ve Payment
 
-- [ ] **ORD-001 — Sipariş oluşturma use case'ini geliştir**
-  - Priority: P0 | Status: TODO | Dependencies: RES-001, RES-003, DB-006, DB-007, DB-008, OUT-001, SEC-003
+- [x] **ORD-001 — Sipariş oluşturma use case'ini geliştir**
+  - Priority: P0 | Status: DONE (22.12.2026): `POST /api/v1/orders`; `order.application.OrderCreation` `IdempotentCommandExecutor` (kapsam `CREATE_ORDER`) içinde: claim → `ReservationTransitions.startPayment` (sahiplik koşullu `SELECT status ... FOR UPDATE`, sonra `status IN ('ACTIVE') AND expires_at > clock_timestamp()` koşullu UPDATE) → order (`PENDING_PAYMENT`, numara `V15`'teki `order_number_seq`'ten) + item + `payment.application.PaymentAttempts.createPending` (`PENDING`, `attempt_number = 1`) → `OrderCreated` → yanıt kaydı. `OrderIT` (L-01'in T2 kısmı, L-05, L-06, L-10, I-14, A-03, I-02/I-09 eşdeğerleri, doğrulama, rollback), `OrderConcurrencyIT` (L-04: 200 deneme, aynı anahtar ve farklı anahtarla eşzamanlı istek), `OrderLockWaitIT` (L-07 ×20, L-08, yarışın iki kilit sırası) ve `ReservationTransitionsTest`, `OrderCreationTest` geçti; L-07 4 koşuda 80/80, L-04 4 koşuda 800/800 denemede tek kazanan; `./mvnw -q verify`: 136 unit + 460 integration testi, 0 hata | Dependencies: RES-001, RES-003, DB-006, DB-007, DB-008, OUT-001, SEC-003
   - Kabul kriterleri:
     - T2 akışı: önce `SELECT ... FOR UPDATE` + sahiplik, sonra `clock_timestamp()` ile koşullu geçiş.
     - Order + `PENDING` attempt + `OrderCreated` aynı transaction'da; `201` + `Location`.
     - L-04 – L-08, L-01'in T2 kısmı, I-14 ve A-03 testleri geçer; L-09'un sipariş sonrası yarısı ve A-02'nin sipariş kısmı ORD-002 ile tamamlanır.
-- [ ] **ORD-002 — Sipariş sorgulama API'sini geliştir**
-  - Priority: P1 | Status: TODO | Dependencies: ORD-001, SEC-003
+- [x] **ORD-002 — Sipariş sorgulama API'sini geliştir**
+  - Priority: P1 | Status: DONE (22.12.2026): `GET /api/v1/orders/{id}`; `order.application.OrderQueries` (sahiplik koşulu sorgunun içinde; sipariş ve deneme durumu salt okunur REPEATABLE READ snapshot'ında); gövde §4.7 alanları + `items` (`ApiSpecification.md` §4.8'e varsayım olarak yazıldı). `GET /reservations/{id}` artık `orderId`'yi doldurur (`reservation.application.ReservationOrderLookup`, `order` modülü uygular). `OrderQueryIT` (gövde ve kalemler, `paymentStatus` `PENDING`/`UNKNOWN`/`SUCCEEDED`/`FAILED`/`VOIDED`, A-02'nin sipariş kısmı, L-09'un sipariş sonrası yarısı, `401`, UUID olmayan ID `400`) geçti; `./mvnw -q verify`: 136 unit + 460 integration testi, 0 hata | Dependencies: ORD-001, SEC-003
   - Kabul kriterleri: Order, kalemler ve `paymentStatus` (`VOIDED` dahil) sahiplik kontrolüyle döndürülür.
 - [ ] **PAY-001 — Ödeme simülatörünü ve `PaymentGateway` adapter'ını geliştir**
   - Priority: P0 | Status: TODO | Dependencies: DB-013, BE-002

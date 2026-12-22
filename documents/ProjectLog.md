@@ -763,6 +763,34 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-22 — Phase 3 B aşaması: ORD-001, ORD-002 (sipariş)
+
+### Görevler
+- `ORD-001` — Status: TODO → DONE
+  - Yapılan: `POST /api/v1/orders` (T2). Yeni `order` modülü: `OrderController`, `OrderCreation`, `OrderView`, `OrderCreatedPayload`, `OrderStatus`, `OrderRepository`. Yeni `payment` modülü: `PaymentAttempts.createPending`, `PaymentAttemptStatus`, `PaymentAttemptRepository`. `reservation` modülü: `ReservationTransitions.startPayment`, `ReservationRepository.lockOwned` / `markPaymentPending`, `ReservationNotActiveException`, `ReservationExpiredException`, `ReservedItem`. `IdempotencyScope.CREATE_ORDER`. `V15__create_order_number_sequence.sql`.
+  - Doğrulama: `OrderIT` (25 test): tek siparişin bütün yazımları (order, item, `PENDING` attempt, `OrderCreated` payload'ı ve correlation ID, rezervasyon `PAYMENT_PENDING`, stok değişmez, idempotency kaydı); L-01'in T2 kısmı (`PAYMENT_PENDING`, `CONFIRMED`, `EXPIRED`, `RELEASED` → `409 RESERVATION_NOT_ACTIVE`, satır, `updated_at`, stok ve Outbox değişmez); L-05; L-06; L-10 (kampanya `ENDED` veya `ends_at` geçmiş); I-14; aynı anahtar farklı rezervasyon `409 IDEMPOTENCY_KEY_REUSED`; rezervasyon anahtarı siparişte kullanılabilir (ayrı kapsam); I-09; geçersiz body `400` ve yazım yok; body'deki `customerId` yok sayılır; A-03 (başka müşteri, olmayan kayıt ve `ADMIN` → `404`); CSRF/oturum; attempt, olay ve idempotency tamamlama adımında zorlanan hata → tam rollback, sonra aynı anahtar `201`; numaralar artar ve 6 haneyi geçince kesilmez. `OrderConcurrencyIT`: L-04 (200 deneme), aynı anahtarla 10 eşzamanlı istek (1 sipariş, 9 replay), farklı anahtarlarla 10 eşzamanlı istek (1 × `201`, 9 × `409 RESERVATION_NOT_ACTIVE`). `OrderLockWaitIT` (ayrı context, HTTP `lock_timeout` 10 sn): L-07 (`@RepeatedTest(20)`), L-08, T3 önce kilitlerse `409 RESERVATION_NOT_ACTIVE`, T2 önce kilitlerse expiry worker satırı atlar ve sipariş `201`. Unit: `ReservationTransitionsTest` (7), `OrderCreationTest` (2).
+- `ORD-002` — Status: TODO → DONE
+  - Yapılan: `GET /api/v1/orders/{id}`: `OrderQueries`, `OrderDetailsView`, `OrderNotFoundException`, `OrderRepository.findOwned`, `PaymentAttempts.currentStatus`. `GET /reservations/{id}` artık `orderId`'yi doldurur: `reservation.application.ReservationOrderLookup` arayüzü, `order.application.OrderIdsByReservation` uygular.
+  - Doğrulama: `OrderQueryIT` (10 test): gövde (§4.7 alanları `POST` yanıtıyla aynı, `items` + `lineTotal`), `paymentStatus` `UNKNOWN`/`SUCCEEDED`/`FAILED`/`VOIDED` ve eşleşen sipariş durumu, A-02'nin sipariş kısmı (başka müşteri, olmayan kayıt ve `ADMIN` → `404 ORDER_NOT_FOUND`), UUID olmayan ID `400`, oturumsuz `401`, L-09 (sipariş öncesi `orderId: null`, sonrası sipariş ID'si ve `PAYMENT_PENDING`; rezervasyon replay'i ilk yanıtı döndürür).
+- Ortak: `InvariantAssertions`'a §6.0 invariant 1–4 (`assertReservationOrderAndPaymentStatesAgree`) ve sipariş–rezervasyon–attempt–`OrderCreated` tutarlılığı (`assertEveryOrderMatchesItsReservationAttemptAndEvent`) eklendi; yeni testlerin hepsi bunları kullanır. `ApplicationStartupIT` V15'i bekler.
+- Toplam doğrulama: `./mvnw -q verify`; 136 unit + 460 integration testi, 0 hata (başlangıç: 127 + 399). Tekrar kanıtı: L-07 4 koşuda (hedefli, tam `verify`, hedefli, tam `verify`) 80/80 geçti, tekrar başına yaklaşık 1,25 sn; L-04 4 koşuda 800 denemenin hepsinde tek kazanan oldu (koşu başına 101–111 sipariş, 89–99 expiry; dört sonuç yolu da görüldü: worker boşta + `201`, worker önce + `409 RESERVATION_NOT_ACTIVE`, T2 önce kilitleyip süre dolmuş + `409 RESERVATION_EXPIRED`, ikisi de değiştirmemiş + sonraki tur expire etti). Mutasyon kontrolü: T2 yalnızca koşullu UPDATE ile karar verecek şekilde (önce `FOR UPDATE` olmadan) geçici olarak değiştirildiğinde L-07 20/20 tekrarda `201` alıp başarısız oldu; kod geri alındı.
+
+### Kararlar
+- Modül sınırları: `payment_attempts`'e yalnızca yeni `payment` modülü yazar; `order` modülü `reservation` ve `payment` modüllerinin `application` katmanını kullanır. Rezervasyon okumasındaki `orderId` için döngü oluşmaması amacıyla `reservation` kendi arayüzünü tanımlar, `order` uygular. Rezervasyon, attempt ve Outbox yazımları `Propagation.MANDATORY`'dir.
+- T2'nin 2. adımı yalnızca `status`'u okur; karar 3. adımdaki koşullu UPDATE'tir. `0` satırda okunan durum `ACTIVE` değilse `RESERVATION_NOT_ACTIVE`, aksi hâlde `RESERVATION_EXPIRED` (§4.7 sırası). UPDATE, ürün, miktar ve fiyat snapshot'ını `RETURNING` ile döndürür. T2 stoka dokunmaz. `Architecture.md` §6.2'ye yazıldı.
+- `order_number`: tüm yıllar için ortak tek bir sequence (`V15`), INSERT içinde `FF-<DB saatinin UTC yılı>-<en az 6 hane>`. Kesilme yok, yıllık sıfırlama yok, rollback boşluk bırakabilir. `DatabaseDesign.md` §3.7 ve `ApiSpecification.md` §4.7'ye yazıldı.
+- `POST /orders` için rol kuralı eklenmedi (belge yalnızca oturum istiyor); `ADMIN` sahiplik kuralıyla `404 RESERVATION_NOT_FOUND` alır. Rezervasyondaki `CUSTOMER` kısıtının siparişe de uygulanması proje sahibinin kararına bırakıldı.
+- `GET /orders/{id}` gövdesi: §4.7 alanları + `items` (`productId`, `quantity`, `unitPrice`, `lineTotal`). `GET /orders/{id}` ve `GET /reservations/{id}` iki modülden iki okuma yaptığı için salt okunur REPEATABLE READ transaction'ında çalışır; komutlar READ COMMITTED kalır. `ApiSpecification.md` §4.6/§4.8 ve `Architecture.md` §6.2'ye varsayım olarak yazıldı.
+- L-07: `TestingStrategy.md` §3.4'teki 10 sn `lock_timeout` yalnızca `OrderLockWaitIT`'te `@TestPropertySource` ile verildi (bu sınıf için ayrı bir Spring context ve container). Havuzdaki HTTP bağlantısına istek başına `application_name` verilemediği için bekleyen oturum `pg_stat_activity.query` metniyle tanınır. Test ayrıca B'nin rezervasyon süresi dolmadan beklemeye girdiğini doğrular.
+
+### Sınırlar
+- Ödeme yapılmaz: attempt `PENDING` kalır, `OrderCreated` olayı Outbox'ta `PENDING` birikir (dispatcher OUT-002+, handler PAY-002).
+- L-01'in T4–T7, T6', R1 ve D0 kısımları PAY-002/PAY-003/PAY-004'tedir. Invariant 2 ve 3 bu aşamada yalnızca `OrderQueryIT`'te elle kurulan durumlarla kontrol edildi.
+- CAM-003 kotası yoktur; T2'nin kotaya etkisi zaten yoktur (§6.0).
+- `TestingStrategy.md` TEST-004 için L-07'yi 50 tekrarda ister; şimdilik suite'te 20 tekrar var, 4 koşuda toplam 80 tekrar geçti.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

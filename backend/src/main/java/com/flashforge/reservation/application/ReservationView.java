@@ -14,8 +14,8 @@ import com.flashforge.reservation.domain.ReservationStatus;
  * replayed unchanged, so its JSON form is the API contract.
  *
  * @param status the status when the response was made; a replayed creation response keeps {@code ACTIVE}
- * @param orderId the order made from the reservation; always {@code null} at creation and, as there are no
- *     orders yet, everywhere in Phase 2
+ * @param orderId the order made from the reservation (T2); always {@code null} at creation, so also in a replayed
+ *     creation response
  */
 public record ReservationView(UUID reservationId, UUID campaignId, ReservationStatus status, Instant expiresAt,
         UUID orderId, List<Item> items) {

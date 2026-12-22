@@ -67,6 +67,7 @@ public class ReservationRepository {
                 .param("currency", currency)
                 .update();
     }
+
     /**
      * The customer's reservation with its items, for {@code GET /reservations/{id}}. The ownership condition is
      * part of the query (SEC-003): someone else's reservation is not found, exactly like an unknown one.
@@ -153,6 +154,62 @@ public class ReservationRepository {
                 .param("expired", ReservationStatus.EXPIRED.name())
                 .param("sources", List.of(ReservationStatus.ACTIVE.name()))
                 .query((rs, rowNum) -> new ExpiredItem(rs.getObject("product_id", UUID.class), rs.getInt("quantity")))
+                .optional();
+    }
+
+    /**
+     * Locks the customer's reservation for transition T2 ({@code Architecture.md} §6.2, step 2): {@code SELECT ...
+     * FOR UPDATE} with the ownership condition in the query (SEC-003). Waits for a transaction that holds the row
+     * (another order or an expiry); under READ COMMITTED it then returns the newest committed status. The lock is
+     * held until the caller's transaction ends.
+     *
+     * <p>The status read here only explains a refused transition; the decision itself is taken afterwards by
+     * {@link #markPaymentPending}, on the database clock (ADR-009).
+     *
+     * @param principalId the logged-in customer
+     * @return the locked reservation's status; empty if the reservation does not exist or belongs to another
+     *     customer
+     */
+    public Optional<ReservationStatus> lockOwned(UUID id, UUID principalId) {
+        return jdbcClient.sql("""
+                        SELECT status
+                          FROM reservations
+                         WHERE id = :id AND customer_id = :principalId
+                           FOR UPDATE
+                        """)
+                .param("id", id)
+                .param("principalId", principalId)
+                .query((rs, rowNum) -> ReservationStatus.valueOf(rs.getString("status")))
+                .optional();
+    }
+
+    /**
+     * Transition T2 ({@code Architecture.md} §6.0, §6.2 step 3): {@code ACTIVE} → {@code PAYMENT_PENDING}, as a
+     * conditional UPDATE whose WHERE clause is the guard: the status is a source state of T2 and
+     * {@code expires_at} has not passed. Call it after {@link #lockOwned} in the same transaction: the row is then
+     * already locked, so this statement does not wait and {@code clock_timestamp()} is the time of the decision
+     * (ADR-009 §2).
+     *
+     * @return the reservation's item (with its price snapshot) if the row changed; empty if the guard did not
+     *     hold, in which case nothing changed and the caller must not apply any other effect of T2 (§6.0,
+     *     implementation rule 2)
+     */
+    public Optional<StoredItem> markPaymentPending(UUID id) {
+        return jdbcClient.sql("""
+                        UPDATE reservations r
+                           SET status = :paymentPending, updated_at = clock_timestamp()
+                          FROM reservation_items ri
+                         WHERE r.id = :id
+                           AND ri.reservation_id = r.id
+                           AND r.status IN (:sources)
+                           AND r.expires_at > clock_timestamp()
+                        RETURNING ri.product_id, ri.quantity, ri.unit_price, ri.currency
+                        """)
+                .param("id", id)
+                .param("paymentPending", ReservationStatus.PAYMENT_PENDING.name())
+                .param("sources", List.of(ReservationStatus.ACTIVE.name()))
+                .query((rs, rowNum) -> new StoredItem(rs.getObject("product_id", UUID.class), rs.getInt("quantity"),
+                        rs.getBigDecimal("unit_price"), rs.getString("currency")))
                 .optional();
     }
 
