@@ -486,6 +486,18 @@ Yalnızca dokümantasyon değişikliği. Kod, SQL migration veya Git işlemi yap
 
 ---
 
+## 2026-12-22 — DB-010: Audit log tablosu
+
+### Görevler
+- `DB-010` — Status: TODO → DONE
+  - Yapılan: `V7__create_audit_logs.sql` (`actor_user_id` nullable FK).
+  - Doğrulama: `./mvnw -B clean verify`; `AuditLogSchemaIT`.
+
+### Kararlar
+- `action` listesi tasarımda açık uçlu olduğu için `CHECK` eklenmedi.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

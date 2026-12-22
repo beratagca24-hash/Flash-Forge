@@ -33,6 +33,6 @@ public abstract class PostgresIntegrationTest {
     @BeforeEach
     void cleanDatabase() {
         jdbcClient.sql("TRUNCATE TABLE campaign_products, inventory, campaigns, products, users,"
-                + " spring_session_attributes, spring_session, idempotency_records, outbox_events").update();
+                + " spring_session_attributes, spring_session, idempotency_records, outbox_events, audit_logs").update();
     }
 }

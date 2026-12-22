@@ -142,7 +142,10 @@ Flash-Forge/
 │   │   └── db/migration/
 │   │       ├── V2__create_catalog_and_campaign_tables.sql  # Ürün, kampanya, kampanya ürünü
 │   │       ├── V3__create_inventory_table.sql              # Stok tablosu ve kısıtları
-│   │       └── V4__create_users_and_session_tables.sql     # Kullanıcılar ve oturum tabloları
+│   │       ├── V4__create_users_and_session_tables.sql     # Kullanıcılar ve oturum tabloları
+│   │       ├── V5__create_idempotency_records.sql          # Idempotency kayıtları
+│   │       ├── V6__create_outbox_events.sql                # Outbox olayları
+│   │       └── V7__create_audit_logs.sql                   # Denetim kayıtları
 │   ├── src/test/java/com/flashforge/
 │   │   ├── ApplicationStartupIT.java         # Açılış, migration ve health testleri
 │   │   ├── inventory/application/            # Servis (unit, IT) ve eşzamanlılık testleri
