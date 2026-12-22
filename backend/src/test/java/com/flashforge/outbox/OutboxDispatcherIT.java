@@ -29,6 +29,7 @@ import org.springframework.transaction.IllegalTransactionStateException;
 
 import com.flashforge.outbox.application.ClaimedOutboxEvent;
 import com.flashforge.outbox.application.OutboxDispatcher;
+import com.flashforge.outbox.application.OutboxEventHandlerRegistry;
 import com.flashforge.outbox.application.OutboxLeaseLostException;
 import com.flashforge.outbox.domain.OutboxEventType;
 import com.flashforge.outbox.infrastructure.OutboxEventRepository.ClaimedRow;
@@ -56,14 +57,17 @@ class OutboxDispatcherIT extends OutboxDispatcherTestSupport {
     @Autowired
     private DataSource dataSource;
 
+    @Autowired
+    private OutboxEventHandlerRegistry applicationRegistry;
+
     /**
      * O-09: every catalog type without a handler is marked {@code PROCESSED} by the application's dispatcher, with
-     * {@code processed_at}, the lease cleared and one attempt. {@code OrderCreated}, whose handler (PAY-002) is not
-     * deployed, is not claimed at all: it stays {@code PENDING}, unattempted, so it can be neither falsely completed
-     * nor retried into {@code DEAD_LETTER} (assumption, Architecture.md §6.8).
+     * {@code processed_at}, the lease cleared and one attempt. Since PAY-002 the application registers the
+     * {@code OrderCreated} handler, so no type waits any more (its processing is {@code PaymentInitiationIT}).
      */
     @Test
-    void o09EventsWithoutAHandlerAreProcessedAndOrderCreatedWaitsForItsHandler() {
+    void o09EventsWithoutAHandlerAreProcessed() {
+        assertThat(applicationRegistry.waitingTypes()).isEmpty();
         List<UUID> withoutHandler = new ArrayList<>();
         int age = 100;
         for (OutboxEventType type : OutboxEventType.values()) {
@@ -71,7 +75,6 @@ class OutboxDispatcherIT extends OutboxDispatcherTestSupport {
                 withoutHandler.add(insertEvent(type, age--));
             }
         }
-        UUID orderCreated = insertEvent(OutboxEventType.ORDER_CREATED, 1_000);
 
         assertThat(runRound(applicationDispatcher)).isEqualTo(withoutHandler.size());
 
@@ -82,9 +85,26 @@ class OutboxDispatcherIT extends OutboxDispatcherTestSupport {
                     .containsEntry("locked_until", null).containsEntry("last_error", null);
             assertThat(event.get("processed_at")).isNotNull();
         }
+        assertThat(runRound(applicationDispatcher)).isZero();
+    }
+
+    /**
+     * A type whose required handler is not deployed is not claimed at all: it stays {@code PENDING}, unattempted, so
+     * it can be neither falsely completed nor retried into {@code DEAD_LETTER} (assumption, Architecture.md §6.8).
+     * Shown with a dispatcher without the {@code OrderCreated} handler, as the application ran before PAY-002.
+     */
+    @Test
+    void anEventWhoseHandlerIsNotDeployedWaits() {
+        UUID orderCreated = insertEvent(OutboxEventType.ORDER_CREATED, 1_000);
+        UUID other = insertEvent(OutboxEventType.RESERVATION_CREATED, 100);
+        OutboxDispatcher withoutPaymentHandler = dispatcher();
+
+        assertThat(runRound(withoutPaymentHandler)).isEqualTo(1);
+
+        assertThat(status(other)).isEqualTo("PROCESSED");
         assertThat(event(orderCreated)).containsEntry("status", "PENDING").containsEntry("attempt_count", 0)
                 .containsEntry("locked_by", null).containsEntry("processed_at", null);
-        assertThat(runRound(applicationDispatcher)).isZero();
+        assertThat(runRound(withoutPaymentHandler)).isZero();
         assertThat(status(orderCreated)).isEqualTo("PENDING");
     }
 
@@ -103,7 +123,7 @@ class OutboxDispatcherIT extends OutboxDispatcherTestSupport {
     /**
      * O-11 up to the handler: the correlation ID of the HTTP request is stored with the event and is in the MDC
      * while its handler runs. An event without one gets a new ID; the MDC of the worker thread is empty
-     * afterwards. (The simulator call of the chain comes with PAY-002.)
+     * afterwards. (The chain on to the simulator is O-11 in {@code PaymentInitiationIT}.)
      */
     @Test
     void o11TheHandlerRunsWithTheCorrelationIdOfTheRequest() {

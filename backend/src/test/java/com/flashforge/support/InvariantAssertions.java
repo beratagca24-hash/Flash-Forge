@@ -16,7 +16,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * where a test calls the inventory module directly. Also checks that each reservation has its
  * {@code ReservationCreated} outbox event (OUT-001) and each expired reservation its {@code ReservationExpired}
  * event (RES-004), and, since ORD-001, the cross-entity invariants 1–4 of §6.0 and the agreement of every order
- * with its reservation, payment attempt and {@code OrderCreated} event.
+ * with its reservation, payment attempt and {@code OrderCreated} event. Since PAY-002, invariants 2 and 3 arise from
+ * real transitions (T4, T5, T7); the class also checks every payment outcome against its outcome event and against
+ * the payment simulator ("no money taken from a failed order").
  */
 public class InvariantAssertions {
 
@@ -190,6 +192,89 @@ public class InvariantAssertions {
         assertThat(mismatched).as("orders that differ from their reservation, attempt or OrderCreated event")
                 .isEmpty();
         assertThat(orphanEvents).as("OrderCreated events without an order").isEmpty();
+    }
+
+    /**
+     * Outbox atomicity of the payment outcomes (PAY-002, §6.0 Outbox column): every {@code SUCCEEDED},
+     * {@code FAILED} and {@code VOIDED} attempt has exactly one {@code PaymentSucceeded}, {@code PaymentFailed} (with
+     * the attempt's code) or {@code PaymentVoided} event naming it and its order, and no attempt has an outcome event
+     * of another status; an attempt has at most one {@code PaymentOutcomeUnknown} (T6 and T6' both leave
+     * {@code PENDING}, which happens once), every {@code UNKNOWN} attempt has exactly one, and a {@code PENDING}
+     * attempt has none. A transition applied twice, or committed without its event, breaks this.
+     */
+    public void assertEveryPaymentOutcomeHasExactlyOneEvent() {
+        List<UUID> mismatched = jdbcClient.sql("""
+                        SELECT a.id
+                          FROM payment_attempts a
+                          LEFT JOIN (SELECT aggregate_id,
+                                            count(*) FILTER (WHERE event_type = 'PaymentSucceeded') AS succeeded,
+                                            count(*) FILTER (WHERE event_type = 'PaymentFailed') AS failed,
+                                            count(*) FILTER (WHERE event_type = 'PaymentVoided') AS voided,
+                                            count(*) FILTER (WHERE event_type = 'PaymentOutcomeUnknown') AS unknown,
+                                            bool_and(payload ->> 'paymentAttemptId' = aggregate_id::text) AS same_attempt,
+                                            min(payload ->> 'orderId') AS order_id,
+                                            max(payload ->> 'orderId') AS other_order_id,
+                                            min(payload ->> 'failureCode') AS failure_code
+                                       FROM outbox_events
+                                      WHERE aggregate_type = 'PAYMENT'
+                                      GROUP BY aggregate_id) e ON e.aggregate_id = a.id
+                         WHERE NOT coalesce(
+                                   (CASE a.status WHEN 'SUCCEEDED' THEN 1 ELSE 0 END) = coalesce(e.succeeded, 0)
+                               AND (CASE a.status WHEN 'FAILED' THEN 1 ELSE 0 END) = coalesce(e.failed, 0)
+                               AND (CASE a.status WHEN 'VOIDED' THEN 1 ELSE 0 END) = coalesce(e.voided, 0)
+                               AND coalesce(e.unknown, 0) <= 1
+                               AND (a.status <> 'UNKNOWN' OR e.unknown = 1)
+                               AND (a.status <> 'PENDING' OR coalesce(e.unknown, 0) = 0)
+                               AND (e.aggregate_id IS NULL OR (e.same_attempt AND e.order_id = a.order_id::text
+                                   AND e.other_order_id = a.order_id::text))
+                               AND (a.status <> 'FAILED' OR e.failure_code = a.failure_code), false)
+                        """)
+                .query(UUID.class)
+                .list();
+        List<UUID> orphanEvents = jdbcClient.sql("""
+                        SELECT e.aggregate_id
+                          FROM outbox_events e
+                          LEFT JOIN payment_attempts a ON a.id = e.aggregate_id
+                         WHERE e.aggregate_type = 'PAYMENT' AND a.id IS NULL
+                        """)
+                .query(UUID.class)
+                .list();
+        assertThat(mismatched).as("payment attempts without exactly their outcome events").isEmpty();
+        assertThat(orphanEvents).as("payment events without an attempt").isEmpty();
+    }
+
+    /**
+     * The core agrees with the payment provider (ADR-006, ADR-008): a {@code SUCCEEDED} attempt was authorized by
+     * the simulator; a {@code FAILED} one was declined with the same code; a {@code VOIDED} one is voided there; and
+     * an attempt the simulator authorized is never {@code FAILED} or {@code VOIDED} — money is never taken from an
+     * order that ends {@code PAYMENT_FAILED}. An authorized attempt may still be {@code PENDING} or {@code UNKNOWN}
+     * until its outcome is applied (handler or reconciliation, PAY-003); its stock then stays reserved (invariant 5).
+     */
+    public void assertPaymentAttemptsAgreeWithTheProvider() {
+        List<UUID> mismatched = jdbcClient.sql("""
+                        SELECT a.id
+                          FROM payment_attempts a
+                          LEFT JOIN payment_simulator.simulated_payments p ON p.payment_attempt_id = a.id
+                         WHERE (a.status = 'SUCCEEDED' AND p.status IS DISTINCT FROM 'SUCCEEDED')
+                            OR (a.status = 'FAILED' AND (p.status IS DISTINCT FROM 'FAILED'
+                                                         OR p.failure_code IS DISTINCT FROM a.failure_code))
+                            OR (a.status = 'VOIDED' AND p.status IS DISTINCT FROM 'VOIDED')
+                            OR (p.status = 'SUCCEEDED' AND a.status NOT IN ('PENDING', 'UNKNOWN', 'SUCCEEDED'))
+                            OR (p.amount IS NOT NULL AND (p.amount <> a.amount OR p.currency <> a.currency))
+                        """)
+                .query(UUID.class)
+                .list();
+        assertThat(mismatched).as("payment attempts that disagree with the payment simulator").isEmpty();
+    }
+
+    /** Every check of this class that holds after any sequence of real transitions (T1–T7, D0). */
+    public void assertAllStateInvariants() {
+        assertNoInventoryRowViolatesStockBounds();
+        assertReservedQuantityMatchesHoldingReservations();
+        assertReservationOrderAndPaymentStatesAgree();
+        assertEveryOrderMatchesItsReservationAttemptAndEvent();
+        assertEveryPaymentOutcomeHasExactlyOneEvent();
+        assertPaymentAttemptsAgreeWithTheProvider();
     }
 
     public record StockSnapshot(long onHand, long reserved) {

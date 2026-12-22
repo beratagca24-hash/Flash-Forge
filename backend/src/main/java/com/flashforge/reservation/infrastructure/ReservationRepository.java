@@ -139,7 +139,7 @@ public class ReservationRepository {
      * @return the reservation's item if the row changed; empty if the guard did not hold, in which case nothing
      *     changed and the caller must not apply any other effect of T3 (§6.0, implementation rule 2)
      */
-    public Optional<ExpiredItem> markExpired(UUID id) {
+    public Optional<HeldItem> markExpired(UUID id) {
         return jdbcClient.sql("""
                         UPDATE reservations r
                            SET status = :expired, updated_at = clock_timestamp()
@@ -153,7 +153,7 @@ public class ReservationRepository {
                 .param("id", id)
                 .param("expired", ReservationStatus.EXPIRED.name())
                 .param("sources", List.of(ReservationStatus.ACTIVE.name()))
-                .query((rs, rowNum) -> new ExpiredItem(rs.getObject("product_id", UUID.class), rs.getInt("quantity")))
+                .query((rs, rowNum) -> new HeldItem(rs.getObject("product_id", UUID.class), rs.getInt("quantity")))
                 .optional();
     }
 
@@ -213,6 +213,32 @@ public class ReservationRepository {
                 .optional();
     }
 
+    /**
+     * A payment outcome transition of the reservation ({@code Architecture.md} §6.0: T4 → {@code CONFIRMED}, T5/T7
+     * → {@code RELEASED}) as a conditional UPDATE whose WHERE clause is the guard. The reservation row was not locked
+     * before; it is locked now, after the attempt and the order (lock order §8).
+     *
+     * @return the reservation's item (what the stock change applies to) if the row changed; empty if the guard did
+     *     not hold
+     */
+    public Optional<HeldItem> markAfterPayment(UUID id, ReservationStatus target,
+            Collection<ReservationStatus> sources) {
+        return jdbcClient.sql("""
+                        UPDATE reservations r
+                           SET status = :target, updated_at = clock_timestamp()
+                          FROM reservation_items ri
+                         WHERE r.id = :id
+                           AND ri.reservation_id = r.id
+                           AND r.status IN (:sources)
+                        RETURNING ri.product_id, ri.quantity
+                        """)
+                .param("id", id)
+                .param("target", target.name())
+                .param("sources", sources.stream().map(ReservationStatus::name).toList())
+                .query((rs, rowNum) -> new HeldItem(rs.getObject("product_id", UUID.class), rs.getInt("quantity")))
+                .optional();
+    }
+
     /** A reservation as stored; {@code items} holds exactly one item in the MVP. */
     public record StoredReservation(UUID id, UUID campaignId, ReservationStatus status, Instant expiresAt,
             List<StoredItem> items) {
@@ -222,8 +248,8 @@ public class ReservationRepository {
     public record StoredItem(UUID productId, int quantity, BigDecimal unitPrice, String currency) {
     }
 
-    /** The stock an expired reservation held: what T3 gives back. */
-    public record ExpiredItem(UUID productId, int quantity) {
+    /** The stock a reservation holds: what T3, T5 and T7 give back and T4 sells. */
+    public record HeldItem(UUID productId, int quantity) {
     }
 
     private record StoredRow(UUID id, UUID campaignId, ReservationStatus status, Instant expiresAt,

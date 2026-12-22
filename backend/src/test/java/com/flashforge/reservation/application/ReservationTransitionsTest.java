@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -24,6 +25,7 @@ import com.flashforge.reservation.domain.ReservationNotActiveException;
 import com.flashforge.reservation.domain.ReservationNotFoundException;
 import com.flashforge.reservation.domain.ReservationStatus;
 import com.flashforge.reservation.infrastructure.ReservationRepository;
+import com.flashforge.reservation.infrastructure.ReservationRepository.HeldItem;
 import com.flashforge.reservation.infrastructure.ReservationRepository.StoredItem;
 
 /**
@@ -90,6 +92,47 @@ class ReservationTransitionsTest {
 
         assertThatThrownBy(() -> transitions.startPayment(RESERVATION, CUSTOMER))
                 .isInstanceOf(ReservationExpiredException.class);
+        verifyNoInteractions(inventory, outbox);
+    }
+    /** T4's reservation part (PAY-002): PAYMENT_PENDING → CONFIRMED, then the held stock is sold. */
+    @Test
+    void aConfirmedSaleSellsTheHeldStock() {
+        when(reservations.markAfterPayment(RESERVATION, ReservationStatus.CONFIRMED,
+                List.of(ReservationStatus.PAYMENT_PENDING))).thenReturn(Optional.of(new HeldItem(PRODUCT, 2)));
+
+        transitions.confirmSale(RESERVATION);
+
+        verify(inventory).sell(PRODUCT, 2);
+        verify(inventory, never()).release(PRODUCT, 2);
+        verifyNoInteractions(outbox);
+    }
+
+    /** T5/T7's reservation part: PAYMENT_PENDING → RELEASED, then the held stock is released, not sold. */
+    @Test
+    void aReleaseAfterPaymentGivesTheHeldStockBack() {
+        when(reservations.markAfterPayment(RESERVATION, ReservationStatus.RELEASED,
+                List.of(ReservationStatus.PAYMENT_PENDING))).thenReturn(Optional.of(new HeldItem(PRODUCT, 2)));
+
+        transitions.releaseAfterPayment(RESERVATION);
+
+        verify(inventory).release(PRODUCT, 2);
+        verify(inventory, never()).sell(PRODUCT, 2);
+        verifyNoInteractions(outbox);
+    }
+
+    /**
+     * Architecture.md §6.0 rule 3: the attempt and order gates already changed their rows, so a reservation that is
+     * not PAYMENT_PENDING is an invariant breach — the caller's transaction must roll back, the stock untouched.
+     */
+    @Test
+    void aPaymentOutcomeOnAReservationThatIsNotPaymentPendingFails() {
+        when(reservations.markAfterPayment(org.mockito.ArgumentMatchers.eq(RESERVATION),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> transitions.confirmSale(RESERVATION)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(RESERVATION.toString());
+        assertThatThrownBy(() -> transitions.releaseAfterPayment(RESERVATION))
+                .isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(inventory, outbox);
     }
 }

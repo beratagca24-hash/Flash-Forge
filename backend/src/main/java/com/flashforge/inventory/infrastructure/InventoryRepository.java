@@ -44,6 +44,20 @@ public class InventoryRepository {
                AND reserved_quantity >= :quantity
             """;
 
+    /*
+     * The sale of reserved stock (T4, DatabaseDesign.md §3.4): both columns drop by the same quantity in one
+     * statement, so the available quantity is unchanged and no other transaction can see half of it. The guard
+     * reserved_quantity >= quantity also implies on_hand_quantity >= quantity (CHECK reserved <= on_hand).
+     */
+    private static final String SELL_SQL = """
+            UPDATE inventory
+               SET on_hand_quantity = on_hand_quantity - :quantity,
+                   reserved_quantity = reserved_quantity - :quantity,
+                   updated_at = clock_timestamp()
+             WHERE product_id = :productId
+               AND reserved_quantity >= :quantity
+            """;
+
     private static final String EXISTS_SQL = """
             SELECT EXISTS (SELECT 1 FROM inventory WHERE product_id = :productId)
             """;
@@ -90,6 +104,23 @@ public class InventoryRepository {
                 .update();
         if (updatedRows > 1) {
             throw new IllegalStateException("Release updated " + updatedRows + " inventory rows for " + productId);
+        }
+        return updatedRows == 1;
+    }
+
+    /**
+     * Atomically removes {@code quantity} sold units from both on-hand and reserved stock.
+     *
+     * @return {@code true} if the row was updated; {@code false} if the product has no inventory row or reserves
+     *     fewer than {@code quantity} units
+     */
+    public boolean trySell(UUID productId, int quantity) {
+        int updatedRows = jdbcClient.sql(SELL_SQL)
+                .param("productId", productId)
+                .param("quantity", quantity)
+                .update();
+        if (updatedRows > 1) {
+            throw new IllegalStateException("Sale updated " + updatedRows + " inventory rows for " + productId);
         }
         return updatedRows == 1;
     }

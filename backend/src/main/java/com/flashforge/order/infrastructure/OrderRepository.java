@@ -1,6 +1,7 @@
 package com.flashforge.order.infrastructure;
 
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -98,6 +99,26 @@ public class OrderRepository {
         StoredRow first = rows.getFirst();
         return Optional.of(new StoredOrder(first.id(), first.orderNumber(), first.reservationId(), first.status(),
                 first.totalAmount(), first.currency(), rows.stream().map(StoredRow::item).toList()));
+    }
+
+    /**
+     * A payment outcome transition of the order ({@code Architecture.md} §6.0: T4 → {@code CONFIRMED}, T5/T7 →
+     * {@code PAYMENT_FAILED}) as a conditional UPDATE whose WHERE clause is the guard.
+     *
+     * @return the order's reservation if the row changed; empty if the guard did not hold
+     */
+    public Optional<UUID> markStatus(UUID id, OrderStatus target, Collection<OrderStatus> sources) {
+        return jdbcClient.sql("""
+                        UPDATE orders
+                           SET status = :target, updated_at = clock_timestamp()
+                         WHERE id = :id AND status IN (:sources)
+                        RETURNING reservation_id
+                        """)
+                .param("id", id)
+                .param("target", target.name())
+                .param("sources", sources.stream().map(OrderStatus::name).toList())
+                .query(UUID.class)
+                .optional();
     }
 
     /** @return the ID of the order made from the reservation ({@code uq_orders_reservation}: at most one) */

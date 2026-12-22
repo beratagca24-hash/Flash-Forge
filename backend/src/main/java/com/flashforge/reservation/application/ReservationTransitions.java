@@ -1,6 +1,7 @@
 package com.flashforge.reservation.application;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -17,14 +18,15 @@ import com.flashforge.reservation.domain.ReservationNotActiveException;
 import com.flashforge.reservation.domain.ReservationNotFoundException;
 import com.flashforge.reservation.domain.ReservationStatus;
 import com.flashforge.reservation.infrastructure.ReservationRepository;
-import com.flashforge.reservation.infrastructure.ReservationRepository.ExpiredItem;
+import com.flashforge.reservation.infrastructure.ReservationRepository.HeldItem;
 import com.flashforge.reservation.infrastructure.ReservationRepository.StoredItem;
 import com.flashforge.shared.transaction.CommandTransaction;
 
 /**
- * State transitions of a reservation after its creation (RES-003, ORD-001, {@code Architecture.md} §6.0): T2
- * (the reservation part of an order) and T3 (expiry). T1 (creation, {@code — → ACTIVE}) is an insert in
- * {@link ReservationCreation}. T4, T5 and T7 come with payments (PAY-002).
+ * State transitions of a reservation after its creation (RES-003, ORD-001, PAY-002, {@code Architecture.md} §6.0):
+ * T2 (the reservation part of an order), T3 (expiry) and the reservation parts of the payment outcomes T4
+ * ({@link #confirmSale}) and T5/T7 ({@link #releaseAfterPayment}). T1 (creation, {@code — → ACTIVE}) is an insert
+ * in {@link ReservationCreation}.
  *
  * <p>Every transition follows the implementation rules of §6.0: the reservation row changes through a
  * conditional UPDATE whose WHERE clause is the guard ({@code WHERE id = :id AND status IN (<sources>)});
@@ -34,7 +36,9 @@ import com.flashforge.shared.transaction.CommandTransaction;
  *
  * <p>T3 locks existing rows in the order of §8: {@code reservations} → ({@code customer_campaign_quotas},
  * CAM-003) → {@code inventory}; the event is a new row. T2 locks only the reservation, after the idempotency
- * claim of its caller.
+ * claim of its caller. T4, T5 and T7 lock the reservation after the attempt and the order of their caller
+ * (§8: {@code payment_attempts} → {@code orders} → {@code reservations} → ({@code customer_campaign_quotas}) →
+ * {@code inventory}); they write no event of their own (the payment module writes the outcome event).
  */
 @Service
 public class ReservationTransitions {
@@ -120,13 +124,56 @@ public class ReservationTransitions {
         return applyExpiry(due.get()) ? ExpiryOutcome.EXPIRED : ExpiryOutcome.UNCHANGED;
     }
 
+    /**
+     * The reservation part of T4 ({@code Architecture.md} §6.0), inside the payment outcome's transaction:
+     * {@code PAYMENT_PENDING} → {@code CONFIRMED} and the stock sold ({@code on_hand -= q}, {@code reserved -= q}).
+     * The quota does not change: a confirmed purchase keeps counting against the customer's limit (CAM-003).
+     *
+     * <p>Called only after the attempt and order gates changed their rows, so the reservation must change too
+     * (§6.0, implementation rule 3; invariant 1).
+     *
+     * @throws IllegalStateException if the reservation is not {@code PAYMENT_PENDING} or the stock does not cover
+     *     it; the caller's whole transaction rolls back
+     * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is active
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void confirmSale(UUID reservationId) {
+        HeldItem item = afterPayment(reservationId, ReservationStatus.CONFIRMED);
+        inventory.sell(item.productId(), item.quantity());
+    }
+
+    /**
+     * The reservation part of T5 and T7 ({@code Architecture.md} §6.0), inside the payment outcome's transaction:
+     * {@code PAYMENT_PENDING} → {@code RELEASED} and the stock released once ({@code reserved -= q}).
+     *
+     * <p>Called only after the attempt and order gates changed their rows, so the reservation must change too
+     * (§6.0, implementation rule 3; invariant 1).
+     *
+     * @throws IllegalStateException if the reservation is not {@code PAYMENT_PENDING} or the stock does not cover
+     *     it; the caller's whole transaction rolls back
+     * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is active
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void releaseAfterPayment(UUID reservationId) {
+        HeldItem item = afterPayment(reservationId, ReservationStatus.RELEASED);
+        // CAM-003: the per-customer quota decrement belongs here, between the reservation gate and the stock
+        // release (lock order §8: reservations → customer_campaign_quotas → inventory).
+        inventory.release(item.productId(), item.quantity());
+    }
+
+    private HeldItem afterPayment(UUID reservationId, ReservationStatus target) {
+        return reservations.markAfterPayment(reservationId, target, List.of(ReservationStatus.PAYMENT_PENDING))
+                .orElseThrow(() -> new IllegalStateException("Reservation " + reservationId + " is not"
+                        + " PAYMENT_PENDING although its order and payment attempt were: cannot move it to " + target));
+    }
+
     /** Runs inside the caller's transaction. */
     private boolean applyExpiry(UUID reservationId) {
-        Optional<ExpiredItem> expired = reservations.markExpired(reservationId);
+        Optional<HeldItem> expired = reservations.markExpired(reservationId);
         if (expired.isEmpty()) {
             return false;
         }
-        ExpiredItem item = expired.get();
+        HeldItem item = expired.get();
         // CAM-003: the per-customer quota decrement belongs here, between the reservation gate and the stock
         // release (lock order §8: reservations → customer_campaign_quotas → inventory).
         inventory.release(item.productId(), item.quantity());

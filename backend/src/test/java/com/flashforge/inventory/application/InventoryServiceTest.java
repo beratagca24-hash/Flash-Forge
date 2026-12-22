@@ -100,6 +100,32 @@ class InventoryServiceTest {
                 .hasMessageContaining(PRODUCT_ID.toString());
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1, Integer.MIN_VALUE})
+    void sellRejectsNonPositiveQuantityWithoutTouchingTheDatabase(int quantity) {
+        assertThatThrownBy(() -> service.sell(PRODUCT_ID, quantity))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("quantity must be positive");
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void sellSucceedsWhenTheConditionalUpdateMatchesTheRow() {
+        when(repository.trySell(PRODUCT_ID, 2)).thenReturn(true);
+
+        assertThatCode(() -> service.sell(PRODUCT_ID, 2)).doesNotThrowAnyException();
+    }
+
+    /** Architecture.md §6.0 rule 3: after the state gate (T4), a sale that matches no row is an invariant breach. */
+    @Test
+    void sellFailsWhenTheConditionalUpdateMatchesNoRow() {
+        when(repository.trySell(PRODUCT_ID, 2)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.sell(PRODUCT_ID, 2))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(PRODUCT_ID.toString());
+    }
+
     @Test
     void reportsProductNotFoundWhenNoInventoryRowExists() {
         when(repository.tryReserve(PRODUCT_ID, 1)).thenReturn(false);

@@ -433,7 +433,7 @@ Bu şemaya yalnızca simülatörün kendi bağlantı havuzu yazar. Atomik işlem
 
 - Şema migration içinde `CREATE SCHEMA IF NOT EXISTS payment_simulator` ile oluşturulur; `spring.flyway.schemas` listesine eklenmedi. Flyway bu listedeki şemaları yalnızca geçmiş tablosu olmayan veritabanında oluşturur; mevcut Compose veritabanında şema oluşmazdı. Flyway geçmiş tablosu `flashforge` şemasında kalır.
 - `simulated_payments` kısıtları: `(amount IS NULL) = (currency IS NULL)`, `amount IS NOT NULL OR status = 'VOIDED'` (tombstone yalnızca `VOIDED`), `amount > 0`, para birimi biçimi, `(status = 'FAILED') = (failure_code IS NOT NULL)`, `authorize_calls >= 0`.
-- `scenario_overrides` kısıtları: `outcome IN ('SUCCEED','FAIL','HOLD')`, `failure_code IS NULL OR outcome = 'FAIL'`. `FAIL` + `NULL` kod tasarımda serbest bırakıldığı için izinlidir; o durumda kaydedilecek kodu PAY-001 belirler.
+- `scenario_overrides` kısıtları: `outcome IN ('SUCCEED','FAIL','HOLD')`, `failure_code IS NULL OR outcome = 'FAIL'`. `FAIL` + `NULL` kod tasarımda serbest bırakıldığı için izinlidir; o durumda kaydedilecek kodu PAY-001 belirler. **PAY-001 kararı (22.12.2026, varsayım):** `FAIL` + `NULL` kodda `simulated_payments.failure_code = flashforge.payment.simulator.default-failure-code` (varsayılan `CARD_DECLINED`) yazılır; override yoksa ve varsayılan senaryo `FAIL` ise de aynı kod kullanılır.
 - `updated_at` trigger'ı şemanın kendi `payment_simulator.set_updated_at()` fonksiyonunu kullanır; çekirdek şemaya FK veya ortak nesne bağımlılığı yoktur.
 
 ## 4. Index ve constraint'ler

@@ -62,7 +62,7 @@ public class InventoryService {
 
     /**
      * Gives {@code quantity} reserved units of the product back to available stock: the inventory part of a
-     * transition that ends a stock hold (T3; later T5 and T7, {@code Architecture.md} §6.0).
+     * transition that ends a stock hold without a sale (T3, T5 and T7, {@code Architecture.md} §6.0).
      *
      * <p>Joins the caller's transaction, like {@link #reserve}. The caller has already passed its state gate,
      * so the release must hit exactly one row (§6.0, implementation rule 3). If it does not, the reserved
@@ -81,6 +81,31 @@ public class InventoryService {
         }
         if (!inventoryRepository.tryRelease(productId, quantity)) {
             throw new IllegalStateException("Releasing " + quantity + " units of product " + productId
+                    + " matched no inventory row: the reserved quantity does not cover the reservation");
+        }
+    }
+
+    /**
+     * Sells {@code quantity} reserved units of the product: the inventory part of T4 ({@code Architecture.md} §6.0,
+     * DatabaseDesign.md §3.4): {@code on_hand -= q} and {@code reserved -= q} in one conditional UPDATE; the
+     * available quantity does not change.
+     *
+     * <p>Joins the caller's transaction, like {@link #release}. The caller has already passed its state gate, so
+     * the sale must hit exactly one row (§6.0, implementation rule 3); otherwise this method throws and the caller's
+     * whole transaction rolls back, the state change included.
+     *
+     * @throws IllegalArgumentException if {@code quantity} is not positive (caller bug)
+     * @throws IllegalStateException if the product has no inventory row or reserves fewer than {@code quantity}
+     *     units
+     */
+    @CommandTransaction
+    public void sell(UUID productId, int quantity) {
+        Objects.requireNonNull(productId, "productId");
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("quantity must be positive, was " + quantity);
+        }
+        if (!inventoryRepository.trySell(productId, quantity)) {
+            throw new IllegalStateException("Selling " + quantity + " units of product " + productId
                     + " matched no inventory row: the reserved quantity does not cover the reservation");
         }
     }

@@ -291,6 +291,7 @@ Tüm Admin endpoint'leri `ADMIN` rolü gerektirir. Durum değiştiren isteklerde
 
 - Yalnızca `test` ve `demo` profillerinde: `PUT /admin/simulator/default-scenario` (`SUCCEED`, `FAIL`, `HOLD`).
 - Production profilinde bu endpoint bulunmaz.
+- **Durum (22.12.2026, PAY-001):** Endpoint henüz uygulanmadı; PAY-001'in kabul kriterlerinde yer almıyor. Varsayılan senaryo şimdilik `flashforge.payment.simulator.default-scenario` ile verilir; testler `PaymentSimulator.setDefaultScenario` ve attempt bazında `scenario_overrides` kullanır. Hangi görevde ekleneceği proje sahibine bırakıldı.
 
 ### 5.1 Ürün yönetimi gövdeleri (CAT-001)
 

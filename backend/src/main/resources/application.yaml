@@ -104,6 +104,25 @@ flashforge:
       initial-delay: 10s
       max-delay: 5m
       jitter: 0.2
+  # Payments (Architecture.md §6.3, §6.6; ADR-006, ADR-008). gateway.timeout is the client timeout of one provider
+  # call; the worker lease must cover it (lease >= timeout + worker statement-timeout + 5s). An UNKNOWN attempt is
+  # first checked after initial-delay +/- jitter and voided after deadline (reconciliation itself: PAY-003).
+  payment:
+    gateway:
+      timeout: 3s
+    reconciliation:
+      deadline: 15m
+      initial-delay: 30s
+      jitter: 0.2
+    # In-process payment simulator (PAY-001, ADR-008): default-scenario SUCCEED | FAIL | HOLD for attempts without
+    # a scenario override; latency is a simulated network delay; client-threads calls run at once, up to
+    # client-queue-capacity wait, any more are not sent.
+    simulator:
+      default-scenario: SUCCEED
+      default-failure-code: CARD_DECLINED
+      latency: 0ms
+      client-threads: 4
+      client-queue-capacity: 64
 
 logging:
   pattern:
