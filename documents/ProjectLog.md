@@ -563,6 +563,31 @@ Yalnızca dokümantasyon değişikliği. Kod, SQL migration veya Git işlemi yap
 
 ---
 
+## 2026-12-22 — Commit mesajları Türkçeye çevrildi
+
+### Yapılan
+- Proje sahibinin açık isteğiyle `main` geçmişindeki 15 commit'in mesajı Türkçeye çevrildi ve `--force-with-lease` ile push edildi. Bu, §7'deki "force push yapılmaz" kuralına proje sahibinin onayladığı tek seferlik bir istisnadır; kural yürürlüktedir.
+- Dosya ağaçları, yazarlar ve tarihler korundu; her commit yeniden imzalandı. GitHub 15 commit'in tamamını `verified` gösterir. `8c77d69`'daki mevcut `Co-Authored-By` satırı korundu.
+- Eski geçmiş yerel `backup/english-messages-2ec58f0` branch'inde durur.
+- Kod değişmediği için `publish-package` tetiklenmedi (yol filtresi); GHCR'deki son imaj aynı ağacı içerir, etiketi eski SHA'yı gösterir.
+- `ProjectRules.md` §7: commit açıklamaları bundan sonra Türkçe yazılır.
+
+### SHA eşlemesi
+Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
+
+| Eski | Yeni | Eski | Yeni |
+|---|---|---|---|
+| `78db398` | `60bb92d` | `5572d00` | `f2f3caa` |
+| `8c77d69` | `f5ae21c` | `3d2df6c` | `bed2434` |
+| `3a634e1` | `58ba612` | `ba9c5a4` | `6974626` |
+| `6fd98db` | `b3e66b6` | `b624819` | `5c601fa` |
+| `e4b1d61` | `6c87629` | `579a423` | `cf4fc33` |
+| `1c75ae0` | `d42c738` | `aaf8fcf` | `abb7bae` |
+| `658bbe5` | `c9c9e91` | `2ec58f0` | `80d4bab` |
+| `24c34b5` | `7bb3f09` | | |
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

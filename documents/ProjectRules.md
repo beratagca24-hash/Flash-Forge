@@ -126,7 +126,7 @@ Bu kurallar geliştirme boyunca tutarlılığı, test edilebilirliği ve bakım 
 - Testler başarılı olmadan commit atılmaz: backend için `./mvnw verify`, frontend eklendiğinde build, test ve lint.
 - Her commit imzalı olmalıdır (commit signing zorunlu).
 - Force push yapılmaz; `main` geçmişi yeniden yazılmaz. Hata, yeni bir commit ile düzeltilir.
-- Commit mesajları Conventional Commits biçiminde yazılır: `feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `build:`, `ci:`.
+- Commit mesajları Conventional Commits biçiminde yazılır: `feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `build:`, `ci:`. Tür ve kapsam (`feat(campaign):`) anahtar kelime olarak İngilizce kalır; açıklama ve gövde Türkçe yazılır (22.12.2026).
 - Bir commit mümkün olduğunca tek bir mantıksal değişikliği temsil eder.
 - Secret, `.env`, kişisel veri, build çıktısı ve IDE kişisel ayarları Git'e eklenmez.
 
