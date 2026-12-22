@@ -4,6 +4,8 @@ import java.math.BigDecimal;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.factory.PasswordEncoderFactories;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 /**
  * Inserts test fixtures directly with SQL. Product creation as a use case (CAT-001) is not built yet;
@@ -13,6 +15,8 @@ public class TestData {
 
     private static final BigDecimal DEFAULT_PRICE = new BigDecimal("199.90");
     private static final String DEFAULT_CURRENCY = "TRY";
+
+    private static final PasswordEncoder PASSWORD_ENCODER = PasswordEncoderFactories.createDelegatingPasswordEncoder();
 
     private final JdbcClient jdbcClient;
 
@@ -28,6 +32,20 @@ public class TestData {
                         """)
                 .param("id", userId)
                 .param("email", userId + "@example.test")
+                .update();
+        return userId;
+    }
+
+    public UUID createUser(String email, String role, String rawPassword) {
+        UUID userId = UUID.randomUUID();
+        jdbcClient.sql("""
+                        INSERT INTO users (id, email, password_hash, display_name, role)
+                        VALUES (:id, :email, :hash, 'Test user', :role)
+                        """)
+                .param("id", userId)
+                .param("email", email)
+                .param("hash", PASSWORD_ENCODER.encode(rawPassword))
+                .param("role", role)
                 .update();
         return userId;
     }

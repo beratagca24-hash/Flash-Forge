@@ -253,6 +253,13 @@ Tüm Admin endpoint'leri `ADMIN` rolü gerektirir. Durum değiştiren isteklerde
 - Yalnızca `test` ve `demo` profillerinde: `PUT /admin/simulator/default-scenario` (`SUCCEED`, `FAIL`, `HOLD`).
 - Production profilinde bu endpoint bulunmaz.
 
+### 5.1 Ürün yönetimi gövdeleri (CAT-001)
+
+- **`POST /admin/products`:** `{ "sku", "name", "description"?, "unitPrice", "currency" }`. Yanıt `201`, `Location: /api/v1/products/{id}` ve ürün gövdesi. Ürün `ACTIVE` başlar; `inventory` satırı `on_hand = 0` ile açılır, stok düzeltmeyle eklenir (INV-003).
+- **`PATCH /admin/products/{productId}`:** `{ "name"?, "description"?, "unitPrice"?, "status"? }`. Gönderilmeyen alan değişmez; boş `description` açıklamayı kaldırır. `sku` ve `currency` oluşturulduktan sonra değişmez (kampanya fiyatları ürünün para birimini kullanır).
+- **Ürün gövdesi:** `{ id, sku, name, description, unitPrice, currency, status }`; `unitPrice` string'dir (`"1299.90"`).
+- **Kurallar:** `sku` 1–64, `name` 1–200 karakter (baştaki ve sondaki boşluk atılır); `unitPrice` ≥ 0, en fazla 2 ondalık ve 10 tam basamak; `currency` JDK'nın tanıdığı ISO 4217 kodu. İhlal `400 VALIDATION_FAILED`; aynı SKU `409 PRODUCT_SKU_ALREADY_EXISTS`.
+
 ## 6. Pagination ve filtreleme
 
 - **MVP:** Offset sayfalama. `page` 0 tabanlıdır; `size` varsayılan 20, en fazla 100. Yanıt alanları: `items`, `page`, `size`, `totalElements`, `totalPages`.
@@ -295,6 +302,7 @@ Problem Details (RFC 9457) biçimi kullanılır. Gövdede `code` ve `correlation
 | `EVENT_NOT_FOUND` | 404 | Admin events | |
 | `METHOD_NOT_ALLOWED` | 405 | Tümü | Yol bu HTTP metodunu desteklemiyor |
 | `NOT_ACCEPTABLE` | 406 | Tümü | İstenen yanıt biçimi üretilemiyor |
+| `PRODUCT_SKU_ALREADY_EXISTS` | 409 | `POST /admin/products` | Aynı SKU'ya sahip bir ürün var |
 | `INSUFFICIENT_STOCK` | 409 | `POST /reservations` | Kullanılabilir stok yetersiz |
 | `CUSTOMER_LIMIT_EXCEEDED` | 409 | `POST /reservations` | Müşteri başına limit aşıldı (CAM-003) |
 | `CAMPAIGN_NOT_ACTIVE` | 409 | `POST /reservations` | Kampanya rezervasyona açık değil |

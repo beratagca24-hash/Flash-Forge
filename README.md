@@ -145,7 +145,8 @@ Flash-Forge/
 │   │       ├── V4__create_users_and_session_tables.sql     # Kullanıcılar ve oturum tabloları
 │   │       ├── V5__create_idempotency_records.sql          # Idempotency kayıtları
 │   │       ├── V6__create_outbox_events.sql                # Outbox olayları
-│   │       └── V7__create_audit_logs.sql                   # Denetim kayıtları
+│   │       ├── V7__create_audit_logs.sql                   # Denetim kayıtları
+│   │       └── V8__set_products_updated_at.sql             # Ürün güncelleme zamanı trigger'ı
 │   ├── src/test/java/com/flashforge/
 │   │   ├── ApplicationStartupIT.java         # Açılış, migration ve health testleri
 │   │   ├── inventory/application/            # Servis (unit, IT) ve eşzamanlılık testleri

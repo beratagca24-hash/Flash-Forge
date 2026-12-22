@@ -145,8 +145,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 
 ## 5. Catalog ve Campaign
 
-- [ ] **CAT-001 — Ürün oluşturma ve güncelleme use case'lerini geliştir**
-  - Priority: P1 | Status: TODO | Dependencies: DB-003, DB-004, BE-002, BE-006, SEC-003
+- [x] **CAT-001 — Ürün oluşturma ve güncelleme use case'lerini geliştir**
+  - Priority: P1 | Status: DONE (22.12.2026): JPA eklendi; `POST`/`PATCH /admin/products`; ürün + `inventory` satırı tek transaction'da; D-08, A-04, A-05 ve D-01/D-02/D-11 geçti | Dependencies: DB-003, DB-004, BE-002, BE-006, SEC-003
   - Kabul kriterleri:
     - SKU unique; fiyat ve currency validation; entity doğrudan dönmüyor.
     - Ürün (JPA) + inventory satırı (JDBC) aynı transaction'da ve JDBC'den önce `flush()` yapılıyor; JDBC hatasında ikisi de geri alınıyor.

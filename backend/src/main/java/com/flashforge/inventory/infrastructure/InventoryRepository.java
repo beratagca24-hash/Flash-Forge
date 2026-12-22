@@ -35,6 +35,11 @@ public class InventoryRepository {
             SELECT EXISTS (SELECT 1 FROM inventory WHERE product_id = :productId)
             """;
 
+    private static final String OPEN_SQL = """
+            INSERT INTO inventory (product_id, on_hand_quantity, reserved_quantity)
+            VALUES (:productId, 0, 0)
+            """;
+
     private final JdbcClient jdbcClient;
 
     public InventoryRepository(JdbcClient jdbcClient) {
@@ -57,6 +62,11 @@ public class InventoryRepository {
             throw new IllegalStateException("Reservation updated " + updatedRows + " inventory rows for " + productId);
         }
         return updatedRows == 1;
+    }
+
+    /** The empty inventory row of a new product. */
+    public void open(UUID productId) {
+        jdbcClient.sql(OPEN_SQL).param("productId", productId).update();
     }
 
     /**

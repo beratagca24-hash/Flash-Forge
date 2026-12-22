@@ -521,6 +521,7 @@ Tam liste ve kilit sırası `Architecture.md` §6.0 ve §8'dedir.
 | `V5__create_idempotency_records.sql` | `idempotency_records` + trigger | Testcontainers'ta doğrulandı |
 | `V6__create_outbox_events.sql` | `outbox_events` | Testcontainers'ta doğrulandı |
 | `V7__create_audit_logs.sql` | `audit_logs` | Testcontainers'ta doğrulandı |
+| `V8__set_products_updated_at.sql` | `products.updated_at`'i DB saatiyle güncelleyen trigger (JPA bu kolonu yazmaz) | Testcontainers'ta doğrulandı |
 
 **Demo seed (DB-012):** `demo` profili açıksa uygulama açılışta `customer@flashforge.local` ve `admin@flashforge.local` hesaplarını oluşturur. Parolalar `FLASHFORGE_DEMO_CUSTOMER_PASSWORD` ve `FLASHFORGE_DEMO_ADMIN_PASSWORD` değişkenlerinden okunur; var olan hesap değiştirilmez.
 

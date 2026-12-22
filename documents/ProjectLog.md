@@ -498,6 +498,29 @@ Yalnızca dokümantasyon değişikliği. Kod, SQL migration veya Git işlemi yap
 
 ---
 
+## 2026-12-22 — CAT-001: Ürün oluşturma ve güncelleme
+
+### Görevler
+- `CAT-001` — Status: TODO → DONE
+  - Yapılan: `spring-boot-starter-data-jpa`; `catalog` modülü (`Product` entity, `ProductRepository`, `ProductAdministration`, `AdminProductController`); `InventoryService.openInventory`; `campaign.application.CampaignOffers`; `V8` trigger; `InvalidRequestException`.
+  - Doğrulama: `./mvnw -B clean verify`; 47 unit + 142 integration testi. Yeni testler: `AdminProductIT` (A-04, A-05 dahil), `JpaMetamodelIT` (D-08). D-01, D-02, D-11 JPA transaction manager ile de geçti.
+
+### Kararlar
+- Ürün JPA ile, `inventory` satırı JDBC ile aynı transaction'da yazılır; JDBC'den önce `flush()` yapılır. JDBC hatasında ikisi de geri alınır (testte zorlanmış trigger hatasıyla kanıtlandı).
+- İstek gövdeleri dokümanda yoktu; `ApiSpecification.md` §5.1'e yazıldı. Yeni hata kodu: `409 PRODUCT_SKU_ALREADY_EXISTS`.
+- Yeni ürünün stoğu 0'dır; stok INV-003 düzeltmesiyle eklenir. `sku` ve `currency` değişmez.
+- Fiyat kuralı sırasında ürün satırı `FOR UPDATE` ile kilitlenir. **CAM-002**, kampanya fiyatını yazarken aynı ürün satırını kilitlemelidir; aksi hâlde iki kontrol yarışabilir.
+- Bean Validation eklenmedi; kurallar `Product` içinde.
+
+### Bulunan hata
+- Açık kampanyası olmayan ürünün fiyatı güncellenemiyordu (`max()` boş kümede `NULL` döndürür); test yakaladı, düzeltildi.
+
+### Sınırlar
+- `Location`, henüz uygulanmamış `GET /api/v1/products/{id}`'yi gösterir (§4.2).
+- Demo seed `users` tablosuna hâlâ JDBC ile yazar; `users` için henüz JPA entity yok, ADR-011 ihlali yoktur.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

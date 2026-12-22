@@ -188,7 +188,7 @@ Redis ve Kafka ilk MVP'nin ön koşulu değildir. Önce PostgreSQL üzerinde do�
 | JUnit / AssertJ | 6.1.3 / 3.27.7 (Boot BOM) | Boot BOM |
 
 - Spring Boot Actuator yalnızca `health` endpoint'ini açmak için eklendi (BE-001 kabul kriteri). Kullanıcı onayıyla `ACCEPTED`. Ek monitoring endpoint'i açılmadı.
-- Spring Data JPA ve Hibernate henüz eklenmedi. JPA ile yazılacak ilk use case (CAT-001) geldiğinde eklenecek.
+- Spring Data JPA ve Hibernate CAT-001 ile eklendi (`spring-boot-starter-data-jpa`): `ddl-auto: validate`, `open-in-view: false`. JPA transaction manager yönlendirici `DataSource` üzerindedir; JDBC ve JPA aynı transaction'da aynı bağlantıyı kullanır.
 - Lombok kullanılmıyor.
 
 ## 11. Resmî kaynaklar

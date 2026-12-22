@@ -24,6 +24,15 @@ public class InventoryService {
     }
 
     /**
+     * Creates the product's inventory row with no stock (CAT-001). Stock is added by adjustment (INV-003).
+     * Joins the caller's transaction, so the product and its row are committed together.
+     */
+    @CommandTransaction
+    public void openInventory(UUID productId) {
+        inventoryRepository.open(Objects.requireNonNull(productId, "productId"));
+    }
+
+    /**
      * Reserves {@code quantity} units of the product's available stock (INV-002).
      *
      * <p>Runs in its own READ COMMITTED transaction when called directly. A caller that already has a
