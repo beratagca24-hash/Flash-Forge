@@ -127,8 +127,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
     - `principal_id`; unique `(scope, principal_id, idempotency_key)`; `VARCHAR(255)`.
     - Yanıt alanları nullable; deferred constraint trigger; `state` kolonu yok (ADR-007).
     - I-08, I-11 ve I-12 testleri geçer.
-- [ ] **DB-009 — Outbox event tablosunu oluştur**
-  - Priority: P0 | Status: TODO | Dependencies: DB-001, DB-002
+- [x] **DB-009 — Outbox event tablosunu oluştur**
+  - Priority: P0 | Status: DONE (22.12.2026): `V6` migration (`CHECK` kısıtları, lease alanları, üç index); O-10 `OutboxSchemaIT` ile geçti | Dependencies: DB-001, DB-002
   - Kabul kriterleri: `aggregate_type` ve `event_type` `CHECK` kısıtları (`Architecture.md` §6.9); polimorfik `aggregate_id` için FK yok; lease alanları (`locked_by`, `locked_at`, `locked_until`), `correlation_id` ve `next_attempt_at NOT NULL`; O-10 testi geçer.
 - [ ] **DB-010 — Audit log tablosunu oluştur**
   - Priority: P1 | Status: TODO | Dependencies: DB-012

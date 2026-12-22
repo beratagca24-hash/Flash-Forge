@@ -477,6 +477,15 @@ Yalnızca dokümantasyon değişikliği. Kod, SQL migration veya Git işlemi yap
 
 ---
 
+## 2026-12-22 — DB-009: Outbox event tablosu
+
+### Görevler
+- `DB-009` — Status: TODO → DONE
+  - Yapılan: `V6__create_outbox_events.sql`; `aggregate_type`, `event_type`, `status`, lease ve `processed_at` kısıtları; polimorfik `aggregate_id` için FK yok.
+  - Doğrulama: `./mvnw -B clean verify`; O-10 `OutboxSchemaIT`'te.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.
