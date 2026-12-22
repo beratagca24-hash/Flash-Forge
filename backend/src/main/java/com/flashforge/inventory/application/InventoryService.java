@@ -36,7 +36,7 @@ public class InventoryService {
      * Reserves {@code quantity} units of the product's available stock (INV-002).
      *
      * <p>Runs in its own READ COMMITTED transaction when called directly. A caller that already has a
-     * command transaction (later: the reservation use case, T1) joins it, so the stock change commits or
+     * command transaction (the reservation use case, T1) joins it, so the stock change commits or
      * rolls back together with the rest of that use case.
      *
      * @throws IllegalArgumentException if {@code quantity} is not positive (caller bug; the API layer

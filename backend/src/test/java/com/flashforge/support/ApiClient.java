@@ -43,6 +43,11 @@ public final class ApiClient implements AutoCloseable {
         return send("POST", path, json);
     }
 
+    /** As {@link #post}, with extra headers given as name, value, name, value, ... */
+    public HttpResponse<String> post(String path, String json, String... headerNamesAndValues) {
+        return send("POST", path, json, headerNamesAndValues);
+    }
+
     public HttpResponse<String> patch(String path, String json) {
         return send("PATCH", path, json);
     }
@@ -63,8 +68,11 @@ public final class ApiClient implements AutoCloseable {
                 .POST(HttpRequest.BodyPublishers.ofString(json)));
     }
 
-    private HttpResponse<String> send(String method, String path, String json) {
+    private HttpResponse<String> send(String method, String path, String json, String... headerNamesAndValues) {
         HttpRequest.Builder request = builder(path);
+        if (headerNamesAndValues.length > 0) {
+            request.headers(headerNamesAndValues);
+        }
         if (json == null) {
             request.method(method, HttpRequest.BodyPublishers.noBody());
         } else {

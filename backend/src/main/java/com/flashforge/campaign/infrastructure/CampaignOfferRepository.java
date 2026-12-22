@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import com.flashforge.campaign.domain.CampaignOffer;
+import com.flashforge.campaign.domain.SaleTerms;
 
 /** JDBC access to {@code campaign_products}, read together with their campaign. */
 @Repository
@@ -33,6 +34,27 @@ public class CampaignOfferRepository {
                         """)
                 .param("productId", productId)
                 .query(BigDecimal.class)
+                .optional();
+    }
+
+    /**
+     * The campaign's state and the product's sale price in it, without locks. The clock is read once, so both
+     * ends of the time range are compared with the same instant.
+     */
+    public Optional<SaleTerms> saleTerms(UUID campaignId, UUID productId) {
+        return jdbcClient.sql("""
+                        SELECT c.status = 'DRAFT' AS draft,
+                               (c.status = 'PUBLISHED' AND c.starts_at <= db.now AND db.now < c.ends_at) AS open,
+                               cp.sale_price
+                          FROM campaigns c
+                         CROSS JOIN (SELECT clock_timestamp() AS now) AS db
+                          LEFT JOIN campaign_products cp ON cp.campaign_id = c.id AND cp.product_id = :productId
+                         WHERE c.id = :campaignId
+                        """)
+                .param("campaignId", campaignId)
+                .param("productId", productId)
+                .query((rs, rowNum) -> new SaleTerms(rs.getBoolean("draft"), rs.getBoolean("open"),
+                        rs.getBigDecimal("sale_price")))
                 .optional();
     }
 

@@ -602,6 +602,32 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-22 — RES-001: Rezervasyon oluşturma
+
+### Görevler
+- `RES-001` — Status: TODO → DONE
+  - Yapılan: `POST /api/v1/reservations`. `reservation` modülü: `ReservationController`, `ReservationCreation`, `ReservationView`, `ReservationProperties` (`flashforge.reservation.ttl` 10 dk, `max-quantity` 5), `ReservationRequest`, `ReservationStatus`, `ReservationRepository` (JDBC). `shared.idempotency`: `IdempotentCommandExecutor`, `IdempotencyKey`, `IdempotentRequest`, `IdempotencyRecordRepository` (JDBC). `campaign.application.CampaignOffers.saleTerms`, `catalog.application.ProductCatalog`, `shared.json.JsonConfiguration`.
+  - Doğrulama: `./mvnw -q verify`; 95 unit + 245 integration testi, 0 hata. Yeni testler: `ReservationIT` (V-01 – V-09, C-01 – C-04, C-07 – C-09, C-13, I-01 – I-05, I-09, I-10, I-15, D-03, A-08, koşulların sırası, CSRF ve oturum), `ReservationConcurrencyIT` (I-06, I-07; 10 müşteri, 20 stok, her istek iki kez: 120 eşzamanlı istek, 3 tekrar), `IdempotentCommandExecutorIT`, `ReservationPropertiesTest` (C-06), `ReservationRequestTest`, `IdempotencyKeyTest`.
+
+### Kararlar
+- Transaction'ı `IdempotentCommandExecutor` (`@CommandTransaction`) açar: claim → iş mantığı → yanıt kaydı → commit. Açık bir transaction'a katılmayı reddeder; böylece claim transaction'ın ilk yazımı ve ilk kilidi olur. Use case'in kendisi `@CommandTransaction` taşımaz; çağırdığı servisler (`InventoryService.reserve`) bu transaction'a katılır.
+- Kilit sırası `idempotency_records` → `inventory` (`Architecture.md` §8). CAM-003'ün kota upsert'i ikisinin arasına girecek; yeri kodda işaretli. Kampanya ve ürün koşulu kilitsiz okunur. Kampanyanın açık olması SQL'de tek bir `clock_timestamp()` değeriyle hesaplanır (ADR-009).
+- Saklanan yanıt API gövdesinin kendisidir (`ReservationView`). Replay'de aynı tipe okunur ve aynen döner; `Location` gövdedeki ID'den yeniden üretilir, `Idempotent-Replayed: true` eklenir.
+- Request hash, doğrulanmış alanların kanonik JSON'unun SHA-256 değeridir. Validation claim'den önce yapılır. Boş header `IDEMPOTENCY_KEY_INVALID` döner. Bu üç nokta belgede yoktu; `ApiSpecification.md` §1.1'e varsayım olarak yazıldı.
+- Modül sınırı: `reservation`, kampanya ve ürün bilgisini `CampaignOffers` ve `ProductCatalog` (application) üzerinden alır. Ürün okuması JDBC iledir; sıcak yolda yönetilen JPA entity oluşmaz. `SaleTerms` ve `ProductSummary` ilgili modülün `domain` paketindedir.
+- Tamsayı alanlarında Jackson dönüşümleri (float, string, boş string, boolean) tüm API için kapatıldı (`ApiSpecification.md` §1, V-09). Para alanları string olarak okunmaya devam eder.
+- TTL bir `Duration`'dır; kapalı aralık 1–30 dk. Aralık dışındaki değer özellik bağlamasını bozar ve uygulama başlamaz (C-06). `max-quantity` en az 1'dir.
+- `InvariantAssertions`'a invariant 5 eklendi (`reserved_quantity` = `ACTIVE` + `PAYMENT_PENDING` rezervasyonların toplamı).
+
+### Sınırlar
+- `ReservationCreated` olayı OUT-001'de bağlanır; yeri kodda işaretli. I-03'ün Outbox kontrolü orada tamamlanır (şu an `outbox_events` boş kalır; testte doğrulandı).
+- C-13'ün `GET` kısmı RES-002'dedir; burada saklanan item fiyatı ve replay yanıtı doğrulandı.
+- C-06, uygulamanın kullandığı yapılandırma sınıfıyla `ApplicationContextRunner` üzerinde doğrulandı; tam uygulama ayrıca başlatılmadı.
+- Endpoint yalnızca oturum ister; rol kısıtı yoktur (belge yalnızca oturum şartı koyar). `ADMIN` oturumu da rezervasyon yapabilir.
+- Aynı anahtarla gelen eşzamanlı istek, ilk transaction'ı en fazla HTTP havuzunun `lock_timeout` süresi (2 sn) kadar bekler; sonra retry ve `503 SERVICE_BUSY`.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

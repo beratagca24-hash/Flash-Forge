@@ -193,8 +193,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 - [ ] **INV-003 — Admin stok düzeltme akışını geliştir**
   - Priority: P1 | Status: TODO | Dependencies: INV-001, DB-008, DB-010, SEC-002, OUT-001, BE-006
   - Kabul kriterleri: Gerekçe ve `Idempotency-Key` zorunlu; düzeltme stoğu `reserved` altına düşürecekse `409 INVENTORY_ADJUSTMENT_CONFLICT`; audit log + `InventoryAdjusted` olayı.
-- [ ] **RES-001 — Rezervasyon oluşturma use case'ini geliştir**
-  - Priority: P0 | Status: TODO | Dependencies: INV-002, DB-005, DB-008, SEC-003, CAM-002, BE-006
+- [x] **RES-001 — Rezervasyon oluşturma use case'ini geliştir**
+  - Priority: P0 | Status: DONE (22.12.2026): `POST /api/v1/reservations`; `shared.idempotency.IdempotentCommandExecutor` (ADR-007) transaction'ı açar: claim → kampanya/ürün koşulu → koşullu stok UPDATE → reservation + item → yanıt kaydı; `flashforge.reservation.ttl` (10 dk, 1–30) ve `max-quantity` (5). `ReservationIT`, `ReservationConcurrencyIT`, `IdempotentCommandExecutorIT` ve unit testlerle listelenen testler geçti (C-13'ün `GET` kısmı RES-002'de, I-03'ün Outbox kısmı OUT-001'de); `./mvnw -q verify`: 95 unit + 245 integration testi, 0 hata | Dependencies: INV-002, DB-005, DB-008, SEC-003, CAM-002, BE-006
   - Kabul kriterleri:
     - `IdempotentCommandExecutor` şablonu (ADR-007); idempotency claim, kampanya koşulu, stok UPDATE ve reservation insert tek transaction'da.
     - `customer_id` principal'dan alınır; `expires_at = clock_timestamp() + ttl` (10 dk, aralık 1–30); en fazla 5 adet; `201` + `Location`.

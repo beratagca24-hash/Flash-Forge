@@ -65,6 +65,11 @@ flashforge:
     # Per-customer limit (CAM-003). While false, the admin API rejects a filled maxQuantityPerCustomer.
     customer-limit:
       enabled: false
+  # Reservations (Architecture.md §6.11). The application does not start with a ttl outside 1-30 minutes.
+  reservation:
+    ttl: 10m
+    # Upper bound of one reservation's quantity; independent of the per-customer campaign limit (CAM-003).
+    max-quantity: 5
 
 logging:
   pattern:

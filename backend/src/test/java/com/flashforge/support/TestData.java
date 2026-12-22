@@ -82,6 +82,34 @@ public class TestData {
         return productId;
     }
 
+    /**
+     * A published campaign open for reservations on the database clock (started an hour ago, ends in an hour)
+     * with the product at {@code salePrice}.
+     */
+    public UUID createActiveCampaign(UUID productId, BigDecimal salePrice) {
+        UUID campaignId = UUID.randomUUID();
+        jdbcClient.sql("""
+                        INSERT INTO campaigns (id, name, starts_at, ends_at, status)
+                        VALUES (:id, 'Active campaign', clock_timestamp() - interval '1 hour',
+                                clock_timestamp() + interval '1 hour', 'PUBLISHED')
+                        """)
+                .param("id", campaignId)
+                .update();
+        addToCampaign(campaignId, productId, salePrice);
+        return campaignId;
+    }
+
+    public void addToCampaign(UUID campaignId, UUID productId, BigDecimal salePrice) {
+        jdbcClient.sql("""
+                        INSERT INTO campaign_products (campaign_id, product_id, sale_price)
+                        VALUES (:campaignId, :productId, :salePrice)
+                        """)
+                .param("campaignId", campaignId)
+                .param("productId", productId)
+                .param("salePrice", salePrice)
+                .update();
+    }
+
     public UUID createDraftCampaign() {
         UUID campaignId = UUID.randomUUID();
         jdbcClient.sql("""

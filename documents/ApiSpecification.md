@@ -35,6 +35,11 @@
   - **Eşzamanlı aynı anahtar:** İkinci istek birincinin sonucunu bekler; ardından replay edilir veya normal işlenir.
 - **Saklama süresi:** En az 24 saat. Kayıt tabloda durduğu sürece replay edilir.
 - **Replay'de `Location`:** Header saklanmaz; body'deki kimlikten yeniden üretilir.
+- **Varsayımlar (RES-001, 22.12.2026; belge bu noktaları tanımlamıyordu):**
+  - Kanonik içerik, doğrulanmış alanlardan sabit biçimde üretilir (rezervasyonda `campaignId`, `productId`, `quantity`). Alan sırası, boşluklar ve yok sayılan alanlar (`customerId` gibi) hash'i değiştirmez.
+  - Body doğrulaması (`400 VALIDATION_FAILED`) idempotency claim'inden önce yapılır (`Architecture.md` §6.1). Geçersiz bir istek hiçbir kayda dokunmaz; anahtar daha önce kullanılmış olsa bile `400` döner.
+  - Header var ama değeri boşsa `400 IDEMPOTENCY_KEY_INVALID` döner; `IDEMPOTENCY_KEY_MISSING` yalnızca header hiç yokken döner.
+  - Eşzamanlı ikinci istek, ilk transaction'ı en fazla HTTP havuzunun `lock_timeout` süresi (2 sn) kadar bekler. Daha uzun bir beklemede retry'lar tükenir ve `503 SERVICE_BUSY` döner; aynı anahtarla tekrar denemek güvenlidir.
 
 ## 2. Ortak header'lar
 

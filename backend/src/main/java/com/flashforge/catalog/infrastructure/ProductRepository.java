@@ -4,9 +4,12 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import com.flashforge.catalog.domain.Product;
+import com.flashforge.catalog.domain.ProductStatus;
+import com.flashforge.catalog.domain.ProductSummary;
 import com.flashforge.catalog.domain.SkuAlreadyExistsException;
 
 import jakarta.persistence.EntityManager;
@@ -19,6 +22,12 @@ public class ProductRepository {
 
     @PersistenceContext
     private EntityManager entityManager;
+
+    private final JdbcClient jdbcClient;
+
+    public ProductRepository(JdbcClient jdbcClient) {
+        this.jdbcClient = jdbcClient;
+    }
 
     /**
      * Inserts the product at once (flush), so that JDBC statements later in the same transaction, such as
@@ -39,5 +48,17 @@ public class ProductRepository {
     /** Reads and locks the row ({@code FOR UPDATE}) for the rest of the transaction. */
     public Optional<Product> findForUpdate(UUID productId) {
         return Optional.ofNullable(entityManager.find(Product.class, productId, LockModeType.PESSIMISTIC_WRITE));
+    }
+
+    /**
+     * The fields a sale needs, without a lock. A plain SQL read: the hot reservation path does not need a
+     * managed entity.
+     */
+    public Optional<ProductSummary> findSummary(UUID productId) {
+        return jdbcClient.sql("SELECT currency, status FROM products WHERE id = :id")
+                .param("id", productId)
+                .query((rs, rowNum) -> new ProductSummary(productId, rs.getString("currency"),
+                        ProductStatus.valueOf(rs.getString("status"))))
+                .optional();
     }
 }
