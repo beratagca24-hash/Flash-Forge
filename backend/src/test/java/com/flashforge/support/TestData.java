@@ -20,6 +20,18 @@ public class TestData {
         this.jdbcClient = jdbcClient;
     }
 
+    public UUID createUser() {
+        UUID userId = UUID.randomUUID();
+        jdbcClient.sql("""
+                        INSERT INTO users (id, email, password_hash, display_name, role)
+                        VALUES (:id, :email, '{noop}x', 'Test user', 'CUSTOMER')
+                        """)
+                .param("id", userId)
+                .param("email", userId + "@example.test")
+                .update();
+        return userId;
+    }
+
     public UUID createProduct() {
         UUID productId = UUID.randomUUID();
         jdbcClient.sql("""

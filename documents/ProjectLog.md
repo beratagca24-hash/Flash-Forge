@@ -468,6 +468,15 @@ Yalnızca dokümantasyon değişikliği. Kod, SQL migration veya Git işlemi yap
 
 ---
 
+## 2026-12-22 — DB-008: Idempotency kayıt tablosu
+
+### Görevler
+- `DB-008` — Status: TODO → DONE
+  - Yapılan: `V5__create_idempotency_records.sql` (`uq_idempotency_records_key`, `expires_at` index'i, deferred constraint trigger).
+  - Doğrulama: `./mvnw -B clean verify`; I-08, I-11, I-12 `IdempotencySchemaIT`'te. ADR-007'deki açık nokta doğrulandı: trigger satırın commit anındaki hâlini görür.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

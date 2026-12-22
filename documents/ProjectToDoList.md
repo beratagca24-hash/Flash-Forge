@@ -121,8 +121,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
     - Gönderim alanları `authorization_started_at` (nullable) ve `authorize_request_count` (21.12.2026).
     - `CHECK` kısıtları `DatabaseDesign.md` §3.9 ile aynı; özellikle `status = 'PENDING' OR authorization_started_at IS NOT NULL`.
     - `UNKNOWN` ve `PENDING` partial index'leri (T6' index'i `authorization_started_at` üzerinde; gönderilmemiş attempt index'i `created_at` üzerinde).
-- [ ] **DB-008 — Idempotency kayıt tablosunu oluştur**
-  - Priority: P0 | Status: TODO | Dependencies: DB-012
+- [x] **DB-008 — Idempotency kayıt tablosunu oluştur**
+  - Priority: P0 | Status: DONE (22.12.2026): `V5` migration, deferred constraint trigger; I-08, I-11, I-12 `IdempotencySchemaIT` ile geçti | Dependencies: DB-012
   - Kabul kriterleri:
     - `principal_id`; unique `(scope, principal_id, idempotency_key)`; `VARCHAR(255)`.
     - Yanıt alanları nullable; deferred constraint trigger; `state` kolonu yok (ADR-007).

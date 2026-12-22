@@ -518,6 +518,7 @@ Tam liste ve kilit sırası `Architecture.md` §6.0 ve §8'dedir.
 | `V2__create_catalog_and_campaign_tables.sql` | `products`, `campaigns`, `campaign_products` | Uygulandı |
 | `V3__create_inventory_table.sql` | `inventory` | Uygulandı |
 | `V4__create_users_and_session_tables.sql` | `users`, `spring_session`, `spring_session_attributes` (Spring Session JDBC 4.2.0) | Testcontainers'ta doğrulandı |
+| `V5__create_idempotency_records.sql` | `idempotency_records` + trigger | Testcontainers'ta doğrulandı |
 
 **Demo seed (DB-012):** `demo` profili açıksa uygulama açılışta `customer@flashforge.local` ve `admin@flashforge.local` hesaplarını oluşturur. Parolalar `FLASHFORGE_DEMO_CUSTOMER_PASSWORD` ve `FLASHFORGE_DEMO_ADMIN_PASSWORD` değişkenlerinden okunur; var olan hesap değiştirilmez.
 
