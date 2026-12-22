@@ -521,6 +521,26 @@ Yalnızca dokümantasyon değişikliği. Kod, SQL migration veya Git işlemi yap
 
 ---
 
+## 2026-12-22 — CAM-001: Kampanya lifecycle
+
+### Görevler
+- `CAM-001` — Status: TODO → DONE
+  - Yapılan: `Campaign` JPA entity (geçiş kuralları ve `effectiveStatus`), `CampaignRepository`, `CampaignAdministration`, `AdminCampaignController` (`POST`/`PATCH /admin/campaigns`, `/publish`, `/end`); `operations` modülü açıldı (`AuditLog`, `AuditLogRepository`, JDBC); `shared.time.DatabaseClock`; `V9` trigger (`campaigns.updated_at`).
+  - Doğrulama: `./mvnw -B clean verify`; 52 unit + 157 integration testi. Yeni testler: `CampaignTest` (geçişler, etkin durum sınırları), `AdminCampaignIT` (geçersiz geçiş 409, ürünsüz yayın 409, SCHEDULED/ACTIVE/ENDED, audit kaydı ve correlation ID, audit hatasında geri alma, ADMIN ve CSRF).
+
+### Kararlar
+- Geçiş öncesi kampanya satırı `FOR UPDATE` ile kilitlenir; iki eşzamanlı geçiş sırayla çalışır, ikincisi 409 alır.
+- `DRAFT → PUBLISHED` en az bir kampanya ürünü ister (`DatabaseDesign.md` §3.2); yoksa `409 CAMPAIGN_INVALID_TRANSITION`.
+- Etkin durum yanıtta `clock_timestamp()` ile hesaplanır (ADR-009); `ends_at` geçmiş bir `PUBLISHED` kampanya `ENDED` görünür.
+- Audit kaydı kampanya ile aynı transaction'da yazılır; JDBC'den önce `flush()` yapılır. Audit yazımı başarısız olursa kampanya değişmez (testte zorlanmış trigger hatasıyla kanıtlandı). Metadata yalnızca `previousStatus` içerir.
+- `operations` paketi, BE-002'deki kurala göre audit log'a ilk ihtiyaç duyan bu görevde açıldı.
+- İstek gövdeleri `ApiSpecification.md` §5.2'ye yazıldı.
+
+### Sınırlar
+- Storefront kampanya okuma API'leri (`GET /campaigns/...`) CAM-004'tedir. C-01, C-02 RES-001'de, C-05 CAM-004'te doğrulanır.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

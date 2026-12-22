@@ -39,7 +39,7 @@ class ApplicationStartupIT extends PostgresIntegrationTest {
                 .query(Long.class)
                 .single();
 
-        assertThat(appliedVersions).containsExactly("2", "3", "4", "5", "6", "7", "8");
+        assertThat(appliedVersions).containsExactly("2", "3", "4", "5", "6", "7", "8", "9");
         assertThat(failedMigrations).isZero();
     }
 

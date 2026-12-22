@@ -260,6 +260,14 @@ Tüm Admin endpoint'leri `ADMIN` rolü gerektirir. Durum değiştiren isteklerde
 - **Ürün gövdesi:** `{ id, sku, name, description, unitPrice, currency, status }`; `unitPrice` string'dir (`"1299.90"`).
 - **Kurallar:** `sku` 1–64, `name` 1–200 karakter (baştaki ve sondaki boşluk atılır); `unitPrice` ≥ 0, en fazla 2 ondalık ve 10 tam basamak; `currency` JDK'nın tanıdığı ISO 4217 kodu. İhlal `400 VALIDATION_FAILED`; aynı SKU `409 PRODUCT_SKU_ALREADY_EXISTS`.
 
+### 5.2 Kampanya yönetimi gövdeleri (CAM-001)
+
+- **`POST /admin/campaigns`:** `{ "name", "startsAt", "endsAt" }`; zamanlar ISO-8601 (`2026-12-24T09:00:00Z`). Yanıt `201`, `Location: /api/v1/admin/campaigns/{id}` ve kampanya gövdesi. Kampanya `DRAFT` başlar.
+- **`PATCH /admin/campaigns/{campaignId}`:** `{ "name"?, "startsAt"?, "endsAt"? }`; gönderilmeyen alan değişmez. Yalnızca `DRAFT`; aksi hâlde `409 CAMPAIGN_INVALID_TRANSITION`.
+- **`POST .../publish` ve `POST .../end`:** gövde yok. Yayın en az bir kampanya ürünü ister. Bitirme `CAMPAIGN_ENDED` audit kaydını aynı transaction'da yazar. Geçersiz geçiş `409 CAMPAIGN_INVALID_TRANSITION`; bilinmeyen kampanya `404 CAMPAIGN_NOT_FOUND`.
+- **Kampanya gövdesi:** `{ id, name, startsAt, endsAt, status, effectiveStatus }`; `effectiveStatus` DB saatinden hesaplanır (`DRAFT`, `SCHEDULED`, `ACTIVE`, `ENDED`).
+- **Kurallar:** `name` 1–200 karakter (baştaki ve sondaki boşluk atılır); `endsAt > startsAt`. İhlal veya okunamayan tarih `400 VALIDATION_FAILED`.
+
 ## 6. Pagination ve filtreleme
 
 - **MVP:** Offset sayfalama. `page` 0 tabanlıdır; `size` varsayılan 20, en fazla 100. Yanıt alanları: `items`, `page`, `size`, `totalElements`, `totalPages`.

@@ -58,7 +58,7 @@ FlashForge eğitim ve portfolyo amaçlıdır: ödeme simüle edilir; gerçek par
 
 ## 🛠️ Mimari ve Teknolojik Altyapı
 
-Backend, paketlerin özelliğe göre ayrıldığı bir **modüler monolittir** (`catalog`, `campaign`, `inventory`, `reservation`, `identity`, `outbox`, `shared`); şimdilik kod yalnızca `inventory` ve `shared` içindedir. Envanter modülü `application` (use case ve transaction sınırı), `domain` (iş hataları) ve `infrastructure` (JDBC erişimi) katmanlarından oluşur. Stok ayırmanın çekirdeği şu ifadedir:
+Backend, paketlerin özelliğe göre ayrıldığı bir **modüler monolittir** (`catalog`, `campaign`, `inventory`, `reservation`, `identity`, `outbox`, `operations`, `shared`); `reservation` ve `outbox` şimdilik yalnızca modül sınırını tanımlar. Envanter modülü `application` (use case ve transaction sınırı), `domain` (iş hataları) ve `infrastructure` (JDBC erişimi) katmanlarından oluşur. Stok ayırmanın çekirdeği şu ifadedir:
 
 ```sql
 UPDATE inventory
@@ -146,7 +146,8 @@ Flash-Forge/
 │   │       ├── V5__create_idempotency_records.sql          # Idempotency kayıtları
 │   │       ├── V6__create_outbox_events.sql                # Outbox olayları
 │   │       ├── V7__create_audit_logs.sql                   # Denetim kayıtları
-│   │       └── V8__set_products_updated_at.sql             # Ürün güncelleme zamanı trigger'ı
+│   │       ├── V8__set_products_updated_at.sql             # Ürün güncelleme zamanı trigger'ı
+│   │       └── V9__set_campaigns_updated_at.sql            # Kampanya güncelleme zamanı trigger'ı
 │   ├── src/test/java/com/flashforge/
 │   │   ├── ApplicationStartupIT.java         # Açılış, migration ve health testleri
 │   │   ├── inventory/application/            # Servis (unit, IT) ve eşzamanlılık testleri

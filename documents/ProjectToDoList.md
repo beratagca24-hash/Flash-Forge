@@ -155,8 +155,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 - [ ] **CAT-002 — Ürün listeleme ve detay API'lerini geliştir**
   - Priority: P1 | Status: TODO | Dependencies: CAT-001
   - Kabul kriterleri: Pagination (`size` ≤ 100) ve aktif/pasif davranışı test edilmiş.
-- [ ] **CAM-001 — Kampanya lifecycle kurallarını geliştir**
-  - Priority: P1 | Status: TODO | Dependencies: DB-003, DB-010, SEC-003, BE-002, BE-006
+- [x] **CAM-001 — Kampanya lifecycle kurallarını geliştir**
+  - Priority: P1 | Status: DONE (22.12.2026): `DRAFT → PUBLISHED → ENDED` (+ `DRAFT → ENDED`); etkin durum DB saatinden; bitirme aynı transaction'da `CAMPAIGN_ENDED` audit kaydı yazar; ADMIN + CSRF; `./mvnw clean verify` başarılı | Dependencies: DB-003, DB-010, SEC-003, BE-002, BE-006
   - Kabul kriterleri:
     - `DRAFT → PUBLISHED → ENDED` geçişleri (`DRAFT → ENDED` dahil); geçersiz geçiş `409 CAMPAIGN_INVALID_TRANSITION`; kampanya iptali yok.
     - DB saatinden türetilen etkin durum.
