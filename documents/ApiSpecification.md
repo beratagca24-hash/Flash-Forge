@@ -268,6 +268,13 @@ Tüm Admin endpoint'leri `ADMIN` rolü gerektirir. Durum değiştiren isteklerde
 - **Kampanya gövdesi:** `{ id, name, startsAt, endsAt, status, effectiveStatus }`; `effectiveStatus` DB saatinden hesaplanır (`DRAFT`, `SCHEDULED`, `ACTIVE`, `ENDED`).
 - **Kurallar:** `name` 1–200 karakter (baştaki ve sondaki boşluk atılır); `endsAt > startsAt`. İhlal veya okunamayan tarih `400 VALIDATION_FAILED`.
 
+### 5.3 Kampanya ürünü gövdeleri (CAM-002)
+
+- **`PUT /admin/campaigns/{campaignId}/products/{productId}`:** `{ "salePrice", "maxQuantityPerCustomer"? }`. Ürünü kampanyaya ekler veya fiyatını ve limitini değiştirir; yanıt her iki durumda `200` ve kampanya ürünü gövdesi.
+- **Kampanya ürünü gövdesi:** `{ campaignId, productId, salePrice, maxQuantityPerCustomer }`; `salePrice` string'dir (`"899.90"`), `maxQuantityPerCustomer` `null` ise limit yoktur.
+- **Kurallar:** `0 < salePrice <= unitPrice`, en fazla 2 ondalık ve 10 tam basamak; fiyat ürünün para birimindedir. `flashforge.campaign.customer-limit.enabled = false` iken dolu `maxQuantityPerCustomer` reddedilir; açıkken `> 0` olmalıdır. İhlal `400 VALIDATION_FAILED`.
+- Kampanya bitmişse (`ENDED` veya `endsAt` geçmiş) `409 CAMPAIGN_INVALID_TRANSITION`; kampanya yoksa `404 CAMPAIGN_NOT_FOUND`, ürün yoksa `404 PRODUCT_NOT_FOUND`.
+
 ## 6. Pagination ve filtreleme
 
 - **MVP:** Offset sayfalama. `page` 0 tabanlıdır; `size` varsayılan 20, en fazla 100. Yanıt alanları: `items`, `page`, `size`, `totalElements`, `totalPages`.
@@ -319,7 +326,7 @@ Problem Details (RFC 9457) biçimi kullanılır. Gövdede `code` ve `correlation
 | `RESERVATION_NOT_ACTIVE` | 409 | `POST /orders` | Rezervasyon `ACTIVE` değil |
 | `IDEMPOTENCY_KEY_REUSED` | 409 | Idempotent endpoint'ler | Aynı anahtar farklı içerikle kullanıldı |
 | `INVENTORY_ADJUSTMENT_CONFLICT` | 409 | Stok düzeltme | Düzeltme, `on_hand` değerini `reserved` altına düşürür |
-| `CAMPAIGN_INVALID_TRANSITION` | 409 | Kampanya publish/end | Geçersiz kampanya durum geçişi |
+| `CAMPAIGN_INVALID_TRANSITION` | 409 | Kampanya publish/end/güncelleme, kampanya ürünü yazımı | Kampanyanın durumu işleme izin vermiyor (geçersiz geçiş, `DRAFT` olmayan kampanyayı düzenleme, bitmiş kampanyaya ürün yazma) |
 | `PAYMENT_NOT_RECONCILABLE` | 409 | Manuel mutabakat | Attempt `UNKNOWN` değil |
 | `RECONCILIATION_IN_PROGRESS` | 409 | Manuel mutabakat | Attempt şu anda bir worker'da |
 | `EVENT_NOT_REPLAYABLE` | 409 | Olay replay | Olay `DEAD_LETTER` değil |

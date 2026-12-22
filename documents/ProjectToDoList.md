@@ -163,8 +163,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
     - Kampanya bitirme, aynı transaction'da `CAMPAIGN_ENDED` audit kaydı yazar.
     - Admin yazma endpoint'leri yalnızca `ADMIN` rolü ve CSRF ile erişilebilir.
     - C-01 ve C-02 RES-001'de, C-05 CAM-004'te doğrulanır.
-- [ ] **CAM-002 — Kampanya-ürün fiyat ve limit ilişkisini geliştir**
-  - Priority: P1 | Status: TODO | Dependencies: CAM-001, CAT-001, SEC-003
+- [x] **CAM-002 — Kampanya-ürün fiyat ve limit ilişkisini geliştir**
+  - Priority: P1 | Status: DONE (22.12.2026): `PUT /admin/campaigns/{id}/products/{productId}`; `0 < sale_price <= unit_price` (ürün satırı kilitli); `V10` ile `CHECK (sale_price > 0)`; özellik kapalıyken dolu limit `400`; C-10 – C-12, Q-05 (API), Q-06 geçti; `./mvnw clean verify` başarılı | Dependencies: CAM-001, CAT-001, SEC-003
   - Kabul kriterleri:
     - Kampanya-ürün ilişkisi ve `sale_price` yazma endpoint'i; kampanya ayrı stok kotası tutmaz; yalnızca `ADMIN` + CSRF.
     - `0 < sale_price <= products.unit_price`: uygulama doğrulaması; ayrıca yeni bir migration ile `CHECK (sale_price > 0)` (`DatabaseDesign.md` §3.3).

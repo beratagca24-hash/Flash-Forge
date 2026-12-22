@@ -1,13 +1,16 @@
 package com.flashforge.campaign.infrastructure;
 
 import java.math.BigDecimal;
+import java.sql.Types;
 import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** Reads of {@code campaign_products} together with their campaign. */
+import com.flashforge.campaign.domain.CampaignOffer;
+
+/** JDBC access to {@code campaign_products}, read together with their campaign. */
 @Repository
 public class CampaignOfferRepository {
 
@@ -31,5 +34,21 @@ public class CampaignOfferRepository {
                 .param("productId", productId)
                 .query(BigDecimal.class)
                 .optional();
+    }
+
+    /** Adds the product to the campaign or replaces its terms; joins the caller's transaction. */
+    public void put(CampaignOffer offer) {
+        jdbcClient.sql("""
+                        INSERT INTO campaign_products (campaign_id, product_id, sale_price, max_quantity_per_customer)
+                        VALUES (:campaignId, :productId, :salePrice, :maxQuantityPerCustomer)
+                        ON CONFLICT (campaign_id, product_id) DO UPDATE
+                           SET sale_price = EXCLUDED.sale_price,
+                               max_quantity_per_customer = EXCLUDED.max_quantity_per_customer
+                        """)
+                .param("campaignId", offer.campaignId())
+                .param("productId", offer.productId())
+                .param("salePrice", offer.salePrice())
+                .param("maxQuantityPerCustomer", offer.maxQuantityPerCustomer(), Types.INTEGER)
+                .update();
     }
 }

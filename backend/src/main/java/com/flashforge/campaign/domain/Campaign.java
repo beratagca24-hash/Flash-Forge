@@ -89,6 +89,16 @@ public class Campaign {
         status = CampaignStatus.ENDED;
     }
 
+    /**
+     * Products and their prices can be changed until the campaign has ended (stored {@code ENDED} or past
+     * {@code ends_at}). @param now the database clock
+     */
+    public void requireOffersChangeable(Instant now) {
+        if (effectiveStatus(now) == EffectiveStatus.ENDED) {
+            throw new InvalidCampaignTransitionException("The campaign has ended; its products cannot be changed.");
+        }
+    }
+
     /** @param now the database clock */
     public EffectiveStatus effectiveStatus(Instant now) {
         return switch (status) {

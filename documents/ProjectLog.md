@@ -541,6 +541,28 @@ Yalnızca dokümantasyon değişikliği. Kod, SQL migration veya Git işlemi yap
 
 ---
 
+## 2026-12-22 — CAM-002: Kampanya ürün fiyatı ve limiti
+
+### Görevler
+- `CAM-002` — Status: TODO → DONE
+  - Yapılan: `PUT /admin/campaigns/{campaignId}/products/{productId}` (ekler veya fiyatı ve limiti değiştirir); `CampaignOffer` (kurallar), `CampaignOfferAdministration`, `CampaignOfferRepository.put` (JDBC upsert); `catalog.application.ProductPrices.lockUnitPrice`; `V10` (`ck_campaign_products_sale_price_positive`); `flashforge.campaign.customer-limit.enabled: false`.
+  - Doğrulama: `./mvnw -B clean verify`; 65 unit + 174 integration testi. Yeni testler: `CampaignOfferTest` (C-10/C-11 uygulama kısmı, Q-05, Q-06), `CampaignOfferIT` (C-10, C-11, Q-05 API, Q-06, bitmiş kampanya 409, 404'ler, ADMIN ve CSRF, C-12'nin iki eşzamanlı yönü). `SchemaConstraintsIT` yeni kısıt adıyla 0 ve negatif değeri test eder. `CampaignOfferIT` ayrıca 3 kez tekrar çalıştırıldı, hepsi geçti.
+
+### Kararlar
+- **Kilit sırası:** kampanya satırı, sonra ürün satırı (`FOR UPDATE`); fiyatlar ancak iki kilit alındıktan sonra karşılaştırılır. Ürün fiyatı güncellemesi (CAT-001) yalnızca ürün satırını kilitler, kampanya satırını kilitlemez; döngüsel bekleme oluşmaz.
+- **C-12 kanıtı:** testte ayrı bir bağlantı ürün satırını kilitleyip fiyatı düşürür (veya kampanya fiyatı ekler); istek kilidi beklerken (`pg_stat_activity`) bağlantı commit eder; istek commit edilmiş değeri görüp `400` döner. İki yönde de `sale_price > unit_price` hiç oluşmaz.
+- Kampanya fiyatı, kampanya bitene kadar (`ENDED` veya `ends_at` geçmiş) değiştirilebilir; `PUBLISHED` dahil (C-13 bunu öngörür). Bitmiş kampanyaya yazım `409 CAMPAIGN_INVALID_TRANSITION` (varsayım; doküman bu durumu tanımlamıyordu).
+- Yanıt her zaman `200`'dür (ekleme ve değiştirme ayrılmaz); `salePrice` string'dir. Gövde `ApiSpecification.md` §5.3'te.
+- `catalog` ve `campaign` modülleri artık birbirinin `application` katmanını kullanır (fiyat kuralı iki tabloyu karşılaştırır). Bean döngüsü yoktur: `ProductPrices` yalnızca `ProductRepository`'ye bağlıdır.
+- Bir test beklentisi yanlıştı: oturumsuz `PUT`, CSRF filtresi kimlik kontrolünden önce çalıştığı için `401` değil `403` alır. Test, admin oturumu açıkken CSRF başlığı olmadan gönderilen isteği (`403 CSRF_TOKEN_INVALID`) sınayacak şekilde düzeltildi; oturumsuz erişim `SecurityIT`'te zaten test edilir.
+
+### Sınırlar
+- Kampanyadan ürün çıkarma endpoint'i yoktur (dokümanda tanımlı değil).
+- Ürünün `INACTIVE` olması kampanyaya eklemeyi engellemez; satın alınabilirlik RES-001'de kontrol edilir.
+- C-13 (fiyat snapshot'ı) RES-001'de doğrulanır.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

@@ -147,7 +147,8 @@ Flash-Forge/
 │   │       ├── V6__create_outbox_events.sql                # Outbox olayları
 │   │       ├── V7__create_audit_logs.sql                   # Denetim kayıtları
 │   │       ├── V8__set_products_updated_at.sql             # Ürün güncelleme zamanı trigger'ı
-│   │       └── V9__set_campaigns_updated_at.sql            # Kampanya güncelleme zamanı trigger'ı
+│   │       ├── V9__set_campaigns_updated_at.sql            # Kampanya güncelleme zamanı trigger'ı
+│   │       └── V10__require_positive_sale_price.sql        # Kampanya fiyatı sıfırdan büyük olmalı
 │   ├── src/test/java/com/flashforge/
 │   │   ├── ApplicationStartupIT.java         # Açılış, migration ve health testleri
 │   │   ├── inventory/application/            # Servis (unit, IT) ve eşzamanlılık testleri

@@ -61,6 +61,10 @@ flashforge:
       connection-timeout: 2000
       schema: payment_simulator
       connection-init-sql: "SET statement_timeout = '2s'; SET idle_in_transaction_session_timeout = '30s'"
+  campaign:
+    # Per-customer limit (CAM-003). While false, the admin API rejects a filled maxQuantityPerCustomer.
+    customer-limit:
+      enabled: false
 
 logging:
   pattern:

@@ -167,13 +167,15 @@ class SchemaConstraintsIT extends PostgresIntegrationTest {
         assertThatCode(() -> insertCampaignProduct(campaignId, productId, "10.00", null)).doesNotThrowAnyException();
     }
 
-    @Test
-    void campaignProductsRejectNegativeSalePrice() {
+    /** C-10 (database part): V10 tightened V2's {@code >= 0} to {@code > 0}. */
+    @ParameterizedTest
+    @ValueSource(strings = {"0.00", "-1.00"})
+    void campaignProductsRejectNonPositiveSalePrice(String salePrice) {
         UUID campaignId = testData.createDraftCampaign();
         UUID productId = testData.createProduct();
 
-        assertViolates("ck_campaign_products_sale_price_non_negative",
-                () -> insertCampaignProduct(campaignId, productId, "-1.00", null));
+        assertViolates("ck_campaign_products_sale_price_positive",
+                () -> insertCampaignProduct(campaignId, productId, salePrice, null));
     }
 
     @Test

@@ -105,7 +105,7 @@ erDiagram
 |---|---|---|
 | `campaign_id` | UUID FK → campaigns NOT NULL | |
 | `product_id` | UUID FK → products NOT NULL | |
-| `sale_price` | NUMERIC(12,2) NOT NULL | `CHECK (sale_price >= 0)` |
+| `sale_price` | NUMERIC(12,2) NOT NULL | `CHECK (sale_price > 0)` (`V10`; `V2`'de `>= 0` idi) |
 | `max_quantity_per_customer` | INTEGER NULL | `CHECK (max_quantity_per_customer IS NULL OR max_quantity_per_customer > 0)` |
 | `created_at` | TIMESTAMPTZ NOT NULL | |
 
@@ -523,6 +523,7 @@ Tam liste ve kilit sırası `Architecture.md` §6.0 ve §8'dedir.
 | `V7__create_audit_logs.sql` | `audit_logs` | Testcontainers'ta doğrulandı |
 | `V8__set_products_updated_at.sql` | `products.updated_at`'i DB saatiyle güncelleyen trigger (JPA bu kolonu yazmaz) | Testcontainers'ta doğrulandı |
 | `V9__set_campaigns_updated_at.sql` | `campaigns.updated_at`'i DB saatiyle güncelleyen trigger (V8'deki `set_updated_at()` fonksiyonunu kullanır) | Testcontainers'ta doğrulandı |
+| `V10__require_positive_sale_price.sql` | `campaign_products.sale_price` kısıtını `>= 0`'dan `> 0`'a çevirir (`ck_campaign_products_sale_price_positive`) | Testcontainers'ta doğrulandı |
 
 **Demo seed (DB-012):** `demo` profili açıksa uygulama açılışta `customer@flashforge.local` ve `admin@flashforge.local` hesaplarını oluşturur. Parolalar `FLASHFORGE_DEMO_CUSTOMER_PASSWORD` ve `FLASHFORGE_DEMO_ADMIN_PASSWORD` değişkenlerinden okunur; var olan hesap değiştirilmez.
 

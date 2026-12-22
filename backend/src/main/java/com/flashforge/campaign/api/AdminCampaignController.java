@@ -1,5 +1,6 @@
 package com.flashforge.campaign.api;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Instant;
 import java.util.UUID;
@@ -8,24 +9,31 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.flashforge.campaign.application.CampaignAdministration;
 import com.flashforge.campaign.application.CampaignAdministration.CampaignView;
+import com.flashforge.campaign.application.CampaignOfferAdministration;
+import com.flashforge.campaign.domain.CampaignOffer;
 import com.flashforge.shared.transaction.TransientDbRetryExecutor;
 
-/** Campaign lifecycle endpoints of the admin API ({@code ApiSpecification.md} §5). */
+/** Campaign endpoints of the admin API ({@code ApiSpecification.md} §5): lifecycle and product terms. */
 @RestController
 @RequestMapping("/api/v1/admin/campaigns")
 class AdminCampaignController {
 
     private final CampaignAdministration administration;
+    private final CampaignOfferAdministration offerAdministration;
     private final TransientDbRetryExecutor retryExecutor;
 
-    AdminCampaignController(CampaignAdministration administration, TransientDbRetryExecutor retryExecutor) {
+    AdminCampaignController(CampaignAdministration administration, CampaignOfferAdministration offerAdministration,
+            TransientDbRetryExecutor retryExecutor) {
         this.administration = administration;
+        this.offerAdministration = offerAdministration;
         this.retryExecutor = retryExecutor;
     }
 
@@ -50,6 +58,24 @@ class AdminCampaignController {
     @PostMapping("/{campaignId}/end")
     CampaignView end(@PathVariable UUID campaignId) {
         return retryExecutor.call(() -> administration.end(campaignId));
+    }
+
+    /** Adds the product to the campaign or replaces its price and limit (CAM-002). */
+    @PutMapping("/{campaignId}/products/{productId}")
+    OfferResponse putProduct(@PathVariable UUID campaignId, @PathVariable UUID productId,
+            @RequestBody OfferRequest request) {
+        CampaignOffer offer = retryExecutor.call(() -> offerAdministration.put(campaignId, productId,
+                request.salePrice(), request.maxQuantityPerCustomer()));
+        return new OfferResponse(offer.campaignId(), offer.productId(), offer.salePrice(),
+                offer.maxQuantityPerCustomer());
+    }
+
+    record OfferRequest(BigDecimal salePrice, Integer maxQuantityPerCustomer) {
+    }
+
+    /** {@code salePrice} is a string, as all money amounts are ({@code "899.90"}). */
+    record OfferResponse(UUID campaignId, UUID productId,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal salePrice, Integer maxQuantityPerCustomer) {
     }
 
     /** Times are ISO-8601 instants, such as {@code 2026-12-24T09:00:00Z}. */

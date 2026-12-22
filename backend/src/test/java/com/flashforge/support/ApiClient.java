@@ -47,6 +47,16 @@ public final class ApiClient implements AutoCloseable {
         return send("PATCH", path, json);
     }
 
+    public HttpResponse<String> put(String path, String json) {
+        return send("PUT", path, json);
+    }
+
+    /** As {@link #put}, without the CSRF header. */
+    public HttpResponse<String> putWithoutCsrf(String path, String json) {
+        return execute(builder(path).header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString(json)));
+    }
+
     /** As {@link #post}, without the CSRF header. */
     public HttpResponse<String> postWithoutCsrf(String path, String json) {
         return execute(builder(path).header("Content-Type", "application/json")
