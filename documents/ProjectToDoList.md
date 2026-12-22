@@ -110,11 +110,11 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
     - Durum `CHECK` kısıtı `Architecture.md` §6.0 ile birebir aynı.
     - `reservation_items(reservation_id)` UNIQUE; `quantity >= 1` (V-10); `unit_price > 0`.
     - `ACTIVE` partial expiry index'i.
-- [ ] **DB-006 — Order ve order item tablolarını oluştur**
-  - Priority: P0 | Status: TODO | Dependencies: DB-005, DB-012
+- [x] **DB-006 — Order ve order item tablolarını oluştur**
+  - Priority: P0 | Status: DONE (22.12.2026): `V12` migration; durum `CHECK`'i §6.0 ile aynı, `UNIQUE (reservation_id)` ve `UNIQUE (order_number)`, sahiplik bileşik FK'si `(reservation_id, customer_id)`, `line_total = unit_price * quantity`; `OrderSchemaIT` (35 test) geçti; `./mvnw verify` başarılı | Dependencies: DB-005, DB-012
   - Kabul kriterleri: `reservation_id` UNIQUE; `customer_id NOT NULL FK users`; durum `CHECK` kısıtı §6.0 ile birebir; fiyat snapshot'ları korunur.
-- [ ] **DB-007 — Payment attempt tablosunu oluştur**
-  - Priority: P0 | Status: TODO | Dependencies: DB-006
+- [x] **DB-007 — Payment attempt tablosunu oluştur**
+  - Priority: P0 | Status: DONE (22.12.2026): `V13` migration; §3.9 `CHECK`'leri, lease ve gönderim alanları, `UNIQUE (order_id, attempt_number)`, dört partial index (`UNKNOWN` claim/overdue, T6', gönderilmemiş); `PaymentAttemptSchemaIT` (43 test) geçti; `./mvnw verify` başarılı | Dependencies: DB-006
   - Kabul kriterleri:
     - `PENDING/UNKNOWN/SUCCEEDED/FAILED/VOIDED` durumları.
     - Mutabakat alanları, lease alanları (`locked_by`, `locked_at`, `locked_until`) ve `correlation_id`.
@@ -139,8 +139,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 - [x] **DB-012 — Users ve Spring Session tablolarını oluştur** *(yeni — F-05)*
   - Priority: P0 | Status: DONE (21.12.2026): `V4` migration (`users`, Spring Session JDBC 4.2.0 şeması), `initialize-schema: never`, `demo` profilinde seed; `./mvnw clean verify` başarılı | Dependencies: DB-001, DB-002, SEC-001
   - Kabul kriterleri: `users` tablosu (`DatabaseDesign.md` §3.14); kullanılan sürüme uygun Spring Session JDBC şeması Flyway'de; `initialize-schema` kapalı; demo kullanıcı seed mekanizması migration'dan ayrı.
-- [ ] **DB-013 — Ödeme simülatörü şemasını oluştur** *(yeni — F-03)*
-  - Priority: P0 | Status: TODO | Dependencies: DB-002, PL-004
+- [x] **DB-013 — Ödeme simülatörü şemasını oluştur** *(yeni — F-03)*
+  - Priority: P0 | Status: DONE (22.12.2026): `V14` migration; `payment_simulator` şeması, `simulated_payments` (`authorize_calls` dahil), `scenario_overrides`; çekirdeğe FK yok; tablolar simülatör havuzundan şemasız adla erişilebilir; `PaymentSimulatorSchemaIT` (31 test) geçti; `./mvnw verify` başarılı | Dependencies: DB-002, PL-004
   - Kabul kriterleri: `payment_simulator` şeması, `simulated_payments` (`authorize_calls` gözlem sayacı dahil) ve `scenario_overrides` tabloları (`DatabaseDesign.md` §3.16); çekirdek tablolara FK yok.
 
 ## 5. Catalog ve Campaign

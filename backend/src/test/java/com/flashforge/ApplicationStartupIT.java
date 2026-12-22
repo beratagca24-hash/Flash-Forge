@@ -39,7 +39,8 @@ class ApplicationStartupIT extends PostgresIntegrationTest {
                 .query(Long.class)
                 .single();
 
-        assertThat(appliedVersions).containsExactly("2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
+        assertThat(appliedVersions).containsExactly("2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13",
+                "14");
         assertThat(failedMigrations).isZero();
     }
 
@@ -54,8 +55,8 @@ class ApplicationStartupIT extends PostgresIntegrationTest {
                 .query(String.class)
                 .list();
 
-        assertThat(tables).containsExactly("audit_logs", "campaign_products", "campaigns", "idempotency_records", "inventory", "outbox_events", "products",
-                "reservation_items", "reservations",
+        assertThat(tables).containsExactly("audit_logs", "campaign_products", "campaigns", "idempotency_records", "inventory",
+                "order_items", "orders", "outbox_events", "payment_attempts", "products", "reservation_items", "reservations",
                 "spring_session", "spring_session_attributes", "users");
     }
 

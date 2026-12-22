@@ -423,7 +423,7 @@ SET reconcile_attempts = reconcile_attempts + 1,
         ELSE clock_timestamp() + :voidRetryDelay          -- jitter(5 dk)
     END,
     last_reconcile_error = :error,
-    locked_by = NULL, locked_until = NULL, updated_at = clock_timestamp()
+    locked_by = NULL, locked_at = NULL, locked_until = NULL, updated_at = clock_timestamp()
 WHERE id = :id AND status = 'UNKNOWN' AND locked_by = :leaseToken;
 ```
 

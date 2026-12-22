@@ -725,6 +725,44 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-22 — Phase 3 A aşaması: DB-006, DB-007, DB-013 (şema)
+
+### Görevler
+- `DB-006` — Status: TODO → DONE
+  - Yapılan: `V12__create_orders.sql` (`orders`, `order_items`; `reservations`'a `uq_reservations_id_customer`).
+  - Doğrulama: `OrderSchemaIT` (35 test): durum seti, `uq_orders_reservation`, `uq_orders_order_number`, `fk_orders_reservation` (olmayan rezervasyon ve başka müşterinin rezervasyonu), RESTRICT silme, `total_amount > 0`, para birimi biçimi, `updated_at` trigger'ı, item miktar/fiyat/`line_total` kısıtları, item FK'leri, müşteri listesi index'i.
+- `DB-007` — Status: TODO → DONE
+  - Yapılan: `V13__create_payment_attempts.sql`.
+  - Doğrulama: `PaymentAttemptSchemaIT` (43 test): beş durum, `UNIQUE (order_id, attempt_number)`, FK/RESTRICT, `attempt_number`, `provider`, tutar ve para birimi, `failure_code` (iki yönlü), `UNKNOWN` zamanlaması, lease bütünlüğü ve yalnızca `UNKNOWN`'da lease, gönderilmemiş attempt'in `PENDING` dışına çıkamaması, gönderim sayacı tutarlılığı, negatif sayaçlar, §6.3'teki D0 ifadesi (ilk zaman korunur, sayaç artar), terminal geçişte lease'in aynı ifadede temizlenmesi, dört partial index'in koşulları.
+- `DB-013` — Status: TODO → DONE
+  - Yapılan: `V14__create_payment_simulator_schema.sql` (`payment_simulator` şeması, `simulated_payments`, `scenario_overrides`, şemanın kendi `set_updated_at()` fonksiyonu).
+  - Doğrulama: `PaymentSimulatorSchemaIT` (31 test, yazımlar simülatör havuzundan şemasız tablo adlarıyla): tablolar yalnızca `payment_simulator`'da, FK yok, trigger fonksiyonu kendi şemasında; durum seti (`NOT_FOUND` saklanamaz); §3.16'daki `authorize` upsert'i tek satır ve ilk kararı korur (`authorize_calls = 2`); §6.7'deki `void` tombstone oluşturur ve kesinleşmiş sonucu değiştirmez; tutar/para birimi/tombstone/`failure_code`/sayaç kısıtları; senaryo sonucu ve kodu.
+- Ortak: `PostgresIntegrationTest` yeni beş tabloyu da `TRUNCATE` eder (simülatör tabloları şema adıyla). `ApplicationStartupIT` V12–V14'ü ve yeni çekirdek tabloları bekler.
+- Toplam doğrulama: `./mvnw -q verify`; 127 unit + 399 integration testi, 0 hata (başlangıç: 127 + 290; +109 şema testi). İlk koşuda 1 test, test verisindeki 17 karakterlik bir durum değeri `VARCHAR(16)`'ya sığmadığı için `CHECK`'e ulaşmadan başarısız oldu; değer düzeltildi ve tam `verify` yeniden çalıştırıldı.
+
+### Kararlar
+- Tasarıma eklenenler (belge açık bıraktığı veya v0.5 sonrası kararlarla eski kaldığı için; `DatabaseDesign.md` §3.7–§3.9, §3.16'ya yazıldı):
+  - `orders.customer_id = reservations.customer_id`, `(reservation_id, customer_id)` bileşik FK'si ile DB'de zorlanır. Bunun için `reservations`'a `UNIQUE (id, customer_id)` eklendi (T1 yazımında bir index daha; tablo henüz üretimde değil).
+  - `orders.total_amount > 0` (§3.7'de `>= 0` yazıyordu; `sale_price > 0` ve `quantity >= 1` kararlarından sonra sıfır toplam yalnızca hata olabilir). `order_items.unit_price > 0` ve `line_total = unit_price * quantity`.
+  - `payment_attempts`: `failure_code` kuralı iki yönlü (`FAILED` ⇔ kod var), lease yalnızca `UNKNOWN`'da, `attempt_number >= 1`, `provider IN ('SIMULATED')`, `amount > 0`, para birimi biçimi, sayaçlar negatif olamaz.
+  - Simülatör: tutar ve para birimi birlikte; tutarsız satır yalnızca `VOIDED` tombstone; `failure_code` iki yönlü; `scenario_overrides.failure_code` yalnızca `FAIL` ile.
+- `payment_simulator` şeması migration'da `CREATE SCHEMA IF NOT EXISTS` ile oluşturulur; `spring.flyway.schemas` değişmedi (Flyway listedeki şemaları yalnızca geçmiş tablosu olmayan veritabanında oluşturur; mevcut Compose veritabanı da yükseltilebilir). Simülatör, çekirdeğin `set_updated_at()` fonksiyonunu değil kendi kopyasını kullanır.
+- `order_number` üretimi (sequence vb.) ORD-001'e bırakıldı; şema yalnızca `UNIQUE` ve `VARCHAR(32)` zorlar.
+
+### Sınırlar
+- Yalnızca şema; sipariş ve ödeme use case'leri (ORD-001, PAY-001 – PAY-004) yoktur.
+- `Architecture.md` §6.6'daki R1 SQL'i lease'i bırakırken `locked_at`'i temizlemiyor; bu ifade `ck_payment_attempts_lease_complete` (§3.9'daki tasarım kısıtı) ile reddedilir (`PaymentAttemptSchemaIT.releasingALeaseClearsLockedAtToo`). PAY-003 üç alanı birlikte `NULL` yapmalıdır; `Architecture.md` düzeltmesi bu görevin kapsamı dışında; Orchestrator'a bildirildi.
+- Index'lerin `EXPLAIN` ile doğrulanması DB-011'dedir.
+
+---
+
+## 2026-12-22 — Architecture §6.6 R1 SQL düzeltmesi
+
+### Kararlar
+- R1 yeniden zamanlama SQL'i lease'i bırakırken `locked_at`'i temizlemiyordu; bu, `ck_payment_attempts_lease_complete` kısıtını (§3.9, V13) ihlal eder (`PaymentAttemptSchemaIT.releasingALeaseClearsLockedAtToo`). SQL `locked_at = NULL` içerecek şekilde düzeltildi. Davranış değişikliği değil, belge hatası düzeltmesidir.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

@@ -2,7 +2,7 @@
 
 **Doküman durumu:** Taslak / Mantıksal model
 **Sürüm:** 0.5
-**Son güncelleme:** 21.12.2026 (v0.4: `payment_attempts.authorization_started_at`, `authorize_request_count`; iki tabloda `locked_at`; T6' index'i)
+**Son güncelleme:** 21.12.2026 (v0.4: `payment_attempts.authorization_started_at`, `authorize_request_count`; iki tabloda `locked_at`; T6' index'i); 22.12.2026: V12–V14 uygulama kararları (§3.7–§3.9, §3.16, §7.1)
 **Primary database:** PostgreSQL
 
 > Bu belge mantıksal tasarımdır; doğrudan production migration değildir. Kolon tipleri, nullable kuralları, silme davranışları ve index'ler migration yazılmadan önce gözden geçirilir ve integration testlerle doğrulanır. ADR-006–ADR-012'ye dayanan kurallar 21.12.2026 itibarıyla **ACCEPTED**'tır.
@@ -190,13 +190,17 @@ WHERE product_id = :productId
 | `id` | UUID PK | |
 | `order_number` | VARCHAR(32) UNIQUE NOT NULL | Kullanıcıya gösterilen numara |
 | `reservation_id` | UUID UNIQUE FK → reservations NOT NULL | |
-| `customer_id` | UUID FK → users NOT NULL | Rezervasyonun `customer_id` değeriyle aynıdır |
+| `customer_id` | UUID FK → users NOT NULL | Rezervasyonun `customer_id` değeriyle aynıdır; `(reservation_id, customer_id)` bileşik FK'si ile zorlanır (`V12`) |
 | `status` | VARCHAR(20) NOT NULL | `CHECK (status IN ('PENDING_PAYMENT','CONFIRMED','PAYMENT_FAILED'))` |
-| `total_amount` | NUMERIC(12,2) NOT NULL | `CHECK (total_amount >= 0)` |
+| `total_amount` | NUMERIC(12,2) NOT NULL | `CHECK (total_amount > 0)` (`V12`; satırlar `quantity >= 1` ve `unit_price > 0` olduğu için sıfır toplam her zaman hatadır) |
 | `currency` | CHAR(3) NOT NULL | |
 | `created_at`, `updated_at` | TIMESTAMPTZ NOT NULL | |
 
 MVP'de sipariş iptali yoktur.
+
+- **Sahiplik kısıtı (DB-006, 22.12.2026):** `fk_orders_reservation` = `FOREIGN KEY (reservation_id, customer_id) REFERENCES reservations (id, customer_id)`. Hedefi `V12`'nin `reservations` tablosuna eklediği `uq_reservations_id_customer UNIQUE (id, customer_id)` kısıtıdır. Başka müşterinin rezervasyonuna sipariş yazılamaz.
+- `order_number` üretimi (format `FF-2026-000001`, `ApiSpecification.md`) ORD-001'e aittir; gerekirse sequence ayrı bir migration ile eklenir.
+- `orders.total_amount = Σ order_items.line_total` ve para biriminin rezervasyon snapshot'ıyla aynı olması tablolar arası kurallardır; uygulamada (T2) sağlanır.
 
 ### 3.8 `order_items`
 
@@ -206,8 +210,8 @@ MVP'de sipariş iptali yoktur.
 | `order_id` | UUID FK → orders NOT NULL | |
 | `product_id` | UUID FK → products NOT NULL | |
 | `quantity` | INTEGER NOT NULL | `CHECK (quantity >= 1)` |
-| `unit_price` | NUMERIC(12,2) NOT NULL | Rezervasyon snapshot'ından kopyalanır |
-| `line_total` | NUMERIC(12,2) NOT NULL | |
+| `unit_price` | NUMERIC(12,2) NOT NULL | Rezervasyon snapshot'ından kopyalanır; `CHECK (unit_price > 0)` |
+| `line_total` | NUMERIC(12,2) NOT NULL | `CHECK (line_total = unit_price * quantity)` (NUMERIC × INTEGER yuvarlamaz) |
 
 ### 3.9 `payment_attempts`
 
@@ -240,6 +244,20 @@ CHECK (status <> 'FAILED' OR failure_code IS NOT NULL)
 CHECK (status = 'PENDING' OR authorization_started_at IS NOT NULL)        -- gönderilmemiş attempt PENDING dışına çıkamaz
 CHECK ((authorization_started_at IS NULL) = (authorize_request_count = 0))
 ```
+
+**`V13`'te tasarıma eklenen kısıtlar (DB-007, 22.12.2026):**
+
+```sql
+CHECK ((status = 'FAILED') = (failure_code IS NOT NULL))   -- yukarıdaki tek yönlü kuralın yerine; "yalnızca FAILED" + "VOIDED'da NULL"
+CHECK (locked_by IS NULL OR status = 'UNKNOWN')            -- lease yalnızca mutabakatta; terminal geçiş lease'i aynı ifadede temizler
+CHECK (attempt_number >= 1)
+CHECK (provider IN ('SIMULATED'))                          -- yeni sağlayıcı yeni migration ile
+CHECK (amount > 0)
+CHECK (currency ~ '^[A-Z]{3}$')
+CHECK (authorize_request_count >= 0), CHECK (reconcile_attempts >= 0)
+```
+
+- Lease bırakılırken üç alan birlikte `NULL` yapılır (`locked_by`, `locked_at`, `locked_until`); yalnızca ikisini temizleyen bir UPDATE `ck_payment_attempts_lease_complete` ile reddedilir (`PaymentAttemptSchemaIT`).
 
 - `VOIDED` durumunda `failure_code` NULL'dur.
 - Terminal geçişler (T4, T5, T7) lease alanlarını temizler.
@@ -391,7 +409,7 @@ WHERE q.held_quantity + EXCLUDED.held_quantity <= :limit;
 | `status` | VARCHAR(16) NOT NULL | `CHECK (status IN ('PENDING','SUCCEEDED','FAILED','VOIDED'))` |
 | `amount` | NUMERIC(12,2) NULL | Void tombstone'unda NULL |
 | `currency` | CHAR(3) NULL | Void tombstone'unda NULL |
-| `failure_code` | VARCHAR(64) NULL | |
+| `failure_code` | VARCHAR(64) NULL | Yalnızca `FAILED` |
 | `authorize_calls` | INTEGER NOT NULL DEFAULT 0 | Bu ID için alınan `authorize` isteği sayısı; yalnızca gözlem/test içindir, kararı etkilemez (ADR-008 §5a). Tombstone'da 0 ile başlar |
 | `created_at`, `updated_at` | TIMESTAMPTZ NOT NULL | |
 
@@ -407,6 +425,13 @@ WHERE q.held_quantity + EXCLUDED.held_quantity <= :limit;
 
 Bu şemaya yalnızca simülatörün kendi bağlantı havuzu yazar. Atomik işlemlerin SQL'i `Architecture.md` §6.7'dedir.
 
+**`V14` uygulama kararları (DB-013, 22.12.2026):**
+
+- Şema migration içinde `CREATE SCHEMA IF NOT EXISTS payment_simulator` ile oluşturulur; `spring.flyway.schemas` listesine eklenmedi. Flyway bu listedeki şemaları yalnızca geçmiş tablosu olmayan veritabanında oluşturur; mevcut Compose veritabanında şema oluşmazdı. Flyway geçmiş tablosu `flashforge` şemasında kalır.
+- `simulated_payments` kısıtları: `(amount IS NULL) = (currency IS NULL)`, `amount IS NOT NULL OR status = 'VOIDED'` (tombstone yalnızca `VOIDED`), `amount > 0`, para birimi biçimi, `(status = 'FAILED') = (failure_code IS NOT NULL)`, `authorize_calls >= 0`.
+- `scenario_overrides` kısıtları: `outcome IN ('SUCCEED','FAIL','HOLD')`, `failure_code IS NULL OR outcome = 'FAIL'`. `FAIL` + `NULL` kod tasarımda serbest bırakıldığı için izinlidir; o durumda kaydedilecek kodu PAY-001 belirler.
+- `updated_at` trigger'ı şemanın kendi `payment_simulator.set_updated_at()` fonksiyonunu kullanır; çekirdek şemaya FK veya ortak nesne bağımlılığı yoktur.
+
 ## 4. Index ve constraint'ler
 
 | Index | Amaç |
@@ -419,6 +444,8 @@ Bu şemaya yalnızca simülatörün kendi bağlantı havuzu yazar. Atomik işlem
 | `reservation_items(reservation_id)` UNIQUE | MVP tek ürün |
 | `orders(order_number)` UNIQUE, `orders(reservation_id)` UNIQUE | |
 | `orders(customer_id, created_at DESC)` | Müşteri sipariş listesi |
+| `reservations(id, customer_id)` UNIQUE | `orders` sahiplik FK'sinin hedefi (`V12`) |
+| `order_items(order_id)`, `order_items(product_id)` | FK aramaları ve RESTRICT kontrolleri (`V12`) |
 | `payment_attempts(order_id, attempt_number)` UNIQUE | |
 | `payment_attempts(next_reconcile_at) WHERE status = 'UNKNOWN'` | Mutabakat claim'i |
 | `payment_attempts(reconcile_deadline_at) WHERE status = 'UNKNOWN'` | Overdue sorgusu ve metrik |
@@ -511,7 +538,7 @@ Tam liste ve kilit sırası `Architecture.md` §6.0 ve §8'dedir.
 - Seed/demo verisi (demo kullanıcıları dahil) migration'dan ayrı bir mekanizmayla yüklenir.
 - Büyük tablo değişiklikleri ve kilit etkileri ayrıca değerlendirilir.
 
-### 7.1 Uygulama durumu (21.12.2026)
+### 7.1 Uygulama durumu (22.12.2026)
 
 | Flyway dosyası | İçerik | Durum |
 |---|---|---|
@@ -525,12 +552,15 @@ Tam liste ve kilit sırası `Architecture.md` §6.0 ve §8'dedir.
 | `V9__set_campaigns_updated_at.sql` | `campaigns.updated_at`'i DB saatiyle güncelleyen trigger (V8'deki `set_updated_at()` fonksiyonunu kullanır) | Testcontainers'ta doğrulandı |
 | `V10__require_positive_sale_price.sql` | `campaign_products.sale_price` kısıtını `>= 0`'dan `> 0`'a çevirir (`ck_campaign_products_sale_price_positive`) | Testcontainers'ta doğrulandı |
 | `V11__create_reservations.sql` | `reservations`, `reservation_items`; `updated_at` trigger'ı (V8 fonksiyonu) | Testcontainers'ta doğrulandı |
+| `V12__create_orders.sql` | `orders`, `order_items`; `reservations`'a `uq_reservations_id_customer` (sahiplik FK'sinin hedefi); `updated_at` trigger'ı | Testcontainers'ta doğrulandı |
+| `V13__create_payment_attempts.sql` | `payment_attempts`; dört partial index (mutabakat claim'i, overdue, T6', gönderilmemiş attempt); `updated_at` trigger'ı | Testcontainers'ta doğrulandı |
+| `V14__create_payment_simulator_schema.sql` | `payment_simulator` şeması, `simulated_payments`, `scenario_overrides`; şemanın kendi `set_updated_at()` fonksiyonu | Testcontainers'ta doğrulandı |
 
 **Demo seed (DB-012):** `demo` profili açıksa uygulama açılışta `customer@flashforge.local` ve `admin@flashforge.local` hesaplarını oluşturur. Parolalar `FLASHFORGE_DEMO_CUSTOMER_PASSWORD` ve `FLASHFORGE_DEMO_ADMIN_PASSWORD` değişkenlerinden okunur; var olan hesap değiştirilmez.
 
 Testcontainers ve Docker Compose üzerindeki PostgreSQL 18.7'de doğrulandı.
 
 - **Şema adı.** Tablolar `flashforge` şemasındadır. Flyway şemayı kendisi oluşturur (`spring.flyway.schemas`, `default-schema`). Uygulama bağlantıları da bu şemayı kullanır (Hikari `schema`).
-- **Kısıt adları.** İsimlendirme `pk_`, `fk_`, `uq_`, `ck_` önekleriyle yapıldı; integration testler hataları kısıt adıyla doğrular.
+- **Kısıt adları.** İsimlendirme `pk_`, `fk_`, `uq_`, `ck_`, `ix_` önekleriyle yapıldı; integration testler hataları kısıt adıyla doğrular.
 - **Tasarıma eklenen tek kural.** Para birimi kolonu `currency ~ '^[A-Z]{3}$'` kontrolünü taşır (`ck_products_currency_iso4217`). Bu kural, §3.1'deki "ISO 4217" notunun biçim kısmını uygular. Geçerli kod listesi uygulama katmanında denetlenir.
 - **Sürüm numaraları.** `V1` kullanılmadı ve ayrılmış değildir. DB-012'nin `users` ve Spring Session migration'ı `V4` veya o tarihte sıradaki en yüksek sürüm olacaktır. Bunun için mevcut veritabanlarının sıfırlanması gerekmez. `V2` dosyasının başındaki "Version 1 is reserved" yorumu geçersizdir; uygulanmış migration değiştirilmediği için (checksum) yerinde bırakıldı.
