@@ -15,9 +15,10 @@ import org.springframework.test.context.TestPropertySource;
 import com.flashforge.support.PostgresIntegrationTest;
 
 /**
- * The production wiring of the schedules (RES-004, OPS-006): with the workers enabled, as outside the test
- * profile, the application starts both {@link PeriodicWorker}s on the worker scheduler, and they act on their own
- * — an expired reservation is expired and an expired idempotency record deleted, with nobody calling a round.
+ * The production wiring of the schedules (RES-004, OPS-006, OUT-002): with the workers enabled, as outside the test
+ * profile, the application starts its {@link PeriodicWorker}s on the worker scheduler, and they act on their own
+ * — an expired reservation is expired, an expired idempotency record deleted, and the outbox events of both the
+ * reservation and its expiry are dispatched (no handler → {@code PROCESSED}), with nobody calling a round.
  * Short intervals keep the test fast; the outcome is awaited, not slept for. The context is closed afterwards, so
  * its schedules stop instead of polling for the rest of the test run.
  */
@@ -26,7 +27,9 @@ import com.flashforge.support.PostgresIntegrationTest;
         "flashforge.reservation.expiry.enabled=true",
         "flashforge.reservation.expiry.interval=100ms",
         "flashforge.idempotency.cleanup.enabled=true",
-        "flashforge.idempotency.cleanup.interval=100ms"})
+        "flashforge.idempotency.cleanup.interval=100ms",
+        "flashforge.outbox.dispatcher.enabled=true",
+        "flashforge.outbox.dispatcher.interval=100ms"})
 class ScheduledWorkersIT extends PostgresIntegrationTest {
 
     @Autowired
@@ -35,10 +38,14 @@ class ScheduledWorkersIT extends PostgresIntegrationTest {
     @Autowired
     private PeriodicWorker idempotencyCleanupSchedule;
 
+    @Autowired
+    private PeriodicWorker outboxDispatcherSchedule;
+
     @Test
-    void bothWorkersRunOnTheirScheduleWhenEnabled() {
+    void theWorkersRunOnTheirScheduleWhenEnabled() {
         assertThat(reservationExpirySchedule.isRunning()).isTrue();
         assertThat(idempotencyCleanupSchedule.isRunning()).isTrue();
+        assertThat(outboxDispatcherSchedule.isRunning()).isTrue();
         UUID customerId = testData.createUser();
         UUID productId = testData.createProductWithStock(5, 2);
         UUID campaignId = testData.createActiveCampaign(productId, new BigDecimal("99.90"));
@@ -72,5 +79,13 @@ class ScheduledWorkersIT extends PostgresIntegrationTest {
                         SELECT count(*) FROM outbox_events
                          WHERE aggregate_id = :id AND event_type = 'ReservationExpired' AND correlation_id IS NOT NULL
                         """).param("id", reservationId).query(Long.class).single()).isEqualTo(1);
+        jdbcClient.sql("""
+                        INSERT INTO outbox_events (id, aggregate_type, aggregate_id, event_type, schema_version, payload,
+                                                   status)
+                        VALUES (gen_random_uuid(), 'RESERVATION', :id, 'ReservationCreated', 1, '{}'::jsonb, 'PENDING')
+                        """).param("id", reservationId).update();
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(jdbcClient.sql(
+                        "SELECT count(*) FROM outbox_events WHERE aggregate_id = :id AND status = 'PROCESSED'")
+                .param("id", reservationId).query(Long.class).single()).isEqualTo(2));
     }
 }

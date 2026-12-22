@@ -32,7 +32,9 @@ import tools.jackson.databind.json.JsonMapper;
  * RES-001: {@code POST /reservations} against a real PostgreSQL. Validation (V-01 – V-09, C-04), the campaign
  * and product guards in their documented order (C-01 – C-03, C-07 – C-09), idempotency (I-01 – I-05, I-09,
  * I-10, I-15), rollback (D-03), the price snapshot (C-13), the principal rule (A-08) and the
- * {@code ReservationCreated} outbox event of T1 (OUT-001: O-01, O-02, O-18). Concurrency is in
+ * {@code ReservationCreated} outbox event of T1 (OUT-001: O-01, O-02, O-18 as revised for OUT-002 – OUT-004: the
+ * event is written {@code PENDING}; the dispatcher is off in the test profile, its processing is O-09 in
+ * {@code OutboxDispatcherIT}). Concurrency is in
  * {@link ReservationConcurrencyIT} and {@link ReservationOversellingIT}.
  */
 class ReservationIT extends PostgresIntegrationTest {
@@ -296,12 +298,12 @@ class ReservationIT extends PostgresIntegrationTest {
     /**
      * O-01 for T1: the reservation and its {@code ReservationCreated} event are committed together. The event has
      * the reservation as aggregate, the payload of Architecture.md §6.9 and nothing else (no customer data), and
-     * the request's correlation ID. O-18: with no dispatcher (OUT-002) the event stays {@code PENDING}, unattempted
-     * and unprocessed, also after several claim intervals of the future dispatcher (500 ms, §6.8). A replay writes
-     * no second event.
+     * the request's correlation ID. O-18 (revised 22.12.2026): the event is written {@code PENDING}, unattempted and
+     * unprocessed; nothing in the request processes it (the dispatcher, off in the test profile, does that after
+     * the commit: O-09 in {@code OutboxDispatcherIT}). A replay writes no second event.
      */
     @Test
-    void o01o18TheReservationIsCreatedWithOnePendingEvent() throws InterruptedException {
+    void o01o18TheReservationIsCreatedWithOnePendingEvent() {
         HttpResponse<String> response = customer.post(PATH, body(campaignId, productId, "2"),
                 "Idempotency-Key", "key-o01", "X-Correlation-ID", "corr-o01");
         UUID reservationId = reservationId(response);
@@ -311,7 +313,6 @@ class ReservationIT extends PostgresIntegrationTest {
         assertThat(payload).doesNotContain(customerId.toString(), "customer@example.test", "customer", "price",
                 "149.90");
 
-        Thread.sleep(1_500);
         assertThat(reservationId(reserve("key-o01", body(campaignId, productId, "2")))).isEqualTo(reservationId);
         assertThat(count("outbox_events")).isEqualTo(1);
         assertReservationCreatedEvent(reservationId, campaignId, productId, 2, "corr-o01");

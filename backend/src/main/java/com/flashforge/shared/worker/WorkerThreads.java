@@ -12,6 +12,9 @@ import org.springframework.scheduling.concurrent.CustomizableThreadFactory;
  */
 public final class WorkerThreads {
 
+    /** The number of worker scheduler threads (ADR-010 §4); worker settings are checked against it. */
+    public static final int SCHEDULER_THREADS = 4;
+
     private static final ThreadLocal<Boolean> WORKER = new ThreadLocal<>();
 
     private WorkerThreads() {

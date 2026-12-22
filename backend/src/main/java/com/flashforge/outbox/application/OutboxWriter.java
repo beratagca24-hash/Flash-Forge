@@ -25,7 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>The writer never opens a transaction of its own: called without one it fails
  * ({@link Propagation#MANDATORY}) instead of committing an event on its own. The event is {@code PENDING} and due
- * at once; it is processed by the dispatcher (OUT-002, OUT-003). Until then it stays {@code PENDING} (O-18).
+ * at once (O-18); the {@link OutboxDispatcher} processes it after the commit (O-09).
  *
  * <p>In the lock order of {@code Architecture.md} §8 the event is a new row: it is written after the business
  * rows, and waits for no other transaction.

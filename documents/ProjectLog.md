@@ -791,6 +791,38 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-22 — Phase 3 C aşaması: OUT-002, OUT-003, OUT-004 (Outbox dispatcher)
+
+### Görevler
+- `OUT-002` — Status: TODO → DONE
+  - Yapılan: `outbox.application.OutboxDispatcher` (tur: claim → işle → yaz, en fazla `max-per-poll` = 50), `OutboxDispatcherConfiguration` (`PeriodicWorker`, 2 döngü × 500 ms), `OutboxDispatcherProperties`; `OutboxEventRepository`'ye `claimNext` (§6.8 SQL'i + `event_type` filtresi), `markProcessed`, `renewLease`, `scheduleRetry`, `markDeadLetter` (hepsi token koşullu). `shared.worker`: `LeaseTokens` (`<instanceId>:<uuid>`), `WorkerLeaseProperties` (`flashforge.worker.lease` 30 sn, `statement-timeout` 15 sn; ADR-010 §3 kuralı), `PeriodicWorker`'a `parallelism`. Worker havuzunun `statement_timeout`'u artık `${flashforge.worker.statement-timeout}`'tan gelir.
+  - Doğrulama: `OutboxDispatcherIT` (15 test): tek kayıt claim + yeni token + 30 sn lease + `attempt_count` 1; yalnızca vadesi gelmiş olaylar; `max-per-poll`; `SKIP LOCKED` (kilitli olay atlanır, beklenmez); O-04; O-14; O-05 (doğrudan ve iki dispatcher'la, lease kaybı sayacı); O-16'nın outbox kısmı (süresi dolmuş lease canlandırılmaz, başkasının token'ı varken yenileme `0` satır ve transaction geri alınır); sahibin geçerli lease'i yenilemesi. `OutboxDispatcherConcurrencyIT` (O-03): 3 dispatcher bariyerle aynı anda, 300 olay (`@RepeatedTest(5)`) ve tek olay × 20 tur (`@RepeatedTest(5)`); ayrık kümeler, eşzamanlı çift işleme yok, olay başına tek iş etkisi. `OutboxConfigurationTest` (O-17 dahil 14 test), `PeriodicWorkerTest` (paralel döngüler), `ScheduledWorkersIT` (dispatcher kendi zamanlamasıyla olayları `PROCESSED` yapar), `ConnectionPoolsIT` (worker `statement_timeout` = `15s`).
+- `OUT-003` — Status: TODO → DONE
+  - Yapılan: `OutboxEventHandler` (sözleşme), `ClaimedOutboxEvent`, `OutboxEventCompletion` (`markProcessed`/`renewLease`, `MANDATORY`), `OutboxEventHandlerRegistry`, `OutboxHandlerConfiguration` (handler başına lease kuralı), `OutboxLeaseLostException`; `OutboxEventType.handlerRequired()` ve `ofEventName`.
+  - Doğrulama: `OutboxDispatcherIT`: O-09 (katalogda handler'ı olmayan 7 tip `PROCESSED`, `OrderCreated` `PENDING`/`attempt_count = 0`), HTTP rezervasyonunun `ReservationCreated` olayı işlenir, O-11 (isteğin correlation ID'si handler sırasında MDC'de; olmayan olayda yeni ID; tur sonrası MDC boş), tamamlama iş transaction'ıyla birlikte geri alınır, transaction dışı `markProcessed`/`renewLease` reddedilir. `OutboxEventHandlerRegistryTest` (4).
+- `OUT-004` — Status: TODO → DONE
+  - Yapılan: `OutboxRetryPolicy`, `OutboxRetryProperties` (`flashforge.outbox.retry.*`), `NonRetryableOutboxEventException`, `OutboxErrors` (`last_error`), `flashforge_outbox_dead_letter_total` ve `flashforge_worker_lease_lost_total` sayaçları.
+  - Doğrulama: `OutboxRetryIT` (8 test): O-07 (10 sn ± %20, aynı turda yeniden alınmaz, vadesi gelince 2. deneme `PROCESSED`); gecikme büyür ve 5 dk'da kesilir; 10. denemenin hatası → `DEAD_LETTER` + sayaç; claim'de 11. deneme → handler çalışmadan `DEAD_LETTER`; kalıcı hata → hemen `DEAD_LETTER`; tamamlamadan dönen handler → retry; `last_error` 1000 karakter ve DB satır değeri içermez; eski sahibin hata yazımı `0` satır. Unit: `OutboxRetryPolicyTest` (15; jitter uçları 0,8 ve 1,2), `OutboxErrorsTest` (3), `OutboxDispatcherTest` (4).
+- O-18 bilinçli olarak revize edildi: `ReservationIT`, `ReservationExpiryIT` ve `ScheduledWorkersIT`'teki açıklamalar güncellendi; `ReservationIT`'teki `Thread.sleep(1_500)` kaldırıldı (dispatcher test profilinde kapalı olduğundan bir şey kanıtlamıyordu). Beklentiler değişmedi: olay `PENDING` yazılır; işlenmesi O-09'dadır.
+- Toplam doğrulama: `./mvnw verify`; 178 unit + 493 integration testi, 0 hata (başlangıç: 136 + 460). Mutasyon kontrolü: claim'den `FOR UPDATE SKIP LOCKED` ve `markProcessed`'den token koşulu geçici olarak kaldırıldığında O-03 testlerinin 10/10 tekrarı ve O-05 başarısız oldu; kod geri alındı. Tekrar kanıtı: `OutboxDispatcherConcurrencyIT`, `OutboxDispatcherIT` ve `OutboxRetryIT` tam `verify` içinde 1 ve ayrı 5 koşuda (toplam 6) hep geçti, flaky olmadı. O-03 300 olay testi 6 × 5 = 30 tekrar (9.000 olay, çift etki 0, lease kaybı 0); tek olay testi 30 tekrar × 20 tur = 600 yarışta her seferinde tek claim. Concurrency sınıfı koşu başına yaklaşık 19–21 sn.
+
+### Kararlar
+- **`OrderCreated` handler'ı yokken claim edilmez (varsayım).** Belge "handler'ı olmayan olay tipleri `PROCESSED`" diyor, ama katalog `OrderCreated` için handler tanımlıyor. Placeholder bir handler olayı `PROCESSED` yapsaydı ödeme hiç başlamazdı; retry'a girseydi 10 denemede `DEAD_LETTER` olurdu. En güvenli seçenek olarak claim sorgusu yalnızca "dağıtılabilir" tipleri alır (`event_type IN (...)`); `OrderCreated` PAY-002'ye kadar `PENDING`, `attempt_count = 0` kalır ve başlangıçta uyarı loglanır. `Architecture.md` §6.8 ve `TestingStrategy.md` O-09'a yazıldı.
+- **Handler sözleşmesi:** Handler transaction dışında çağrılır, kendi transaction'larını açar; iş etkisi ile `markProcessed` aynı transaction'dadır ve `markProcessed` son yazımdır. Dış çağrıdan önce `renewLease` (PAY-002'de D0 ile aynı transaction). Commit edilmiş tamamlama olmadan dönmek geçici hatadır.
+- **Hata ayrımı:** Yalnızca `NonRetryableOutboxEventException` kalıcıdır; diğer her exception geçici sayılır ve en fazla 10 denemeyle sınırlıdır.
+- **`last_error`:** DB hatalarında PostgreSQL mesajı yazılmaz (satır değerleri içerebilir), yalnızca exception tipi ve SQLSTATE. Başarılı tamamlama `last_error`'ı silmez.
+- **Lease/timeout kuralı:** Dış çağrısı olmayan durum için `WorkerLeaseProperties` kurulurken (`lease ≥ statement_timeout + 5 sn`), dış çağrı yapan her handler için `externalCallTimeout()` ile başlangıçta kontrol edilir. Gateway timeout'u PAY-001/PAY-002'de handler'dan gelecek; bu aşamada `flashforge.payment.gateway.timeout` eklenmedi. Worker `statement_timeout`'u için tek kaynak `flashforge.worker.statement-timeout`'tur (PostgreSQL'in de okuyabildiği biçimde, ör. `15s`).
+- **2 döngü:** §9.5'teki "Lease (2 thread)" `PeriodicWorker` `parallelism = 2` ile uygulandı (`flashforge.outbox.dispatcher.threads`, 1–4).
+- Hata yazımları (`RETRY_SCHEDULED`, `DEAD_LETTER`) ve handler'sız tamamlama transaction dışında tek ifadedir (cleanup worker'daki gibi); token koşulu taşır.
+
+### Sınırlar
+- Dead Letter replay ve admin uçları OUT-005'tedir; O-06'nın alarm/replay kısmı ve O-08 orada doğrulanır. Metriklerin dışa açılması OPS-002'dedir.
+- O-11'in simülatör çağrısı, O-12'nin gateway hata sınıflandırması, O-15 ve O-16'nın D0 kısmı PAY-002'dedir.
+- `TestingStrategy.md` §10 lease testlerini ≥ 20 tekrarda ister; bu aşamada O-03 testleri koşu başına 5 tekrarla, 6 koşuda toplam 30 tekrar çalıştı. O-04, O-05, O-14 ve O-16 ise koşu başına 1 kez (toplam 6) çalıştı. Kalan tekrarlar TEST-005/TEST-009 kapsamındadır.
+- Claim sorgusundaki `OR` iki farklı kısmi index'e dayanır; `EXPLAIN` ile değerlendirme DB-011'dedir.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -107,6 +108,52 @@ class PeriodicWorkerTest {
         assertThatThrownBy(() -> new PeriodicWorker("test", scheduler, () -> { }, Duration.ZERO, true))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new PeriodicWorker("test", scheduler, () -> { }, Duration.ofSeconds(-1), true))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /**
+     * With parallelism 2 (the outbox dispatcher, ADR-010 §4) two loops run: a round that waits until a second
+     * round has started is released, which is only possible if both run at the same time. Stopping cancels both.
+     */
+    @Test
+    void parallelLoopsRunRoundsAtTheSameTime() throws Exception {
+        ThreadPoolTaskScheduler twoThreads = new ThreadPoolTaskScheduler();
+        twoThreads.setPoolSize(2);
+        twoThreads.setThreadFactory(WorkerThreads.factory("test-parallel-"));
+        twoThreads.setRemoveOnCancelPolicy(true);
+        twoThreads.initialize();
+        AtomicInteger started = new AtomicInteger();
+        CountDownLatch secondStarted = new CountDownLatch(1);
+        AtomicReference<Boolean> firstSawSecond = new AtomicReference<>();
+        PeriodicWorker worker = new PeriodicWorker("test", twoThreads, () -> {
+            int round = started.incrementAndGet();
+            if (round == 1) {
+                try {
+                    // Run one after the other, the second round could only start after this wait timed out.
+                    firstSawSecond.set(secondStarted.await(5, TimeUnit.SECONDS));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            } else if (round == 2) {
+                secondStarted.countDown();
+            }
+        }, DELAY, true, 2);
+        try {
+            worker.start();
+            await().atMost(Duration.ofSeconds(10)).until(() -> firstSawSecond.get() != null);
+            assertThat(firstSawSecond.get()).isTrue();
+            assertThat(worker.isRunning()).isTrue();
+            worker.stop();
+            assertThat(worker.isRunning()).isFalse();
+            assertThat(twoThreads.getScheduledThreadPoolExecutor().getQueue()).isEmpty();
+        } finally {
+            twoThreads.shutdown();
+        }
+    }
+
+    @Test
+    void rejectsAParallelismBelowOne() {
+        assertThatThrownBy(() -> new PeriodicWorker("test", scheduler, () -> { }, DELAY, true, 0))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

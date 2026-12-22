@@ -10,36 +10,58 @@ import java.util.Set;
  * <p>Each type fixes its aggregate type, the schema version of its payload and the payload's field names. The
  * payload of an event has exactly these fields, none {@code null}, so an event cannot carry anything else
  * (personal data, secrets or payment data, §6.9). Changing the fields of a type means a new schema version.
+ *
+ * <p>Each type also states whether the catalog names a handler for it (column "İşleyen (MVP)"). Events of a type
+ * without one are marked {@code PROCESSED} by the dispatcher directly (§6.8, O-09); events of a type with one are
+ * dispatched only once that handler is registered, and wait as {@code PENDING} until then.
  */
 public enum OutboxEventType {
 
-    RESERVATION_CREATED("ReservationCreated", AggregateType.RESERVATION, 1,
+    RESERVATION_CREATED("ReservationCreated", AggregateType.RESERVATION, 1, false,
             Set.of("reservationId", "campaignId", "productId", "quantity", "expiresAt")),
-    RESERVATION_EXPIRED("ReservationExpired", AggregateType.RESERVATION, 1,
+    RESERVATION_EXPIRED("ReservationExpired", AggregateType.RESERVATION, 1, false,
             Set.of("reservationId", "productId", "quantity")),
-    ORDER_CREATED("OrderCreated", AggregateType.ORDER, 1,
+    /** Handled by {@code PaymentInitiationHandler} (PAY-002). */
+    ORDER_CREATED("OrderCreated", AggregateType.ORDER, 1, true,
             Set.of("orderId", "reservationId", "paymentAttemptId", "amount", "currency")),
-    PAYMENT_SUCCEEDED("PaymentSucceeded", AggregateType.PAYMENT, 1,
+    PAYMENT_SUCCEEDED("PaymentSucceeded", AggregateType.PAYMENT, 1, false,
             Set.of("orderId", "paymentAttemptId")),
-    PAYMENT_FAILED("PaymentFailed", AggregateType.PAYMENT, 1,
+    PAYMENT_FAILED("PaymentFailed", AggregateType.PAYMENT, 1, false,
             Set.of("orderId", "paymentAttemptId", "failureCode")),
-    PAYMENT_VOIDED("PaymentVoided", AggregateType.PAYMENT, 1,
+    PAYMENT_VOIDED("PaymentVoided", AggregateType.PAYMENT, 1, false,
             Set.of("orderId", "paymentAttemptId")),
-    PAYMENT_OUTCOME_UNKNOWN("PaymentOutcomeUnknown", AggregateType.PAYMENT, 1,
+    PAYMENT_OUTCOME_UNKNOWN("PaymentOutcomeUnknown", AggregateType.PAYMENT, 1, false,
             Set.of("orderId", "paymentAttemptId", "reason", "reconcileDeadlineAt")),
-    INVENTORY_ADJUSTED("InventoryAdjusted", AggregateType.INVENTORY, 1,
+    INVENTORY_ADJUSTED("InventoryAdjusted", AggregateType.INVENTORY, 1, false,
             Set.of("productId", "delta", "reason", "actorUserId"));
 
     private final String eventName;
     private final AggregateType aggregateType;
     private final int schemaVersion;
+    private final boolean handlerRequired;
     private final Set<String> payloadFields;
 
-    OutboxEventType(String eventName, AggregateType aggregateType, int schemaVersion, Set<String> payloadFields) {
+    OutboxEventType(String eventName, AggregateType aggregateType, int schemaVersion, boolean handlerRequired,
+            Set<String> payloadFields) {
         this.eventName = eventName;
         this.aggregateType = aggregateType;
         this.schemaVersion = schemaVersion;
+        this.handlerRequired = handlerRequired;
         this.payloadFields = payloadFields;
+    }
+
+    /**
+     * The type stored as {@code eventName}.
+     *
+     * @throws IllegalArgumentException if no catalog type has that name
+     */
+    public static OutboxEventType ofEventName(String eventName) {
+        for (OutboxEventType type : values()) {
+            if (type.eventName.equals(eventName)) {
+                return type;
+            }
+        }
+        throw new IllegalArgumentException("Unknown outbox event type " + eventName);
     }
 
     /** The value stored in {@code outbox_events.event_type}, e.g. {@code ReservationCreated}. */
@@ -54,6 +76,14 @@ public enum OutboxEventType {
     /** The version written with every new event of this type ({@code outbox_events.schema_version}). */
     public int schemaVersion() {
         return schemaVersion;
+    }
+
+    /**
+     * Whether the catalog names a handler for this type. Such an event must never be marked {@code PROCESSED}
+     * without its handler.
+     */
+    public boolean handlerRequired() {
+        return handlerRequired;
     }
 
     /** The exact field names of the payload's JSON object. */

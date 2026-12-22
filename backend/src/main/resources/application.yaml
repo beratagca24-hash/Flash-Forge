@@ -54,7 +54,8 @@ flashforge:
       maximum-pool-size: 4
       connection-timeout: 5000
       schema: flashforge
-      connection-init-sql: "SET lock_timeout = '5s'; SET statement_timeout = '15s'; SET idle_in_transaction_session_timeout = '30s'"
+      # statement_timeout comes from flashforge.worker.statement-timeout, which the lease rule also reads (ADR-010 §3).
+      connection-init-sql: "SET lock_timeout = '5s'; SET statement_timeout = '${flashforge.worker.statement-timeout}'; SET idle_in_transaction_session_timeout = '30s'"
     simulator:
       pool-name: flashforge-simulator
       maximum-pool-size: 2
@@ -82,6 +83,27 @@ flashforge:
       enabled: true
       interval: 5m
       batch-size: 1000
+  # Lease of the workers that own a record across an external call (ADR-010 §2, §3). The application does not
+  # start unless lease >= external call timeout + statement-timeout + 5s for every such caller.
+  # statement-timeout is also the worker pool's statement_timeout (see datasource.worker), so use a form both
+  # Spring and PostgreSQL read, e.g. 15s.
+  worker:
+    lease: 30s
+    statement-timeout: 15s
+  # Outbox dispatcher (OUT-002 - OUT-004, Architecture.md §6.8, §9.5): threads loops on the worker scheduler, each
+  # claiming one event at a time, at most max-per-poll per round. Failed events: backoff
+  # initial-delay * 2^(n-1), capped at max-delay, +/- jitter; DEAD_LETTER after max-attempts.
+  outbox:
+    dispatcher:
+      enabled: true
+      interval: 500ms
+      max-per-poll: 50
+      threads: 2
+    retry:
+      max-attempts: 10
+      initial-delay: 10s
+      max-delay: 5m
+      jitter: 0.2
 
 logging:
   pattern:

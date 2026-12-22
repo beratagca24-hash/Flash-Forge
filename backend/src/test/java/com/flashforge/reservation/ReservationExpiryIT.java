@@ -38,7 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * RES-003 and RES-004 against a real PostgreSQL: the T3 gate (L-01, T1/T3 part), the expiry worker (L-02, L-03),
- * the Phase 2 outbox boundary for T3 (O-18), the worker's correlation IDs (ADR-010 §5), a record that keeps
+ * the outbox event of T3 as written (O-18, revised for OUT-002 – OUT-004), the worker's correlation IDs (ADR-010 §5), a record that keeps
  * failing (it does not block the others) and the worker pool under a saturated HTTP pool (D-09). Concurrency
  * (L-11, L-12) is in {@link ReservationExpiryConcurrencyIT}.
  *
@@ -90,7 +90,8 @@ class ReservationExpiryIT extends PostgresIntegrationTest {
     /**
      * L-02: an expired reservation is expired exactly once and its stock released once; a second round finds
      * nothing. A reservation whose time has not run out is not touched. The {@code ReservationExpired} event has
-     * the catalog payload (§6.9) and stays {@code PENDING} without a dispatcher (O-18 for T3).
+     * the catalog payload (§6.9) and is written {@code PENDING} (O-18 for T3; the dispatcher is off in the test
+     * profile, its processing is O-09 in {@code OutboxDispatcherIT}).
      */
     @Test
     void l02o18AnExpiredReservationExpiresOnceAndReleasesItsStockOnce() {
@@ -349,8 +350,8 @@ class ReservationExpiryIT extends PostgresIntegrationTest {
 
     /**
      * The single {@code ReservationExpired} event of the reservation: aggregate, catalog payload (exactly
-     * {@code reservationId}, {@code productId}, {@code quantity}), and O-18: {@code PENDING}, unattempted,
-     * unleased, unprocessed.
+     * {@code reservationId}, {@code productId}, {@code quantity}), and O-18 as written by T3: {@code PENDING},
+     * unattempted, unleased, unprocessed (no dispatcher round runs in these tests).
      */
     private void assertExpiredEvent(UUID reservationId, UUID product, int quantity) {
         Map<String, Object> event = jdbcClient.sql("""
