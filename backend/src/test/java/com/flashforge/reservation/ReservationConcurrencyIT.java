@@ -80,8 +80,10 @@ class ReservationConcurrencyIT extends PostgresIntegrationTest {
         assertThat(responses).extracting(HttpResponse::body).containsOnly(responses.getFirst().body());
         assertThat(count("reservations")).isEqualTo(1);
         assertThat(count("idempotency_records")).isEqualTo(1);
+        assertThat(count("outbox_events")).isEqualTo(1);
         assertThat(invariantAssertions.stockOf(productId).reserved()).isEqualTo(2);
         invariantAssertions.assertReservedQuantityMatchesHoldingReservations();
+        invariantAssertions.assertEveryReservationHasExactlyOneCreatedEvent();
     }
 
     /**
@@ -118,6 +120,7 @@ class ReservationConcurrencyIT extends PostgresIntegrationTest {
         assertThat(isReplay(processed)).isFalse();
         assertThat(count("reservations")).isEqualTo(1);
         assertThat(invariantAssertions.stockOf(productId).reserved()).isEqualTo(1);
+        invariantAssertions.assertEveryReservationHasExactlyOneCreatedEvent();
 
         // The key now belongs to B's content: A's body is a different request.
         HttpResponse<String> firstAgain = reserve(customer, "key-i07", campaignId, productId, 5);
@@ -178,9 +181,11 @@ class ReservationConcurrencyIT extends PostgresIntegrationTest {
         assertThat(succeededKeys).isEqualTo(stock);
         assertThat(count("reservations")).isEqualTo(stock);
         assertThat(count("idempotency_records")).isEqualTo(stock);
+        assertThat(count("outbox_events")).isEqualTo(stock);
         assertThat(invariantAssertions.stockOf(productId).reserved()).isEqualTo(stock);
         invariantAssertions.assertNoInventoryRowViolatesStockBounds();
         invariantAssertions.assertReservedQuantityMatchesHoldingReservations();
+        invariantAssertions.assertEveryReservationHasExactlyOneCreatedEvent();
     }
 
     private ApiClient customer(String email) {

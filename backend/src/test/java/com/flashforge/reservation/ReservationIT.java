@@ -9,6 +9,7 @@ import java.sql.PreparedStatement;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Map;
 import java.util.UUID;
 
 import javax.sql.DataSource;
@@ -30,8 +31,9 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * RES-001: {@code POST /reservations} against a real PostgreSQL. Validation (V-01 – V-09, C-04), the campaign
  * and product guards in their documented order (C-01 – C-03, C-07 – C-09), idempotency (I-01 – I-05, I-09,
- * I-10, I-15), rollback (D-03), the price snapshot (C-13) and the principal rule (A-08). Concurrency is in
- * {@link ReservationConcurrencyIT}.
+ * I-10, I-15), rollback (D-03), the price snapshot (C-13), the principal rule (A-08) and the
+ * {@code ReservationCreated} outbox event of T1 (OUT-001: O-01, O-02, O-18). Concurrency is in
+ * {@link ReservationConcurrencyIT} and {@link ReservationOversellingIT}.
  */
 class ReservationIT extends PostgresIntegrationTest {
 
@@ -260,9 +262,9 @@ class ReservationIT extends PostgresIntegrationTest {
     }
 
     /**
-     * I-03 and D-03: insufficient stock rolls everything back, the idempotency claim included. I-04: once stock is
-     * free, the same key and body run again and succeed. The outbox part of I-03 is completed by OUT-001; no
-     * outbox row is written in this phase.
+     * I-03 and D-03: insufficient stock rolls everything back, the idempotency claim and the outbox event
+     * included. I-04: once stock is free, the same key and body run again and succeed, with exactly one
+     * {@code ReservationCreated} event, which carries the successful request's correlation ID.
      */
     @Test
     void i03i04AFailedRequestLeavesNoRecordAndRunsAgain() {
@@ -270,20 +272,79 @@ class ReservationIT extends PostgresIntegrationTest {
         UUID scarceCampaign = testData.createActiveCampaign(scarce, SALE_PRICE);
         String json = body(scarceCampaign, scarce, "3");
 
-        assertProblem(reserve("key-i03", json), 409, "INSUFFICIENT_STOCK");
+        assertProblem(customer.post(PATH, json, "Idempotency-Key", "key-i03", "X-Correlation-ID", "corr-i03-refused"),
+                409, "INSUFFICIENT_STOCK");
         assertThat(count("idempotency_records")).isZero();
         assertThat(count("reservations")).isZero();
         assertThat(count("outbox_events")).isZero();
         assertThat(invariantAssertions.stockOf(scarce).reserved()).isEqualTo(3);
 
         jdbcClient.sql("UPDATE inventory SET reserved_quantity = 0 WHERE product_id = :id").param("id", scarce).update();
-        HttpResponse<String> retried = reserve("key-i03", json);
+        HttpResponse<String> retried = customer.post(PATH, json, "Idempotency-Key", "key-i03",
+                "X-Correlation-ID", "corr-i03-retried");
 
         assertThat(retried.statusCode()).isEqualTo(201);
         assertThat(retried.headers().firstValue("Idempotent-Replayed")).isEmpty();
         assertThat(count("reservations")).isEqualTo(1);
+        assertThat(count("outbox_events")).isEqualTo(1);
+        assertReservationCreatedEvent(reservationId(retried), scarceCampaign, scarce, 3, "corr-i03-retried");
         assertThat(invariantAssertions.stockOf(scarce).reserved()).isEqualTo(3);
         invariantAssertions.assertReservedQuantityMatchesHoldingReservations();
+        invariantAssertions.assertEveryReservationHasExactlyOneCreatedEvent();
+    }
+
+    /**
+     * O-01 for T1: the reservation and its {@code ReservationCreated} event are committed together. The event has
+     * the reservation as aggregate, the payload of Architecture.md §6.9 and nothing else (no customer data), and
+     * the request's correlation ID. O-18: with no dispatcher (OUT-002) the event stays {@code PENDING}, unattempted
+     * and unprocessed, also after several claim intervals of the future dispatcher (500 ms, §6.8). A replay writes
+     * no second event.
+     */
+    @Test
+    void o01o18TheReservationIsCreatedWithOnePendingEvent() throws InterruptedException {
+        HttpResponse<String> response = customer.post(PATH, body(campaignId, productId, "2"),
+                "Idempotency-Key", "key-o01", "X-Correlation-ID", "corr-o01");
+        UUID reservationId = reservationId(response);
+
+        assertReservationCreatedEvent(reservationId, campaignId, productId, 2, "corr-o01");
+        String payload = jdbcClient.sql("SELECT payload::text FROM outbox_events").query(String.class).single();
+        assertThat(payload).doesNotContain(customerId.toString(), "customer@example.test", "customer", "price",
+                "149.90");
+
+        Thread.sleep(1_500);
+        assertThat(reservationId(reserve("key-o01", body(campaignId, productId, "2")))).isEqualTo(reservationId);
+        assertThat(count("outbox_events")).isEqualTo(1);
+        assertReservationCreatedEvent(reservationId, campaignId, productId, 2, "corr-o01");
+        invariantAssertions.assertEveryReservationHasExactlyOneCreatedEvent();
+    }
+
+    /**
+     * O-02 for T1: a failure in the transaction rolls back the reservation and its event together, whether the
+     * event insert itself fails or a later step (the idempotency completion after it). A retry then succeeds.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"BEFORE INSERT ON outbox_events", "BEFORE UPDATE ON idempotency_records"})
+    void o02AFailureInTheTransactionRollsBackTheReservationAndItsEvent(String triggerEvent) {
+        String json = body(campaignId, productId, "1");
+        jdbcClient.sql("""
+                CREATE FUNCTION fail_reservation_transaction() RETURNS trigger LANGUAGE plpgsql
+                AS $$ BEGIN RAISE EXCEPTION 'forced reservation failure'; END; $$
+                """).update();
+        jdbcClient.sql("CREATE TRIGGER fail_reservation_transaction " + triggerEvent
+                + " FOR EACH ROW EXECUTE FUNCTION fail_reservation_transaction()").update();
+        String table = triggerEvent.substring(triggerEvent.lastIndexOf(' ') + 1);
+        try {
+            assertProblem(reserve("key-o02", json), 500, "INTERNAL_ERROR");
+        } finally {
+            jdbcClient.sql("DROP TRIGGER fail_reservation_transaction ON " + table).update();
+            jdbcClient.sql("DROP FUNCTION fail_reservation_transaction()").update();
+        }
+        assertNothingWritten();
+
+        UUID reservationId = reservationId(customer.post(PATH, json, "Idempotency-Key", "key-o02",
+                "X-Correlation-ID", "corr-o02"));
+        assertThat(count("outbox_events")).isEqualTo(1);
+        assertReservationCreatedEvent(reservationId, campaignId, productId, 1, "corr-o02");
     }
 
     /** I-05: an unexpected failure just before commit (forced by a trigger) leaves nothing; a retry succeeds. */
@@ -431,11 +492,15 @@ class ReservationIT extends PostgresIntegrationTest {
                 .param("id", campaignId).update();
     }
 
-    /** Negative outcomes change neither stock nor reservations nor idempotency records (TestingStrategy §3.4.5). */
+    /**
+     * Negative outcomes change neither stock nor reservations nor idempotency records nor the outbox
+     * (TestingStrategy §3.4.5).
+     */
     private void assertNothingWritten() {
         assertThat(count("reservations")).isZero();
         assertThat(count("reservation_items")).isZero();
         assertThat(count("idempotency_records")).isZero();
+        assertThat(count("outbox_events")).isZero();
         assertThat(jdbcClient.sql("SELECT coalesce(sum(reserved_quantity), 0) FROM inventory").query(Long.class)
                 .single()).isZero();
     }
@@ -458,6 +523,38 @@ class ReservationIT extends PostgresIntegrationTest {
                         rs.getObject("campaign_id", UUID.class), rs.getString("status"),
                         rs.getObject("expires_at", OffsetDateTime.class).toInstant(), rs.getString("correlation_id")))
                 .single();
+    }
+
+    /**
+     * The single outbox event of the reservation: a {@code PENDING}, unattempted, unleased, unprocessed
+     * {@code ReservationCreated} (schema version 1) with exactly the payload fields of Architecture.md §6.9.
+     */
+    private void assertReservationCreatedEvent(UUID reservationId, UUID campaign, UUID product, int quantity,
+            String correlationId) {
+        Map<String, Object> event = jdbcClient.sql("""
+                        SELECT aggregate_type, event_type, schema_version, status, attempt_count, correlation_id,
+                               locked_by, locked_until, processed_at, payload::text AS payload
+                          FROM outbox_events WHERE aggregate_id = :id
+                        """).param("id", reservationId).query().singleRow();
+        assertThat(event).containsEntry("aggregate_type", "RESERVATION")
+                .containsEntry("event_type", "ReservationCreated")
+                .containsEntry("schema_version", 1)
+                .containsEntry("status", "PENDING")
+                .containsEntry("attempt_count", 0)
+                .containsEntry("correlation_id", correlationId)
+                .containsEntry("locked_by", null)
+                .containsEntry("locked_until", null)
+                .containsEntry("processed_at", null);
+        JsonNode payload = JSON.readTree((String) event.get("payload"));
+        assertThat(payload.propertyNames())
+                .containsExactlyInAnyOrder("reservationId", "campaignId", "productId", "quantity", "expiresAt");
+        assertThat(payload.get("reservationId").asString()).isEqualTo(reservationId.toString());
+        assertThat(payload.get("campaignId").asString()).isEqualTo(campaign.toString());
+        assertThat(payload.get("productId").asString()).isEqualTo(product.toString());
+        assertThat(payload.get("quantity").isInt()).isTrue();
+        assertThat(payload.get("quantity").asInt()).isEqualTo(quantity);
+        assertThat(Instant.parse(payload.get("expiresAt").asString()))
+                .isEqualTo(storedReservation(reservationId).expiresAt());
     }
 
     private BigDecimal itemPrice(UUID reservationId) {

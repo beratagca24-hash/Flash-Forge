@@ -1,9 +1,12 @@
 package com.flashforge.support;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -48,6 +51,28 @@ public class TestData {
                 .param("role", role)
                 .update();
         return userId;
+    }
+
+    /**
+     * Inserts {@code count} customers in one statement, with the e-mails {@code emailPrefix-1@example.test} …
+     * {@code emailPrefix-count@example.test} and one shared password. The hash is a real {@code {bcrypt}} hash at
+     * the lowest cost (4), computed once: logging in a thousand customers then costs milliseconds, not minutes.
+     * Login checks the hash as usual; only its cost differs from production.
+     *
+     * @return the e-mails, in order
+     */
+    public List<String> createCustomers(String emailPrefix, int count, String rawPassword) {
+        String hash = "{bcrypt}" + new BCryptPasswordEncoder(4).encode(rawPassword);
+        jdbcClient.sql("""
+                        INSERT INTO users (id, email, password_hash, display_name, role)
+                        SELECT gen_random_uuid(), :prefix || '-' || n || '@example.test', :hash, 'Test user', 'CUSTOMER'
+                          FROM generate_series(1, :count) AS n
+                        """)
+                .param("prefix", emailPrefix)
+                .param("hash", hash)
+                .param("count", count)
+                .update();
+        return IntStream.rangeClosed(1, count).mapToObj(n -> emailPrefix + "-" + n + "@example.test").toList();
     }
 
     public UUID createProduct() {

@@ -17,6 +17,8 @@ import com.flashforge.catalog.domain.ProductNotFoundException;
 import com.flashforge.catalog.domain.ProductSummary;
 import com.flashforge.identity.application.CurrentUser;
 import com.flashforge.inventory.application.InventoryService;
+import com.flashforge.outbox.application.OutboxWriter;
+import com.flashforge.outbox.domain.OutboxEventType;
 import com.flashforge.reservation.domain.CampaignNotActiveException;
 import com.flashforge.reservation.domain.ProductNotInCampaignException;
 import com.flashforge.reservation.domain.ReservationRequest;
@@ -34,9 +36,10 @@ import com.flashforge.shared.idempotency.IdempotentResult;
  *
  * <p>One READ COMMITTED transaction, opened by {@link IdempotentCommandExecutor} (ADR-007), in this order:
  * idempotency claim → campaign and product guard (no locks) → conditional stock update → reservation and item
- * insert → idempotency response. Existing rows are locked in the order of {@code Architecture.md} §8:
- * {@code idempotency_records} → ({@code customer_campaign_quotas}, CAM-003) → {@code inventory}. Any failure
- * rolls everything back, the claim included.
+ * insert → {@code ReservationCreated} outbox event (OUT-001) → idempotency response. Existing rows are locked in
+ * the order of {@code Architecture.md} §8: {@code idempotency_records} → ({@code customer_campaign_quotas},
+ * CAM-003) → {@code inventory}; the event is a new row. Any failure rolls everything back, the claim and the
+ * event included.
  *
  * <p>Call it outside a transaction, through {@link com.flashforge.shared.transaction.TransientDbRetryExecutor}.
  */
@@ -50,10 +53,11 @@ public class ReservationCreation {
     private final InventoryService inventory;
     private final ReservationRepository reservations;
     private final ReservationProperties properties;
+    private final OutboxWriter outbox;
 
     public ReservationCreation(IdempotentCommandExecutor idempotentCommands, CurrentUser currentUser,
             CampaignOffers campaignOffers, ProductCatalog productCatalog, InventoryService inventory,
-            ReservationRepository reservations, ReservationProperties properties) {
+            ReservationRepository reservations, ReservationProperties properties, OutboxWriter outbox) {
         this.idempotentCommands = idempotentCommands;
         this.currentUser = currentUser;
         this.campaignOffers = campaignOffers;
@@ -61,6 +65,7 @@ public class ReservationCreation {
         this.inventory = inventory;
         this.reservations = reservations;
         this.properties = properties;
+        this.outbox = outbox;
     }
 
     /**
@@ -108,7 +113,8 @@ public class ReservationCreation {
                 MDC.get(CorrelationId.MDC_KEY));
         reservations.insertItem(UUID.randomUUID(), reservationId, productId, request.quantity(), unitPrice,
                 product.currency());
-        // OUT-001: the ReservationCreated outbox event is recorded here, in this transaction.
+        outbox.append(OutboxEventType.RESERVATION_CREATED, reservationId,
+                new ReservationCreatedPayload(reservationId, campaignId, productId, request.quantity(), expiresAt));
 
         return new ReservationView(reservationId, campaignId, ReservationStatus.ACTIVE, expiresAt, null,
                 List.of(new ReservationView.Item(productId, request.quantity(), unitPrice, product.currency())));

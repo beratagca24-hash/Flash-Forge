@@ -628,6 +628,47 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-22 — OUT-001: Outbox writer
+
+### Görevler
+- `OUT-001` — Status: TODO → DONE
+  - Yapılan: `outbox` modülü: `application.OutboxWriter`, `domain.OutboxEventType` ve `domain.AggregateType` (`Architecture.md` §6.9 kataloğu), `infrastructure.OutboxEventRepository` (JDBC). `ReservationCreation` T1 transaction'ında, item insert'inden sonra ve idempotency yanıt kaydından önce `ReservationCreated` yazar (`ReservationCreatedPayload`: `reservationId`, `campaignId`, `productId`, `quantity`, `expiresAt`).
+  - Doğrulama: `./mvnw -q verify`; 103 unit + 262 integration testi, 0 hata. Yeni testler: `OutboxWriterIT` (transaction dışında red, O-01, O-02, MDC'siz `NULL` correlation ID, kataloğun her tipi yazılabilir, kod kataloğu = DB `CHECK` listeleri), `OutboxWriterTest` (fazla, eksik veya `null` alan ve nesne olmayan payload reddi; hata mesajı payload değeri içermez). `ReservationIT`: O-01 + O-18 (`PENDING`, `attempt_count = 0`, kilit ve `processed_at` boş; 1,5 sn sonra da aynı; replay ikinci olay yazmaz; payload'da müşteri ID'si, e-posta ve fiyat yok), O-02 (olay insert'i veya sonraki idempotency tamamlaması trigger ile düşürülür → rezervasyon ve olay birlikte geri alınır), I-03'ün Outbox kısmı (başarısız istekte olay yok; aynı anahtarla tekrar → tek `PENDING` `ReservationCreated`, doğru aggregate, payload ve `correlation_id`). Olumsuz sonuç testleri artık `outbox_events`'in boş kaldığını da doğrular. `ReservationConcurrencyIT` olay sayısını ve yeni invariant'ı kontrol eder.
+
+### Kararlar
+- Writer `@Transactional(propagation = MANDATORY)`: kendi transaction'ını açmaz, iş transaction'ı yoksa `IllegalTransactionStateException` fırlatır. Bu yüzden olay hiçbir zaman iş verisinden bağımsız commit edilemez.
+- Katalog doğrulaması: olay tipi enum'dur, `aggregate_type` tipten türetilir. Payload JSON nesnesinin alan adları katalogdakiyle birebir aynı olmalıdır ve hiçbiri `null` olamaz. Kişisel veri payload'a ancak katalog değiştirilerek girebilir. İlk `schema_version` tüm tipler için `1`'dir. Belgede açık olmadığı için `Architecture.md` §6.9'a varsayım olarak yazıldı.
+- `correlation_id` MDC'den okunur (`CorrelationId.MDC_KEY`); MDC boşsa `NULL` olur (kolon nullable). `next_attempt_at` insert'te `clock_timestamp()` (ADR-009).
+- Payload, API ile aynı `JsonMapper` ile serileştirilir: `expiresAt`, yanıttaki ve `reservations.expires_at`'teki değerle aynı ISO-8601 UTC string'dir.
+- `InvariantAssertions.assertEveryReservationHasExactlyOneCreatedEvent`: her rezervasyonun tam bir `ReservationCreated` olayı vardır ve her olay var olan bir rezervasyona aittir. Bu kural T3 geldikten sonra da geçerli kalır.
+- Test kimlikleri `TestingStrategy.md`'deki tanımlara göre kullanıldı: O-01 = olay iş yazımıyla aynı transaction'da commit edilir, O-02 = rollback'te olay yok.
+
+### Sınırlar
+- Dispatcher, claim, lease ve handler yoktur (OUT-002 – OUT-005). Olaylar `PENDING` birikir; hiçbir kod onları `PROCESSED` yapmaz (O-18).
+- Diğer geçişler (T2 – T7, admin stok düzeltme) henüz yoktur; writer onlar için hazırdır, ancak yalnızca `ReservationCreated` bağlıdır.
+- O-11'in uçtan uca zinciri (outbox → handler → simülatör) OUT-002/PAY-002 ile tamamlanır. Burada HTTP isteği → `outbox_events.correlation_id` kısmı doğrulandı.
+
+---
+
+## 2026-12-22 — TEST-003: Use-case seviyesinde overselling testi
+
+### Görevler
+- `TEST-003` — Status: IN_PROGRESS → DONE
+  - Yapılan: `ReservationOversellingIT`. Gerçek yol kullanılır: HTTP, oturum, CSRF, `IdempotentCommandExecutor`, koşullu stok UPDATE, rezervasyon ve Outbox. 100 stok için 1.000 farklı müşteri, her biri kendi anahtarıyla tek bariyerden aynı anda bir adet ister. Destek: `TestData.createCustomers` (tek SQL ile toplu müşteri), `ApiClient.cookieHeader` / `csrfToken` (giriş yapılmış oturumlarla tek paylaşılan `HttpClient` kullanmak için).
+  - Doğrulama: Yanıtlar: 100 `201`, 900 `409 INSUFFICIENT_STOCK`. Veritabanında 100 `ACTIVE` rezervasyon (100 farklı müşteri), item toplamı 100, `reserved_quantity = 100`, `on_hand = 100`, 100 `PENDING` `ReservationCreated` (`attempt_count = 0`), 100 idempotency kaydı (`201`). Başarılı yanıtlardaki ID'ler DB'deki rezervasyonlarla birebir aynıdır; her olayın `correlation_id` değeri kendi isteğininkidir. `InvariantAssertions` (stok sınırları, invariant 5, olay invariant'ı) geçti. Tam `./mvnw -q verify` içinde 1 koşu ve ayrıca 5 koşu yapıldı; 6 koşunun hepsi başarılı, her biri yaklaşık 8 sn (1.000 giriş dahil).
+
+### Kararlar
+- Test HTTP üzerinden çalışır; use case doğrudan çağrılmaz. Böylece oturum, CSRF, `TransientDbRetryExecutor` ve gerçek havuz boyutu (HTTP havuzu 20) da teste dahil olur.
+- `503 SERVICE_BUSY` gelirse istemci, API sözleşmesine uygun olarak (`ApiSpecification.md` §7) `Retry-After` kadar bekler ve **aynı anahtarla** tekrar dener. Hiçbir koşuda `503` oluşmadı; tekrar sayısı loglanır.
+- 1.000 bağlantı aynı anda açılınca Windows'ta işletim sisteminin accept backlog'u taşar. Taşan bağlantılar `ConnectException` ile reddedilir. Tomcat `accept-count: 1000` denendi, işe yaramadı ve geri alındı. Reddedilen bağlantıdaki istek sunucuya hiç ulaşmamıştır. İstemci 50–250 ms rastgele bekleyip aynı anahtarla tekrar bağlanır. Koşu başına 0–394 tekrar görüldü ve loglandı. Diğer tüm ağ hataları testi düşürür.
+- Müşteri parolaları gerçek `{bcrypt}` hash'idir, ancak en düşük maliyetle (4) ve bir kez hesaplanır. 1.000 giriş bu sayede milisaniyeler sürer; giriş doğrulaması üretimdekiyle aynıdır.
+
+### Sınırlar
+- Reddedilen bağlantılar tekrarlandığı için bazı istekler (koşuya göre %0–40) ilk dalgadan 50–250 ms sonra gelir. İlk dalgada yine yüzlerce istek 20 bağlantı ve tek stok satırı için yarışır. Sonuç, her sıralamada geçerli olan invariant'larla doğrulanır.
+- Test tek uygulama instance'ında çalışır; çok instance'lı senaryo ADV-003'tür. Yük ve gecikme ölçümü TEST-008 (k6) kapsamındadır.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

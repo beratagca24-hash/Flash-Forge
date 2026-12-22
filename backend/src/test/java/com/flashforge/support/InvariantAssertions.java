@@ -13,7 +13,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  *
  * <p>Covers the inventory invariants and invariant 5 of Architecture.md §6.0 (reserved = sum of the
  * reservations that hold stock). Invariant 5 holds only where stock is reserved through reservations, not
- * where a test calls the inventory module directly.
+ * where a test calls the inventory module directly. Also checks that each reservation has its
+ * {@code ReservationCreated} outbox event (OUT-001).
  */
 public class InvariantAssertions {
 
@@ -66,6 +67,26 @@ public class InvariantAssertions {
                 .query(UUID.class)
                 .list();
         assertThat(mismatchedProducts).as("products whose reserved quantity differs from their reservations")
+                .isEmpty();
+    }
+
+    /**
+     * Outbox atomicity of T1 (OUT-001, ADR-005): every reservation has exactly one {@code ReservationCreated} event
+     * for it, and every such event belongs to a reservation that exists.
+     */
+    public void assertEveryReservationHasExactlyOneCreatedEvent() {
+        List<UUID> mismatched = jdbcClient.sql("""
+                        SELECT coalesce(r.id, e.aggregate_id)
+                          FROM reservations r
+                          FULL JOIN (SELECT aggregate_id, count(*) AS events
+                                       FROM outbox_events
+                                      WHERE event_type = 'ReservationCreated' AND aggregate_type = 'RESERVATION'
+                                      GROUP BY aggregate_id) e ON e.aggregate_id = r.id
+                         WHERE r.id IS NULL OR e.aggregate_id IS NULL OR e.events <> 1
+                        """)
+                .query(UUID.class)
+                .list();
+        assertThat(mismatched).as("reservations without exactly one ReservationCreated event, or events without one")
                 .isEmpty();
     }
 

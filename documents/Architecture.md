@@ -528,6 +528,11 @@ Bu tablo, Outbox'a yazılan olay tiplerinin tek yetkili listesidir. Yeni bir ola
 - `aggregate_type` değerleri: `RESERVATION`, `ORDER`, `PAYMENT`, `INVENTORY`.
 - `aggregate_id` polimorfiktir; bu yüzden foreign key tanımlanmaz.
 - Payload'larda kişisel veri, secret veya ödeme bilgisi bulunmaz. Payload şeması `schema_version` ile sürümlenir.
+- **Yazım kuralları (varsayım, OUT-001, 22.12.2026):** Belgede açık olmayan noktalar şöyle uygulandı:
+  - Olaylar yalnızca `outbox.application.OutboxWriter` ile yazılır. Writer kendi transaction'ını açmaz (`Propagation.MANDATORY`); iş transaction'ı yoksa hata verir.
+  - Katalog kodda `OutboxEventType` enum'udur. `aggregate_type` olay tipinden türetilir; tüm tiplerin ilk `schema_version` değeri `1`'dir.
+  - Payload bir JSON nesnesidir. Alan adları tablodaki "Payload (özet)" sütunuyla **birebir** aynıdır; eksik, fazla veya `null` alan reddedilir. Böylece kişisel veri payload'a sızamaz. Alan kümesi değişirse `schema_version` artırılır.
+  - Değer biçimi API ile aynıdır: ID'ler UUID string, zamanlar ISO-8601 UTC string (`expiresAt`), miktarlar JSON integer.
 
 ### 6.10 Overdue ödemeler ve manuel mutabakat (OPS-005)
 

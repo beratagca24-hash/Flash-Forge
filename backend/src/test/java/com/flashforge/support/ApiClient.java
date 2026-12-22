@@ -7,6 +7,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.stream.Collectors;
 
 /**
  * An HTTP client that behaves like the browser SPA: it keeps cookies, fetches the CSRF token and sends it with
@@ -100,11 +101,22 @@ public final class ApiClient implements AutoCloseable {
         }
     }
 
-    private String csrfToken() {
+    /** The current CSRF token (the {@code XSRF-TOKEN} cookie), or {@code null}. */
+    public String csrfToken() {
         return cookies.getCookieStore().getCookies().stream()
                 .filter(cookie -> cookie.getName().equals("XSRF-TOKEN") && !cookie.getValue().isEmpty())
                 .map(HttpCookie::getValue)
                 .findFirst().orElse(null);
+    }
+
+    /**
+     * The cookies this client holds (session and CSRF) as a {@code Cookie} request header, for tests that send
+     * many requests of many logged-in users through one shared {@link HttpClient}.
+     */
+    public String cookieHeader() {
+        return cookies.getCookieStore().getCookies().stream()
+                .map(cookie -> cookie.getName() + "=" + cookie.getValue())
+                .collect(Collectors.joining("; "));
     }
 
     @Override

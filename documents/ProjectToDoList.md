@@ -266,8 +266,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 
 ## 8. Outbox ve background processing
 
-- [ ] **OUT-001 — Outbox writer'ı iş transaction'larına bağla**
-  - Priority: P0 | Status: TODO | Dependencies: DB-009, RES-001
+- [x] **OUT-001 — Outbox writer'ı iş transaction'larına bağla**
+  - Priority: P0 | Status: DONE (22.12.2026): `outbox.application.OutboxWriter` (`Propagation.MANDATORY`; transaction yoksa reddeder), `outbox.domain.OutboxEventType` / `AggregateType` (§6.9 kataloğu; payload alan adları birebir doğrulanır), `OutboxEventRepository` (JDBC, `PENDING`, `next_attempt_at = clock_timestamp()`, MDC'den `correlation_id`); `ReservationCreated` T1'e bağlandı. `OutboxWriterIT`, `OutboxWriterTest`, `ReservationIT` (O-01, O-02, O-18, I-03'ün Outbox kısmı) geçti; `./mvnw -q verify`: 103 unit + 262 integration testi, 0 hata | Dependencies: DB-009, RES-001
   - Kabul kriterleri:
     - `ReservationCreated` T1'e bağlanmış; writer, `correlation_id` ve katalog doğrulamasıyla diğer geçişler için hazır; iş transaction'ı geri alınırsa olay da geri alınır (O-01, O-02).
     - Dispatcher (OUT-002, OUT-003) gelene kadar olaylar `PENDING` kalır; hiçbir kod onları `PROCESSED` yapmaz (O-18).
@@ -359,8 +359,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 - [x] **TEST-002 — PostgreSQL Testcontainers integration testlerini kur**
   - Priority: P0 | Status: DONE (21.12.2026, `feature/backend-foundation-inventory`): failsafe (`*IT`) ve `postgres:18.7` hazır. `InvariantAssertions` mevcut; şu an envanter sınırlarını kapsıyor, invariant 5 DB-005 ile eklenecek | Dependencies: DB-002
   - Kabul kriterleri: Testler gerçek PostgreSQL major sürümüyle çalışır; `InvariantAssertions` yardımcısı hazır.
-- [ ] **TEST-003 — Overselling concurrency testini yaz**
-  - Priority: P0 | Status: IN_PROGRESS (21.12.2026): envanter seviyesindeki kısım hazır (`InventoryConcurrencyIT`: 1.000 istek / 100 stok → tam 100 başarılı). Use-case seviyesi RES-001 ve OUT-001'i bekliyor | Dependencies: INV-002, RES-001, OUT-001, TEST-002
+- [x] **TEST-003 — Overselling concurrency testini yaz**
+  - Priority: P0 | Status: DONE (22.12.2026): envanter seviyesi `InventoryConcurrencyIT` (21.12.2026); use-case seviyesi `ReservationOversellingIT`: HTTP + oturum + CSRF üzerinden 1.000 farklı müşteri ve anahtar, tek bariyer, 100 stok → 100 `201`, 900 `409 INSUFFICIENT_STOCK`; DB'de 100 rezervasyon, `reserved_quantity = 100`, 100 `PENDING` `ReservationCreated`, 100 idempotency kaydı, `InvariantAssertions` geçti. Tam `verify` içinde 1 + ayrı 5 koşu, hepsi başarılı (~8 sn/koşu; `503` hiç oluşmadı) | Dependencies: INV-002, RES-001, OUT-001, TEST-002
   - Kabul kriterleri:
     - Rezervasyon use case'i üzerinden, farklı müşteri ve key'lerle 100 stok / 1.000 istek: 100 başarılı, 900 `INSUFFICIENT_STOCK`.
     - Veritabanında 100 rezervasyon, `reserved_quantity = 100`, 100 `PENDING` `ReservationCreated` ve 100 idempotency kaydı; overselling ihlali sıfır (`TestingStrategy.md` §3.2).
