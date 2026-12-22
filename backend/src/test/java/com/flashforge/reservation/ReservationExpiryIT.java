@@ -135,7 +135,8 @@ class ReservationExpiryIT extends PostgresIntegrationTest {
 
     /**
      * L-01, T3 part (RES-003): from every state that is not a source of T3, with {@code expires_at} in the past,
-     * the conditional UPDATE changes no row: the status, the stock and the outbox stay as they were.
+     * the conditional UPDATE changes no row: the status, the stock, the quota (CAM-003) and the outbox stay as they
+     * were.
      */
     @ParameterizedTest
     @ValueSource(strings = {"PAYMENT_PENDING", "CONFIRMED", "EXPIRED", "RELEASED"})
@@ -153,17 +154,26 @@ class ReservationExpiryIT extends PostgresIntegrationTest {
                              WHERE product_id = :productId
                             """).param("state", state).param("productId", productId).update();
         }
+        // Keep invariant 6: EXPIRED and RELEASED reservations no longer count against the customer's quota.
+        if (state.equals("EXPIRED") || state.equals("RELEASED")) {
+            jdbcClient.sql("UPDATE customer_campaign_quotas SET held_quantity = held_quantity - 1").update();
+        }
         StockSnapshot stock = invariantAssertions.stockOf(productId);
+        String quotas = jdbcClient.sql("SELECT string_agg(held_quantity::text, ',') FROM customer_campaign_quotas")
+                .query(String.class).single();
         long events = count("outbox_events");
 
         assertThat(transitions.expire(reservationId)).isFalse();
 
         assertThat(status(reservationId)).isEqualTo(state);
         assertThat(invariantAssertions.stockOf(productId)).isEqualTo(stock);
+        assertThat(jdbcClient.sql("SELECT string_agg(held_quantity::text, ',') FROM customer_campaign_quotas")
+                .query(String.class).single()).isEqualTo(quotas);
         assertThat(count("outbox_events")).isEqualTo(events);
         // The EXPIRED fixture was set by SQL, without its event, so the T3 event invariant is not checked here.
         invariantAssertions.assertNoInventoryRowViolatesStockBounds();
         invariantAssertions.assertReservedQuantityMatchesHoldingReservations();
+        invariantAssertions.assertQuotaHeldMatchesHoldingReservations();
     }
 
     /**
@@ -378,6 +388,7 @@ class ReservationExpiryIT extends PostgresIntegrationTest {
     private void assertInvariants() {
         invariantAssertions.assertNoInventoryRowViolatesStockBounds();
         invariantAssertions.assertReservedQuantityMatchesHoldingReservations();
+        invariantAssertions.assertQuotaHeldMatchesHoldingReservations();
         invariantAssertions.assertEveryReservationHasExactlyOneCreatedEvent();
         invariantAssertions.assertEveryExpiredReservationHasExactlyOneExpiredEvent();
     }

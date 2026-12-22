@@ -111,7 +111,7 @@ erDiagram
 
 - PK: `(campaign_id, product_id)`.
 - `max_quantity_per_customer = NULL`, "limit yok" demektir.
-- `flashforge.campaign.customer-limit.enabled = false` iken (CAM-003 tamamlanana kadar), Admin API dolu bir değeri `400 VALIDATION_FAILED` ile reddeder.
+- `flashforge.campaign.customer-limit.enabled = false` iken Admin API dolu bir değeri `400 VALIDATION_FAILED` ile reddeder. CAM-003 ile (22.12.2026) varsayılan değer `true` yapıldı; özellik kapatılsa bile T1, saklanmış limitleri uygulamaya devam eder (bayrak yalnızca Admin girişini denetler).
 - Bu tabloda ayrı bir stok miktarı yoktur (bkz. §1, madde 9).
 - **Fiyat kuralı (21.12.2026):** `0 < sale_price <= products.unit_price`.
   - `sale_price > 0`: uygulama doğrulaması ve DB `CHECK`. `V2` şu an `>= 0` zorlar; CAM-002 kısıtı yeni bir migration ile `> 0` yapar. `V2` değiştirilmez.
@@ -378,10 +378,13 @@ DO UPDATE SET held_quantity = q.held_quantity + EXCLUDED.held_quantity,
 WHERE q.held_quantity + EXCLUDED.held_quantity <= :limit;
 ```
 
-- Limit `NULL` ise kota satırı yazılmaz.
-- `:quantity > :limit` ise istek bu SQL'den önce reddedilir.
+- ~~Limit `NULL` ise kota satırı yazılmaz.~~ **CAM-003 uygulama kararı (22.12.2026, varsayım):** Limit `NULL` olsa da kota satırı yazılır ve güncellenir; yalnızca `WHERE` koşulu uygulanmaz (koşulsuz `held_quantity + q`). Gerekçe: Admin API limiti yayındaki kampanyada da değiştirebilir (`ApiSpecification.md` §5.3). Limitsizken satır tutulmasaydı, sonradan konan limit mevcut rezervasyonları saymazdı; bu rezervasyonların serbest bırakılması (T3/T5/T7) ya satır bulamaz ya da sonradan sayılan miktarı düşerdi. Kural 3 gereği bu durumda geçiş geri alınır ve rezervasyon stoğu tutarak takılı kalırdı; kural gevşetilseydi limit aşılabilirdi. Satırın her zaman tutulması invariant 6'yı (`Architecture.md` §6.0) bütün müşteriler için kesin eşitlik yapar. Maliyet: limitsiz üründe de T1 başına tek satırlık upsert (yalnızca aynı müşterinin istekleri birbirini bekler).
+- `:quantity > :limit` ise istek bu SQL'den önce `409 CUSTOMER_LIMIT_EXCEEDED` ile reddedilir (INSERT kolu limiti denetlemez).
 - `0` satır dönerse `409 CUSTOMER_LIMIT_EXCEEDED` döner ve transaction geri alınır.
-- **T3, T5, T7:** Kota, stoğun serbest bırakıldığı transaction'da aynı miktar kadar azaltılır. **T4'te kota değişmez**, çünkü satın alınan ürün limite sayılmaya devam eder.
+- **T3, T5, T7:** Kota, stoğun serbest bırakıldığı transaction'da aynı miktar kadar azaltılır: `UPDATE ... SET held_quantity = held_quantity - :q WHERE <PK> AND held_quantity >= :q`. Kapıdan sonra `1` satır etkilemezse exception fırlatılır ve geçişin tamamı geri alınır (§6.0 kural 3). **T4'te kota değişmez**, çünkü satın alınan ürün limite sayılmaya devam eder.
+- **Limit düşürülürse (varsayım, CAM-003):** Mevcut rezervasyonlar ve satın alımlar etkilenmez; `held_quantity + q > limit` olduğu sürece yeni rezervasyon reddedilir. Limit kaldırılırsa (`NULL`) satır tutulmaya devam eder.
+- **Limit T1'de kilitsiz okunur:** Kampanya koşuluyla aynı sorguda okunur (`Architecture.md` §6.1). T1 sırasında değişen limit, o anki isteğe eski değerle uygulanabilir; kampanya bitişindeki sınır toleransıyla aynıdır.
+- **Migration (`V16`):** Tablo oluşturulurken mevcut {`ACTIVE`, `PAYMENT_PENDING`, `CONFIRMED`} rezervasyonlardan satırlar doldurulur; böylece daha önce rezervasyon almış bir veritabanında da ilk serbest bırakma satırını bulur. `product_id` ve `customer_id` FK'leri için ayrı index eklenmedi: ürün ve kullanıcı satırları silinmez (yalnızca `RESTRICT` kontrolünde kullanılırdı); DB-011 değerlendirmesine bırakıldı.
 
 ### 3.14 `users` (DB-012)
 
@@ -560,6 +563,7 @@ Tam liste ve kilit sırası `Architecture.md` §6.0 ve §8'dedir.
 | `V13__create_payment_attempts.sql` | `payment_attempts`; dört partial index (mutabakat claim'i, overdue, T6', gönderilmemiş attempt); `updated_at` trigger'ı | Testcontainers'ta doğrulandı |
 | `V14__create_payment_simulator_schema.sql` | `payment_simulator` şeması, `simulated_payments`, `scenario_overrides`; şemanın kendi `set_updated_at()` fonksiyonu | Testcontainers'ta doğrulandı |
 | `V15__create_order_number_sequence.sql` | `order_number_seq` (`orders.order_number`'ın sayısal kısmı, §3.7; ORD-001) | Testcontainers'ta doğrulandı |
+| `V16__create_customer_campaign_quotas.sql` | `customer_campaign_quotas` (§3.13; `ck_customer_campaign_quotas_held_quantity_non_negative`, üç FK `RESTRICT`); mevcut tutan rezervasyonlardan ilk doldurma (CAM-003) | Testcontainers'ta doğrulandı |
 
 **Demo seed (DB-012):** `demo` profili açıksa uygulama açılışta `customer@flashforge.local` ve `admin@flashforge.local` hesaplarını oluşturur. Parolalar `FLASHFORGE_DEMO_CUSTOMER_PASSWORD` ve `FLASHFORGE_DEMO_ADMIN_PASSWORD` değişkenlerinden okunur; var olan hesap değiştirilmez.
 

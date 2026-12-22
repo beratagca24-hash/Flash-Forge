@@ -63,9 +63,10 @@ flashforge:
       schema: payment_simulator
       connection-init-sql: "SET statement_timeout = '2s'; SET idle_in_transaction_session_timeout = '30s'"
   campaign:
-    # Per-customer limit (CAM-003). While false, the admin API rejects a filled maxQuantityPerCustomer.
+    # Per-customer limit (CAM-003, enabled after Q-01 - Q-04 passed). While false, the admin API rejects a filled
+    # maxQuantityPerCustomer (Q-06); reservations always enforce the limits that are stored.
     customer-limit:
-      enabled: false
+      enabled: true
   # Reservations (Architecture.md §6.11). The application does not start with a ttl outside 1-30 minutes.
   reservation:
     ttl: 10m

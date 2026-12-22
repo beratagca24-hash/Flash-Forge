@@ -18,7 +18,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * event (RES-004), and, since ORD-001, the cross-entity invariants 1–4 of §6.0 and the agreement of every order
  * with its reservation, payment attempt and {@code OrderCreated} event. Since PAY-002, invariants 2 and 3 arise from
  * real transitions (T4, T5, T7); the class also checks every payment outcome against its outcome event and against
- * the payment simulator ("no money taken from a failed order").
+ * the payment simulator ("no money taken from a failed order"). Since CAM-003 it also checks invariant 6 (the
+ * per-customer quota equals the customer's holding reservations).
  */
 public class InvariantAssertions {
 
@@ -72,6 +73,48 @@ public class InvariantAssertions {
                 .list();
         assertThat(mismatchedProducts).as("products whose reserved quantity differs from their reservations")
                 .isEmpty();
+    }
+
+    /**
+     * Invariant 6 (CAM-003): for every customer, campaign and product, {@code customer_campaign_quotas.held_quantity}
+     * equals the quantity of the customer's {@code ACTIVE}, {@code PAYMENT_PENDING} and {@code CONFIRMED}
+     * reservations of that product in that campaign. A row is kept also for offers without a limit, so a missing
+     * row counts as zero and holdings without a row break the invariant; a row at zero without holdings is fine.
+     * Holds only where reservations are created and changed through their transitions (or fixtures that mirror
+     * them).
+     */
+    public void assertQuotaHeldMatchesHoldingReservations() {
+        List<String> mismatched = jdbcClient.sql("""
+                        SELECT concat_ws('/', coalesce(q.campaign_id, h.campaign_id), coalesce(q.product_id, h.product_id),
+                                         coalesce(q.customer_id, h.customer_id))
+                          FROM customer_campaign_quotas q
+                          FULL JOIN (SELECT r.campaign_id, ri.product_id, r.customer_id, sum(ri.quantity) AS held
+                                       FROM reservations r
+                                       JOIN reservation_items ri ON ri.reservation_id = r.id
+                                      WHERE r.status IN ('ACTIVE', 'PAYMENT_PENDING', 'CONFIRMED')
+                                      GROUP BY r.campaign_id, ri.product_id, r.customer_id) h
+                            ON h.campaign_id = q.campaign_id AND h.product_id = q.product_id
+                           AND h.customer_id = q.customer_id
+                         WHERE coalesce(q.held_quantity, 0) <> coalesce(h.held, 0)
+                        """)
+                .query(String.class)
+                .list();
+        assertThat(mismatched).as("campaign/product/customer quotas that differ from the customer's reservations")
+                .isEmpty();
+    }
+
+    /** What the customer holds of the product in the campaign; zero without a quota row. */
+    public long quotaHeld(UUID campaignId, UUID productId, UUID customerId) {
+        return jdbcClient.sql("""
+                        SELECT coalesce(sum(held_quantity), 0)
+                          FROM customer_campaign_quotas
+                         WHERE campaign_id = :campaignId AND product_id = :productId AND customer_id = :customerId
+                        """)
+                .param("campaignId", campaignId)
+                .param("productId", productId)
+                .param("customerId", customerId)
+                .query(Long.class)
+                .single();
     }
 
     /**
@@ -271,6 +314,7 @@ public class InvariantAssertions {
     public void assertAllStateInvariants() {
         assertNoInventoryRowViolatesStockBounds();
         assertReservedQuantityMatchesHoldingReservations();
+        assertQuotaHeldMatchesHoldingReservations();
         assertReservationOrderAndPaymentStatesAgree();
         assertEveryOrderMatchesItsReservationAttemptAndEvent();
         assertEveryPaymentOutcomeHasExactlyOneEvent();

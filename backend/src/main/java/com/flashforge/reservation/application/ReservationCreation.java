@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import com.flashforge.campaign.application.CampaignOffers;
+import com.flashforge.campaign.application.CustomerCampaignQuotas;
 import com.flashforge.campaign.domain.CampaignNotFoundException;
 import com.flashforge.campaign.domain.SaleTerms;
 import com.flashforge.catalog.application.ProductCatalog;
@@ -35,11 +36,11 @@ import com.flashforge.shared.idempotency.IdempotentResult;
  * Creating a reservation: transition T1 of {@code Architecture.md} §6.0 (RES-001).
  *
  * <p>One READ COMMITTED transaction, opened by {@link IdempotentCommandExecutor} (ADR-007), in this order:
- * idempotency claim → campaign and product guard (no locks) → conditional stock update → reservation and item
- * insert → {@code ReservationCreated} outbox event (OUT-001) → idempotency response. Existing rows are locked in
- * the order of {@code Architecture.md} §8: {@code idempotency_records} → ({@code customer_campaign_quotas},
- * CAM-003) → {@code inventory}; the event is a new row. Any failure rolls everything back, the claim and the
- * event included.
+ * idempotency claim → campaign and product guard (no locks) → per-customer quota upsert (CAM-003) → conditional
+ * stock update → reservation and item insert → {@code ReservationCreated} outbox event (OUT-001) → idempotency
+ * response. Existing rows are locked in the order of {@code Architecture.md} §8: {@code idempotency_records} →
+ * {@code customer_campaign_quotas} → {@code inventory}; the event is a new row. Any failure rolls everything back,
+ * the claim, the quota and the event included; a replayed response runs none of it, so it never counts twice.
  *
  * <p>Call it outside a transaction, through {@link com.flashforge.shared.transaction.TransientDbRetryExecutor}.
  */
@@ -49,6 +50,7 @@ public class ReservationCreation {
     private final IdempotentCommandExecutor idempotentCommands;
     private final CurrentUser currentUser;
     private final CampaignOffers campaignOffers;
+    private final CustomerCampaignQuotas quotas;
     private final ProductCatalog productCatalog;
     private final InventoryService inventory;
     private final ReservationRepository reservations;
@@ -56,11 +58,13 @@ public class ReservationCreation {
     private final OutboxWriter outbox;
 
     public ReservationCreation(IdempotentCommandExecutor idempotentCommands, CurrentUser currentUser,
-            CampaignOffers campaignOffers, ProductCatalog productCatalog, InventoryService inventory,
-            ReservationRepository reservations, ReservationProperties properties, OutboxWriter outbox) {
+            CampaignOffers campaignOffers, CustomerCampaignQuotas quotas, ProductCatalog productCatalog,
+            InventoryService inventory, ReservationRepository reservations, ReservationProperties properties,
+            OutboxWriter outbox) {
         this.idempotentCommands = idempotentCommands;
         this.currentUser = currentUser;
         this.campaignOffers = campaignOffers;
+        this.quotas = quotas;
         this.productCatalog = productCatalog;
         this.inventory = inventory;
         this.reservations = reservations;
@@ -104,7 +108,9 @@ public class ReservationCreation {
             throw new ProductNotInCampaignException(campaignId, productId);
         }
 
-        // CAM-003: the per-customer quota upsert belongs here, before the stock update (lock order §8).
+        // The quota row is locked before the inventory row (lock order §8), so the limit is checked before the
+        // stock: CUSTOMER_LIMIT_EXCEEDED comes before INSUFFICIENT_STOCK (ApiSpecification.md §4.5).
+        quotas.hold(campaignId, productId, customerId, request.quantity(), terms.maxQuantityPerCustomer());
         inventory.reserve(productId, request.quantity());
 
         UUID reservationId = UUID.randomUUID();

@@ -160,11 +160,14 @@ Yanıt: `201 Created` ve `Location: /api/v1/reservations/{reservationId}`.
 | 2 | Ürün yok | `404 PRODUCT_NOT_FOUND` |
 | 3 | Kampanya açık değil (`ENDED`, başlamamış veya süresi geçmiş) | `409 CAMPAIGN_NOT_ACTIVE` |
 | 4 | Ürün kampanyada değil veya ürün `ACTIVE` değil | `409 PRODUCT_NOT_IN_CAMPAIGN` |
-| 5 | Kullanılabilir stok yetersiz | `409 INSUFFICIENT_STOCK` |
+| 5 | (CAM-003) Müşteri başına limit aşılıyor | `409 CUSTOMER_LIMIT_EXCEEDED` |
+| 6 | Kullanılabilir stok yetersiz | `409 INSUFFICIENT_STOCK` |
+
+> **CAM-003 kararı (22.12.2026):** Limit kontrolü stoktan önce gelir, çünkü kota satırı inventory satırından önce kilitlenir (`Architecture.md` §8). Hem limiti hem stoğu aşan istek `CUSTOMER_LIMIT_EXCEEDED` alır.
 
 - **Fiyat:** `unitPrice`, rezervasyon anındaki kampanya `sale_price` değeridir; `currency` ürünün para birimidir. İkisi de rezervasyona snapshot olarak yazılır; sonraki fiyat değişiklikleri mevcut rezervasyonu etkilemez.
 - Kampanya ayrı bir stok kotası tutmaz.
-- **Müşteri limiti (CAM-003, Phase 3):** Limit tanımlıysa, oturumdaki kullanıcıya göre atomik olarak uygulanır. Aşılırsa → `409 CUSTOMER_LIMIT_EXCEEDED`.
+- **Müşteri limiti (CAM-003, Phase 3):** Limit tanımlıysa, oturumdaki kullanıcıya göre atomik olarak uygulanır. Aşılırsa → `409 CUSTOMER_LIMIT_EXCEEDED`. Limite müşterinin o kampanyadaki o ürün için `ACTIVE`, `PAYMENT_PENDING` ve `CONFIRMED` rezervasyonları sayılır; süresi dolan veya ödemesi başarısız olan rezervasyonun miktarı geri verilir. Body'deki `customerId` yok sayılır. Limit sonradan düşürülürse mevcut rezervasyonlar etkilenmez, yeni rezervasyonlar reddedilir (varsayım, `DatabaseDesign.md` §3.13).
 - Rezervasyon, stok güncellemesi, Outbox kaydı ve idempotency kaydı tek bir transaction'dadır. Bir iş hatası idempotency kaydı bırakmaz.
 - `expiresAt = DB saati + TTL` (varsayılan 10 dk).
 
@@ -312,7 +315,7 @@ Tüm Admin endpoint'leri `ADMIN` rolü gerektirir. Durum değiştiren isteklerde
 
 - **`PUT /admin/campaigns/{campaignId}/products/{productId}`:** `{ "salePrice", "maxQuantityPerCustomer"? }`. Ürünü kampanyaya ekler veya fiyatını ve limitini değiştirir; yanıt her iki durumda `200` ve kampanya ürünü gövdesi.
 - **Kampanya ürünü gövdesi:** `{ campaignId, productId, salePrice, maxQuantityPerCustomer }`; `salePrice` string'dir (`"899.90"`), `maxQuantityPerCustomer` `null` ise limit yoktur.
-- **Kurallar:** `0 < salePrice <= unitPrice`, en fazla 2 ondalık ve 10 tam basamak; fiyat ürünün para birimindedir. `flashforge.campaign.customer-limit.enabled = false` iken dolu `maxQuantityPerCustomer` reddedilir; açıkken `> 0` olmalıdır. İhlal `400 VALIDATION_FAILED`.
+- **Kurallar:** `0 < salePrice <= unitPrice`, en fazla 2 ondalık ve 10 tam basamak; fiyat ürünün para birimindedir. `flashforge.campaign.customer-limit.enabled = false` iken dolu `maxQuantityPerCustomer` reddedilir; açıkken `> 0` olmalıdır. İhlal `400 VALIDATION_FAILED`. CAM-003 ile (22.12.2026) özellik varsayılan olarak açıktır; limit yayındaki kampanyada da değiştirilebilir veya kaldırılabilir.
 - Kampanya bitmişse (`ENDED` veya `endsAt` geçmiş) `409 CAMPAIGN_INVALID_TRANSITION`; kampanya yoksa `404 CAMPAIGN_NOT_FOUND`, ürün yoksa `404 PRODUCT_NOT_FOUND`.
 
 ### 5.4 Olay replay'i (OUT-005)

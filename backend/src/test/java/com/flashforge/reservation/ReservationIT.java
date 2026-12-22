@@ -116,6 +116,7 @@ class ReservationIT extends PostgresIntegrationTest {
                         """).param("customerId", customerId).param("reservationId", reservationId.toString())
                 .query(Boolean.class).single()).isTrue();
         invariantAssertions.assertReservedQuantityMatchesHoldingReservations();
+        invariantAssertions.assertQuotaHeldMatchesHoldingReservations();
     }
 
     /** V-07: the default upper bound is accepted. */
@@ -292,6 +293,7 @@ class ReservationIT extends PostgresIntegrationTest {
         assertReservationCreatedEvent(reservationId(retried), scarceCampaign, scarce, 3, "corr-i03-retried");
         assertThat(invariantAssertions.stockOf(scarce).reserved()).isEqualTo(3);
         invariantAssertions.assertReservedQuantityMatchesHoldingReservations();
+        invariantAssertions.assertQuotaHeldMatchesHoldingReservations();
         invariantAssertions.assertEveryReservationHasExactlyOneCreatedEvent();
     }
 

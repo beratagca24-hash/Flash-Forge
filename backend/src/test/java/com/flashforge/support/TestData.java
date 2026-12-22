@@ -135,6 +135,36 @@ public class TestData {
                 .update();
     }
 
+    /** Sets the product's per-customer limit in the campaign (CAM-003); {@code null} removes it. */
+    public void setCustomerLimit(UUID campaignId, UUID productId, Integer limit) {
+        jdbcClient.sql("""
+                        UPDATE campaign_products SET max_quantity_per_customer = :limit
+                         WHERE campaign_id = :campaignId AND product_id = :productId
+                        """)
+                .param("limit", limit, java.sql.Types.INTEGER)
+                .param("campaignId", campaignId)
+                .param("productId", productId)
+                .update();
+    }
+
+    /**
+     * Adds {@code quantity} to the customer's quota row, as T1 does (CAM-003): for fixtures that insert a holding
+     * reservation directly, so that invariant 6 holds and its release (T3, T5, T7) finds the quantity.
+     */
+    public void holdQuota(UUID campaignId, UUID productId, UUID customerId, int quantity) {
+        jdbcClient.sql("""
+                        INSERT INTO customer_campaign_quotas AS q (campaign_id, product_id, customer_id, held_quantity)
+                        VALUES (:campaignId, :productId, :customerId, :quantity)
+                        ON CONFLICT (campaign_id, product_id, customer_id)
+                        DO UPDATE SET held_quantity = q.held_quantity + EXCLUDED.held_quantity
+                        """)
+                .param("campaignId", campaignId)
+                .param("productId", productId)
+                .param("customerId", customerId)
+                .param("quantity", quantity)
+                .update();
+    }
+
     public UUID createDraftCampaign() {
         UUID campaignId = UUID.randomUUID();
         jdbcClient.sql("""

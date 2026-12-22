@@ -9,8 +9,11 @@ import java.math.BigDecimal;
  * @param openForReservation {@code status = 'PUBLISHED' AND starts_at <= clock_timestamp() < ends_at}, decided
  *     on the database clock (ADR-009)
  * @param salePrice the product's price in the campaign, {@code null} if the product is not in it
+ * @param maxQuantityPerCustomer the product's per-customer limit in the campaign (CAM-003); {@code null} if there
+ *     is no limit or the product is not in the campaign
  */
-public record SaleTerms(boolean draft, boolean openForReservation, BigDecimal salePrice) {
+public record SaleTerms(boolean draft, boolean openForReservation, BigDecimal salePrice,
+        Integer maxQuantityPerCustomer) {
 
     public boolean includesProduct() {
         return salePrice != null;

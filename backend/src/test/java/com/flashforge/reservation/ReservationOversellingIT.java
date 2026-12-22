@@ -128,6 +128,7 @@ class ReservationOversellingIT extends PostgresIntegrationTest {
 
         invariantAssertions.assertNoInventoryRowViolatesStockBounds();
         invariantAssertions.assertReservedQuantityMatchesHoldingReservations();
+        invariantAssertions.assertQuotaHeldMatchesHoldingReservations();
         invariantAssertions.assertEveryReservationHasExactlyOneCreatedEvent();
     }
 

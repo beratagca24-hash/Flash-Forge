@@ -153,6 +153,7 @@ public abstract class PaymentTestSupport extends PostgresIntegrationTest {
                         """)
                 .param("productId", productId).param("quantity", quantity).update();
         assertThat(reserved).as("fixture stock").isEqualTo(1);
+        testData.holdQuota(campaignId, productId, customerId, quantity);
         jdbcClient.sql("""
                         INSERT INTO outbox_events (id, aggregate_type, aggregate_id, event_type, schema_version, payload,
                                                    correlation_id, status, attempt_count, processed_at)

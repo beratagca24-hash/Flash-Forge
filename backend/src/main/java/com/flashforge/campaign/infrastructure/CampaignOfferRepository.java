@@ -38,14 +38,14 @@ public class CampaignOfferRepository {
     }
 
     /**
-     * The campaign's state and the product's sale price in it, without locks. The clock is read once, so both
-     * ends of the time range are compared with the same instant.
+     * The campaign's state and the product's sale price and per-customer limit in it, without locks. The clock is
+     * read once, so both ends of the time range are compared with the same instant.
      */
     public Optional<SaleTerms> saleTerms(UUID campaignId, UUID productId) {
         return jdbcClient.sql("""
                         SELECT c.status = 'DRAFT' AS draft,
                                (c.status = 'PUBLISHED' AND c.starts_at <= db.now AND db.now < c.ends_at) AS open,
-                               cp.sale_price
+                               cp.sale_price, cp.max_quantity_per_customer
                           FROM campaigns c
                          CROSS JOIN (SELECT clock_timestamp() AS now) AS db
                           LEFT JOIN campaign_products cp ON cp.campaign_id = c.id AND cp.product_id = :productId
@@ -54,7 +54,7 @@ public class CampaignOfferRepository {
                 .param("campaignId", campaignId)
                 .param("productId", productId)
                 .query((rs, rowNum) -> new SaleTerms(rs.getBoolean("draft"), rs.getBoolean("open"),
-                        rs.getBigDecimal("sale_price")))
+                        rs.getBigDecimal("sale_price"), rs.getObject("max_quantity_per_customer", Integer.class)))
                 .optional();
     }
 

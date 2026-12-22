@@ -83,6 +83,7 @@ class ReservationConcurrencyIT extends PostgresIntegrationTest {
         assertThat(count("outbox_events")).isEqualTo(1);
         assertThat(invariantAssertions.stockOf(productId).reserved()).isEqualTo(2);
         invariantAssertions.assertReservedQuantityMatchesHoldingReservations();
+        invariantAssertions.assertQuotaHeldMatchesHoldingReservations();
         invariantAssertions.assertEveryReservationHasExactlyOneCreatedEvent();
     }
 
@@ -185,6 +186,7 @@ class ReservationConcurrencyIT extends PostgresIntegrationTest {
         assertThat(invariantAssertions.stockOf(productId).reserved()).isEqualTo(stock);
         invariantAssertions.assertNoInventoryRowViolatesStockBounds();
         invariantAssertions.assertReservedQuantityMatchesHoldingReservations();
+        invariantAssertions.assertQuotaHeldMatchesHoldingReservations();
         invariantAssertions.assertEveryReservationHasExactlyOneCreatedEvent();
     }
 

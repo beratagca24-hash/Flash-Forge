@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.flashforge.campaign.application.CustomerCampaignQuotas;
 import com.flashforge.inventory.application.InventoryService;
 import com.flashforge.outbox.application.OutboxWriter;
 import com.flashforge.outbox.domain.OutboxEventType;
@@ -34,22 +35,27 @@ import com.flashforge.shared.transaction.CommandTransaction;
  * it as a no-op; when it changes the row, every other update must hit its row too, or the whole transaction
  * rolls back.
  *
- * <p>T3 locks existing rows in the order of §8: {@code reservations} → ({@code customer_campaign_quotas},
- * CAM-003) → {@code inventory}; the event is a new row. T2 locks only the reservation, after the idempotency
- * claim of its caller. T4, T5 and T7 lock the reservation after the attempt and the order of their caller
- * (§8: {@code payment_attempts} → {@code orders} → {@code reservations} → ({@code customer_campaign_quotas}) →
+ * <p>T3 locks existing rows in the order of §8: {@code reservations} → {@code customer_campaign_quotas} (CAM-003)
+ * → {@code inventory}; the event is a new row. T2 locks only the reservation, after the idempotency claim of its
+ * caller. T4, T5 and T7 lock the reservation after the attempt and the order of their caller (§8:
+ * {@code payment_attempts} → {@code orders} → {@code reservations} → {@code customer_campaign_quotas} (T5, T7) →
  * {@code inventory}); they write no event of their own (the payment module writes the outcome event).
+ *
+ * <p>T3, T5 and T7 give the customer's quota back together with the stock; T4 does not, because a purchase keeps
+ * counting against the per-customer limit (CAM-003, invariant 6).
  */
 @Service
 public class ReservationTransitions {
 
     private final ReservationRepository reservations;
+    private final CustomerCampaignQuotas quotas;
     private final InventoryService inventory;
     private final OutboxWriter outbox;
 
-    public ReservationTransitions(ReservationRepository reservations, InventoryService inventory,
-            OutboxWriter outbox) {
+    public ReservationTransitions(ReservationRepository reservations, CustomerCampaignQuotas quotas,
+            InventoryService inventory, OutboxWriter outbox) {
         this.reservations = reservations;
+        this.quotas = quotas;
         this.inventory = inventory;
         this.outbox = outbox;
     }
@@ -92,11 +98,11 @@ public class ReservationTransitions {
 
     /**
      * T3 on one reservation: {@code ACTIVE} and {@code expires_at} passed on the database clock →
-     * {@code EXPIRED}, its stock released once and a {@code ReservationExpired} event written, in one
+     * {@code EXPIRED}, its quota and stock released once and a {@code ReservationExpired} event written, in one
      * transaction. Any other state, an unexpired reservation and a repeated call change nothing.
      *
      * @return {@code true} if the reservation expired now; {@code false} if the guard did not hold
-     * @throws IllegalStateException if the reservation changed but its stock could not be released (the
+     * @throws IllegalStateException if the reservation changed but its quota or stock could not be released (the
      *     transaction rolls back, the status change included)
      */
     @CommandTransaction
@@ -144,21 +150,20 @@ public class ReservationTransitions {
 
     /**
      * The reservation part of T5 and T7 ({@code Architecture.md} §6.0), inside the payment outcome's transaction:
-     * {@code PAYMENT_PENDING} → {@code RELEASED} and the stock released once ({@code reserved -= q}).
+     * {@code PAYMENT_PENDING} → {@code RELEASED}, the customer's quota given back ({@code held -= q}, CAM-003) and
+     * the stock released once ({@code reserved -= q}).
      *
      * <p>Called only after the attempt and order gates changed their rows, so the reservation must change too
      * (§6.0, implementation rule 3; invariant 1).
      *
-     * @throws IllegalStateException if the reservation is not {@code PAYMENT_PENDING} or the stock does not cover
-     *     it; the caller's whole transaction rolls back
+     * @throws IllegalStateException if the reservation is not {@code PAYMENT_PENDING} or the quota or the stock
+     *     does not cover it; the caller's whole transaction rolls back
      * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is active
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void releaseAfterPayment(UUID reservationId) {
         HeldItem item = afterPayment(reservationId, ReservationStatus.RELEASED);
-        // CAM-003: the per-customer quota decrement belongs here, between the reservation gate and the stock
-        // release (lock order §8: reservations → customer_campaign_quotas → inventory).
-        inventory.release(item.productId(), item.quantity());
+        release(item);
     }
 
     private HeldItem afterPayment(UUID reservationId, ReservationStatus target) {
@@ -174,12 +179,19 @@ public class ReservationTransitions {
             return false;
         }
         HeldItem item = expired.get();
-        // CAM-003: the per-customer quota decrement belongs here, between the reservation gate and the stock
-        // release (lock order §8: reservations → customer_campaign_quotas → inventory).
-        inventory.release(item.productId(), item.quantity());
+        release(item);
         outbox.append(OutboxEventType.RESERVATION_EXPIRED, reservationId,
                 new ReservationExpiredPayload(reservationId, item.productId(), item.quantity()));
         return true;
+    }
+
+    /**
+     * The quota and the stock a reservation gave up (T3, T5, T7), between the reservation gate and the event, in the
+     * lock order of §8: {@code reservations} (already locked) → {@code customer_campaign_quotas} → {@code inventory}.
+     */
+    private void release(HeldItem item) {
+        quotas.release(item.campaignId(), item.productId(), item.customerId(), item.quantity());
+        inventory.release(item.productId(), item.quantity());
     }
 
     /** What one unit of work of the expiry worker did. */

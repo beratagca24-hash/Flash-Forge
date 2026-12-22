@@ -1,6 +1,8 @@
 package com.flashforge.reservation.infrastructure;
 
 import java.math.BigDecimal;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -136,8 +138,8 @@ public class ReservationRepository {
      * has passed. The time is compared with {@code clock_timestamp()}, because the row is locked when the
      * decision is made (ADR-009 §2).
      *
-     * @return the reservation's item if the row changed; empty if the guard did not hold, in which case nothing
-     *     changed and the caller must not apply any other effect of T3 (§6.0, implementation rule 2)
+     * @return the reservation's item and owner if the row changed; empty if the guard did not hold, in which case
+     *     nothing changed and the caller must not apply any other effect of T3 (§6.0, implementation rule 2)
      */
     public Optional<HeldItem> markExpired(UUID id) {
         return jdbcClient.sql("""
@@ -148,12 +150,12 @@ public class ReservationRepository {
                            AND ri.reservation_id = r.id
                            AND r.status IN (:sources)
                            AND r.expires_at <= clock_timestamp()
-                        RETURNING ri.product_id, ri.quantity
+                        RETURNING r.customer_id, r.campaign_id, ri.product_id, ri.quantity
                         """)
                 .param("id", id)
                 .param("expired", ReservationStatus.EXPIRED.name())
                 .param("sources", List.of(ReservationStatus.ACTIVE.name()))
-                .query((rs, rowNum) -> new HeldItem(rs.getObject("product_id", UUID.class), rs.getInt("quantity")))
+                .query(ReservationRepository::heldItem)
                 .optional();
     }
 
@@ -230,12 +232,12 @@ public class ReservationRepository {
                          WHERE r.id = :id
                            AND ri.reservation_id = r.id
                            AND r.status IN (:sources)
-                        RETURNING ri.product_id, ri.quantity
+                        RETURNING r.customer_id, r.campaign_id, ri.product_id, ri.quantity
                         """)
                 .param("id", id)
                 .param("target", target.name())
                 .param("sources", sources.stream().map(ReservationStatus::name).toList())
-                .query((rs, rowNum) -> new HeldItem(rs.getObject("product_id", UUID.class), rs.getInt("quantity")))
+                .query(ReservationRepository::heldItem)
                 .optional();
     }
 
@@ -248,8 +250,16 @@ public class ReservationRepository {
     public record StoredItem(UUID productId, int quantity, BigDecimal unitPrice, String currency) {
     }
 
-    /** The stock a reservation holds: what T3, T5 and T7 give back and T4 sells. */
-    public record HeldItem(UUID productId, int quantity) {
+    /**
+     * The stock a reservation holds: what T3, T5 and T7 give back and T4 sells; with the reservation's owner and
+     * campaign, whose per-customer quota T3, T5 and T7 also give back (CAM-003).
+     */
+    public record HeldItem(UUID customerId, UUID campaignId, UUID productId, int quantity) {
+    }
+
+    private static HeldItem heldItem(ResultSet rs, int rowNum) throws SQLException {
+        return new HeldItem(rs.getObject("customer_id", UUID.class), rs.getObject("campaign_id", UUID.class),
+                rs.getObject("product_id", UUID.class), rs.getInt("quantity"));
     }
 
     private record StoredRow(UUID id, UUID campaignId, ReservationStatus status, Instant expiresAt,

@@ -269,7 +269,7 @@ Tek transaction'da şu adımlar yapılır (ADR-009):
   - Kapıdan sonraki her UPDATE (sipariş, rezervasyon, stok) tam `1` satır etkilemezse `IllegalStateException` fırlatılır ve transaction geri alınır (§6.0 kural 3); olay retry'a girer.
   - D0 ve sonuç transaction'ı `TransientDbRetryExecutor` ile sarılır (READ COMMITTED); deadlock gibi geçici bir DB hatası ikinci bir `authorize` maliyeti doğurmaz. Olay olarak `PROCESSED` yazımı hep son yazımdır.
   - T6'nın `reconcile_deadline_at = clock + 15 dk`, `next_reconcile_at = clock + jitter(30 sn)` değerleri DB saatiyle yazılır; jitter faktörü uygulamada üretilir (`ReconciliationSchedule`, U(0,8; 1,2)). Ayarlar: `flashforge.payment.gateway.timeout` (3 sn), `flashforge.payment.reconciliation.{deadline,initial-delay,jitter}` (15 dk, 30 sn, 0,2; `initial-delay × 2 ≤ deadline` başlangıçta kontrol edilir).
-  - CAM-003 kotası yoktur; T5 ve T7'nin kota iadesi için `ReservationTransitions.releaseAfterPayment`'ta yer bırakıldı.
+  - CAM-003 (22.12.2026): T5 ve T7'nin kota iadesi `ReservationTransitions.releaseAfterPayment` içinde, rezervasyon kapısından sonra ve stoktan önce yapılır (`campaign.application.CustomerCampaignQuotas.release`); T4'te kota değişmez.
 
 ### 6.4 Rezervasyonun süresinin dolması (T3)
 
@@ -296,7 +296,7 @@ COMMIT;
 - **Uygulama (RES-003, RES-004; varsayımlar 22.12.2026, belge bu noktaları tanımlamıyordu):**
   - **T3 kapısı** `reservation.application.ReservationTransitions.expire` içindedir: `UPDATE reservations r SET status = 'EXPIRED' ... FROM reservation_items ri WHERE r.id = :id AND ri.reservation_id = r.id AND r.status IN ('ACTIVE') AND r.expires_at <= clock_timestamp() RETURNING ri.product_id, ri.quantity`. Yukarıdaki SQL'den farkı: kapı §6.0'daki T3 koşulunun zaman kısmını da (`expires_at <= DB saati`) taşır; satır kilitli olduğu için `clock_timestamp()` kullanılır (ADR-009 §2). Worker yolunda bu koşul tarama tarafından zaten sağlanmıştır; kapı, T3'ün worker dışından çağrıldığı durumda da (ör. testler) süresi dolmamış bir rezervasyonun expire edilmesini engeller.
   - Tarama yalnızca `r.id`'yi seçer ve `reservation_items` ile join yapmaz (`FOR UPDATE SKIP LOCKED` yalnızca `reservations` satırını kilitler); ürün ve miktar kapı UPDATE'inin `RETURNING`'inden gelir.
-  - Stok serbest bırakma `InventoryService.release` ile koşullu UPDATE'tir (`reserved_quantity >= q`). Kapıdan sonra `1` satır etkilemezse exception fırlatılır ve rezervasyon değişikliği dahil her şey geri alınır (§6.0 kural 3). CAM-003'ün kota azaltması kapı ile stok arasına girer; yeri kodda işaretlidir.
+  - Stok serbest bırakma `InventoryService.release` ile koşullu UPDATE'tir (`reserved_quantity >= q`). Kapıdan sonra `1` satır etkilemezse exception fırlatılır ve rezervasyon değişikliği dahil her şey geri alınır (§6.0 kural 3). CAM-003'ün kota azaltması (`CustomerCampaignQuotas.release`, `held_quantity >= q` koşullu UPDATE) kapı ile stok arasındadır; o da `1` satır etkilemek zorundadır.
   - Kayıt transaction'ı `TransientDbRetryExecutor` ile çalışır (`40P01`, `40001`, `55P03` için en fazla 3 deneme). Yine başarısız olan kayıt loglanır ve **o poll'un geri kalanında** taramadan çıkarılır (`AND id NOT IN (:failed)`); böylece en eski kayıt sürekli hata verse de diğerleri işlenir. Sonraki poll onu yeniden dener. Hata henüz bir kayıt claim edilmeden oluştuysa (ör. bağlantı yok) poll biter. Poll başına 100 sınırı başarısız denemeleri de sayar.
   - Her kayıt ayrı bir iş birimidir: worker yeni bir correlation ID üretip MDC'ye koyar; `ReservationExpired` olayının `correlation_id`'si budur. İş bitince MDC'den silinir (ADR-010 §5).
   - Zamanlama: `shared.worker.PeriodicWorker`, `workerTaskScheduler` üzerinde sabit gecikmeyle (bir poll bitince 1 sn sonra yenisi). Ayarlar `flashforge.reservation.expiry.{enabled,interval,batch-size}` (varsayılan `true`, `1s`, `100`); geçersiz değerde uygulama başlamaz. `test` profilinde zamanlama kapalıdır; testler `runOnce()`'ı worker thread'inde kendileri çağırır (`TestingStrategy.md` §4).
@@ -669,7 +669,8 @@ Ek olarak ürün `ACTIVE` olmalı ve `campaign_products` tablosunda bulunmalıd�
 **Müşteri limiti:**
 
 - `max_quantity_per_customer`: `NULL` = limit yok; dolu ise `> 0`.
-- `flashforge.campaign.customer-limit.enabled = false` olduğu sürece (CAM-003 tamamlanana kadar) Admin API dolu bir değeri `400 VALIDATION_FAILED` ile reddeder.
+- `flashforge.campaign.customer-limit.enabled = false` olduğu sürece Admin API dolu bir değeri `400 VALIDATION_FAILED` ile reddeder. CAM-003 ile (22.12.2026) varsayılan `true` yapıldı; T1 saklanmış limitleri bayraktan bağımsız uygular.
+- Uygulama (CAM-003): `campaign.application.CustomerCampaignQuotas` (`hold` T1'de, `release` T3/T5/T7'de; ikisi de `Propagation.MANDATORY`). Limit `NULL` olsa da kota satırı tutulur (varsayım, `DatabaseDesign.md` §3.13); böylece invariant 6 bütün müşteriler için kesin eşitliktir. Limit kontrolü stoktan önce gelir (`ApiSpecification.md` §4.5).
 
 ## 7. Frontend mimarisi
 

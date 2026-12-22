@@ -73,6 +73,7 @@ class ScheduledWorkersIT extends PostgresIntegrationTest {
                         VALUES (gen_random_uuid(), :id, :productId, 2, 99.90, 'TRY')
                         """)
                 .param("id", reservationId).param("productId", productId).update();
+        testData.holdQuota(campaignId, productId, customerId, 2);
         jdbcClient.sql("""
                         INSERT INTO idempotency_records (id, scope, principal_id, idempotency_key, request_hash,
                                                          response_status, response_body, expires_at)
@@ -88,6 +89,7 @@ class ScheduledWorkersIT extends PostgresIntegrationTest {
                     .isZero();
         });
         assertThat(invariantAssertions.stockOf(productId).reserved()).isZero();
+        assertThat(invariantAssertions.quotaHeld(campaignId, productId, customerId)).isZero();
         assertThat(jdbcClient.sql("""
                         SELECT count(*) FROM outbox_events
                          WHERE aggregate_id = :id AND event_type = 'ReservationExpired' AND correlation_id IS NOT NULL

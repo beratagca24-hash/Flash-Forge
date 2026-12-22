@@ -28,7 +28,11 @@ import com.flashforge.support.PostgresIntegrationTest;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** CAM-002: a product's price and limit in a campaign, through the admin API (C-10 – C-12, Q-05, Q-06). */
+/**
+ * CAM-002: a product's price and limit in a campaign, through the admin API (C-10 – C-12, Q-05). Since CAM-003 the
+ * per-customer limit is enabled; Q-06 (the limit refused while the feature is off) is
+ * {@code CampaignOfferAdministrationTest} and {@code CampaignOfferTest}.
+ */
 class CampaignOfferIT extends PostgresIntegrationTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -90,12 +94,35 @@ class CampaignOfferIT extends PostgresIntegrationTest {
         assertThat(put(campaignId, productId, "{\"salePrice\":\"100.00\"}").statusCode()).isEqualTo(200);
     }
 
-    /** Q-05 (API part) and Q-06: the per-customer limit is off until CAM-003, so any filled value is refused. */
+    /** Q-05 (API part): with the feature enabled (CAM-003), a limit of zero or below is refused. */
     @ParameterizedTest
-    @ValueSource(ints = {2, 0, -1})
-    void rejectsAFilledLimitWhileTheFeatureIsDisabled(int limit) {
+    @ValueSource(ints = {0, -1})
+    void rejectsANonPositiveLimit(int limit) {
         assertProblem(put(campaignId, productId, "{\"salePrice\":\"50\",\"maxQuantityPerCustomer\":" + limit + "}"),
                 400, "VALIDATION_FAILED");
+        assertThat(jdbcClient.sql("SELECT count(*) FROM campaign_products").query(Long.class).single()).isZero();
+    }
+
+    /**
+     * CAM-003: a positive limit is stored and returned; it can be changed, also while the campaign is published, and
+     * removed again ({@code null} = no limit).
+     */
+    @Test
+    void storesChangesAndRemovesALimit() {
+        HttpResponse<String> limited = put(campaignId, productId, "{\"salePrice\":\"50\",\"maxQuantityPerCustomer\":2}");
+        assertThat(limited.statusCode()).as(limited.body()).isEqualTo(200);
+        assertThat(JSON.readTree(limited.body()).get("maxQuantityPerCustomer").asInt()).isEqualTo(2);
+        assertThat(storedLimit()).isEqualTo(2);
+
+        assertThat(admin.post("/api/v1/admin/campaigns/" + campaignId + "/publish", "").statusCode()).isEqualTo(200);
+        assertThat(put(campaignId, productId, "{\"salePrice\":\"50\",\"maxQuantityPerCustomer\":1}").statusCode())
+                .isEqualTo(200);
+        assertThat(storedLimit()).isEqualTo(1);
+
+        HttpResponse<String> unlimited = put(campaignId, productId, "{\"salePrice\":\"50\"}");
+        assertThat(unlimited.statusCode()).isEqualTo(200);
+        assertThat(JSON.readTree(unlimited.body()).get("maxQuantityPerCustomer").isNull()).isTrue();
+        assertThat(storedLimit()).isNull();
     }
 
     @Test
@@ -213,6 +240,14 @@ class CampaignOfferIT extends PostgresIntegrationTest {
 
     private static String path(UUID campaign, UUID product) {
         return "/api/v1/admin/campaigns/" + campaign + "/products/" + product;
+    }
+
+    private Integer storedLimit() {
+        return jdbcClient.sql("""
+                        SELECT max_quantity_per_customer FROM campaign_products WHERE campaign_id = :c AND product_id = :p
+                        """)
+                .param("c", campaignId).param("p", productId).query((rs, rowNum) -> rs.getObject(1, Integer.class))
+                .list().getFirst();
     }
 
     private BigDecimal storedSalePrice() {

@@ -190,6 +190,7 @@ class ReservationExpiryConcurrencyIT extends PostgresIntegrationTest {
     private void assertInvariants() {
         invariantAssertions.assertNoInventoryRowViolatesStockBounds();
         invariantAssertions.assertReservedQuantityMatchesHoldingReservations();
+        invariantAssertions.assertQuotaHeldMatchesHoldingReservations();
         invariantAssertions.assertEveryReservationHasExactlyOneCreatedEvent();
         invariantAssertions.assertEveryExpiredReservationHasExactlyOneExpiredEvent();
     }

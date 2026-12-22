@@ -32,7 +32,8 @@ public abstract class PostgresIntegrationTest {
 
     @BeforeEach
     void cleanDatabase() {
-        jdbcClient.sql("TRUNCATE TABLE payment_attempts, order_items, orders, reservation_items, reservations, campaign_products,"
+        jdbcClient.sql("TRUNCATE TABLE payment_attempts, order_items, orders, reservation_items, reservations,"
+                + " customer_campaign_quotas, campaign_products,"
                 + " inventory, campaigns, products, users, spring_session_attributes, spring_session, idempotency_records,"
                 + " outbox_events, audit_logs,"
                 + " payment_simulator.simulated_payments, payment_simulator.scenario_overrides").update();
