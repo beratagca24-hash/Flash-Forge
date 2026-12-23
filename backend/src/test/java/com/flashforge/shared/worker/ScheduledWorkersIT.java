@@ -34,7 +34,9 @@ import com.flashforge.support.PostgresIntegrationTest;
         "flashforge.payment.reconciliation.enabled=true",
         "flashforge.payment.reconciliation.interval=100ms",
         "flashforge.payment.stale-pending-recovery.enabled=true",
-        "flashforge.payment.stale-pending-recovery.interval=100ms"})
+        "flashforge.payment.stale-pending-recovery.interval=100ms",
+        "flashforge.metrics.gauge-refresh.enabled=true",
+        "flashforge.metrics.gauge-refresh.interval=100ms"})
 class ScheduledWorkersIT extends PostgresIntegrationTest {
 
     @Autowired
@@ -52,6 +54,9 @@ class ScheduledWorkersIT extends PostgresIntegrationTest {
     @Autowired
     private PeriodicWorker stalePendingRecoverySchedule;
 
+    @Autowired
+    private PeriodicWorker gaugeRefreshSchedule;
+
     @Test
     void theWorkersRunOnTheirScheduleWhenEnabled() {
         assertThat(reservationExpirySchedule.isRunning()).isTrue();
@@ -59,6 +64,7 @@ class ScheduledWorkersIT extends PostgresIntegrationTest {
         assertThat(outboxDispatcherSchedule.isRunning()).isTrue();
         assertThat(paymentReconciliationSchedule.isRunning()).isTrue();
         assertThat(stalePendingRecoverySchedule.isRunning()).isTrue();
+        assertThat(gaugeRefreshSchedule.isRunning()).isTrue();
         UUID customerId = testData.createUser();
         UUID productId = testData.createProductWithStock(5, 2);
         UUID campaignId = testData.createActiveCampaign(productId, new BigDecimal("99.90"));

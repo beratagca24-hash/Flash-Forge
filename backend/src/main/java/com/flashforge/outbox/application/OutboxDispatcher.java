@@ -82,6 +82,9 @@ public class OutboxDispatcher {
         }
         this.maxPerPoll = maxPerPoll;
         this.meterRegistry = Objects.requireNonNull(meterRegistry, "meterRegistry");
+        // Registered at 0, so both counters are visible before their first event (OPS-002).
+        meterRegistry.counter(LEASE_LOST_METRIC, "worker", "outbox");
+        meterRegistry.counter(DEAD_LETTER_METRIC);
         this.dispatchableTypes = handlers.dispatchableTypes().stream().map(OutboxEventType::eventName).toList();
     }
 

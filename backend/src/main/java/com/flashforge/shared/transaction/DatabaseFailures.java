@@ -18,6 +18,11 @@ public final class DatabaseFailures {
     private DatabaseFailures() {
     }
 
+    /** The SQLSTATEs after which a transaction is run again (ADR-011 §5). */
+    public static Set<String> retryableSqlStates() {
+        return RETRYABLE;
+    }
+
     /** Whether running the whole transaction again may succeed. */
     public static boolean isRetryable(Throwable failure) {
         String sqlState = sqlState(failure);

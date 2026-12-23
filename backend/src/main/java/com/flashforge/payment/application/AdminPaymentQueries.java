@@ -17,12 +17,16 @@ import com.flashforge.shared.query.ListParameters;
 import com.flashforge.shared.query.ListParameters.TimeRange;
 import com.flashforge.shared.query.PageView;
 import com.flashforge.shared.query.SortOrder;
+import com.flashforge.shared.time.DatabaseClock;
 
 /**
  * The Admin payment attempt list ({@code GET /admin/payments}, OPS-001). No lock is taken.
  *
- * <p>The {@code overdue=true} filter ({@code ApiSpecification.md} §5, {@code Architecture.md} §6.10) is OPS-005: it is
- * not in {@link #LIST} yet, so a request using it gets {@code 400 VALIDATION_FAILED} instead of an unfiltered list.
+ * <p>{@code overdue=true} (OPS-005, {@code Architecture.md} §6.10) keeps only {@code UNKNOWN} attempts whose
+ * reconciliation deadline is before the database clock, read once at the start of the transaction; it can be
+ * combined with every other filter ({@code status=UNKNOWN&overdue=true} is the overdue list of §6.10). The only
+ * value is {@code true}: there is no "not overdue" list, so {@code overdue=false} is {@code 400} rather than
+ * silently meaning "no filter".
  */
 @Service
 public class AdminPaymentQueries {
@@ -31,15 +35,19 @@ public class AdminPaymentQueries {
     static final String ORDER_ID = "orderId";
     static final String CREATED_FROM = "createdFrom";
     static final String CREATED_TO = "createdTo";
+    static final String OVERDUE = "overdue";
 
     /** Filters, sort fields and default order of {@code GET /admin/payments}. */
-    static final ListDefinition LIST = new ListDefinition(Set.of(STATUS, ORDER_ID, CREATED_FROM, CREATED_TO),
+    static final ListDefinition LIST = new ListDefinition(
+            Set.of(STATUS, ORDER_ID, CREATED_FROM, CREATED_TO, OVERDUE),
             PaymentAttemptListRepository.SORT_COLUMNS.keySet(), SortOrder.descending("createdAt"));
 
     private final PaymentAttemptListRepository attempts;
+    private final DatabaseClock databaseClock;
 
-    public AdminPaymentQueries(PaymentAttemptListRepository attempts) {
+    public AdminPaymentQueries(PaymentAttemptListRepository attempts, DatabaseClock databaseClock) {
         this.attempts = attempts;
+        this.databaseClock = databaseClock;
     }
 
     /**
@@ -53,8 +61,10 @@ public class AdminPaymentQueries {
     public PageView<AdminPaymentView> list(Map<String, List<String>> query) {
         ListParameters parameters = ListParameters.parse(query, LIST);
         TimeRange created = parameters.timeRange(CREATED_FROM, CREATED_TO);
+        boolean overdue = parameters.oneOf(OVERDUE, Set.of("true")).isPresent();
         Filter filter = new Filter(parameters.enumValue(STATUS, PaymentAttemptStatus.class).orElse(null),
-                parameters.uuid(ORDER_ID).orElse(null), created.from(), created.to());
+                parameters.uuid(ORDER_ID).orElse(null), created.from(), created.to(),
+                overdue ? databaseClock.now() : null);
         List<AdminPaymentView> items = attempts
                 .findPage(filter, parameters.sort(), parameters.size(), parameters.offset()).stream()
                 .map(AdminPaymentQueries::view)

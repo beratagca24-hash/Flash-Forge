@@ -57,6 +57,7 @@ flowchart TD
 | Operations | Yönetim sorguları, audit log, overdue ödeme operasyonları | Overdue ödemeyi mutabakata alma |
 
 - **Admin liste sorgularının yeri (OPS-001, 23.12.2026):** Operations modülü "yönetim sorguları"nın sahibidir, ama listeler başka modüllerin tablolarını okur. Modül sınırını korumak için (`ProjectRules.md` §2) her liste kendi tablolarının modülündedir: `inventory`, `reservation`, `order`, `payment` ve `outbox` modüllerinin `api` paketlerinde `Admin*Controller`, `application` paketlerinde `*Queries`, `infrastructure` paketlerinde `*ListRepository`. Ortak sayfalama, allowlist ve SQL parçası kuralları `shared.query`'dedir. Stok listesi ürün adını catalog modülünün `ProductCatalog.labels` arayüzünden alır. Operations modülü audit log'u tutmaya devam eder; overdue işlemleri (OPS-005) oraya eklenecektir.
+- **Overdue işlemlerinin yeri (OPS-005, 23.12.2026):** Yukarıdaki "oraya eklenecektir" notu uygulanmadı; aynı modül sınırı ilkesi seçildi. Manuel mutabakat `payment_attempts`'a yazar ve `PaymentReconciler`'ın claim/işleme yolunu kullanır; overdue listesi ve gauge'ları aynı tabloyu okur. Bu yüzden `payment` modülündedir: `payment.api.AdminPaymentController` (`POST .../reconcile`), `payment.application.ManualReconciliation`, `payment.application.PaymentGauges`. Audit kaydı operations modülünün `AuditLog` arayüzüyle yazılır (OUT-005 ve INV-003 ile aynı).
 
 **Payment simulator** (`paymentsimulator`) bir domain modülü değildir. Harici bir ödeme sağlayıcısının test amaçlı karşılığıdır (ADR-008):
 
@@ -360,7 +361,7 @@ WHERE id = :id AND status = 'PENDING' AND authorization_started_at IS NOT NULL;
 
 - **Bileşenler:** `payment.application.StalePendingRecoveryWorker.runOnce` (tur) ve `PaymentAttemptTransitions.recoverNextStalePending` (tek kayıt, kendi transaction'ı: yukarıdaki `SELECT ... FOR UPDATE SKIP LOCKED` + T6'). T6' handler'ın T6'sı ile aynı yazımı kullanır (`markUnknown`; ilk kontrol gecikmesi `0`, `reason = STALE_PENDING`); bu ortak yazıma `authorization_started_at IS NOT NULL` koşulu eklendi. Handler T6'yı yalnızca D0'dan sonra yaptığı için onun davranışı değişmez.
 - **Tur:** En fazla `batch-size` (100) kayıt, her biri ayrı transaction'da (`TransientDbRetryExecutor` ile). Bir kaydın transaction'ı hata verirse kayıt bu turda bir daha seçilmez (`AND id NOT IN (...)`), tur diğerleriyle devam eder. Kaydın `correlation_id` değeri (yoksa yeni ID) işlenirken MDC'dedir. `flashforge_payment_stale_pending_recovered_total` commit'ten sonra artar.
-- **`flashforge_payment_not_dispatched_oldest_age_seconds` (varsayım):** Gauge'u T6' worker'ı her turun sonunda yeniler (A0 attempt'lerin en eskisinin `created_at` yaşı, saniye; yoksa `0`). Değer en fazla bir tur (30 sn) eskidir. Dışa açılması OPS-002'dedir.
+- **`flashforge_payment_not_dispatched_oldest_age_seconds` (varsayım):** Gauge'u T6' worker'ı her turun sonunda yeniler (A0 attempt'lerin en eskisinin `created_at` yaşı, saniye; yoksa `0`). Değer en fazla bir tur (30 sn) eskidir. Dışa açılması OPS-002'dedir. **Güncelleme (OPS-002, 23.12.2026):** `/actuator/metrics` üzerinden yalnızca `ADMIN` oturumuyla okunur (§13).
 - **Ayarlar:** `flashforge.payment.stale-pending-threshold` (`5m`), `flashforge.payment.stale-pending-recovery.{enabled,interval,batch-size}` (`true`, `30s`, `100`). Geçersiz değerde uygulama başlamaz; `test` profilinde zamanlama kapalıdır.
 
 #### 6.5.3 Outbox birikmesi ve gönderilmemiş ödemeler (A0)
@@ -485,13 +486,13 @@ Simülatöre ulaşılamıyorsa bir üst sınır yoktur. Bu durumdaki kayıtlar o
 
 **Uygulama (PAY-003; varsayımlar 22.12.2026, belge bu noktaları tanımlamıyordu):**
 
-- **Bileşenler:** `payment.application.PaymentReconciler` (`runOnce` turu; `claimNext` ve `reconcile(ClaimedAttempt)` ayrı da çağrılabilir; OPS-005'in manuel tetiklemesi bu ikisini kullanacak), `ReconciliationSchedule.retryDelay(k)` / `voidRetryDelay()` (saf fonksiyon, enjekte rastgelelik), `PaymentAttemptTransitions`'ın lease'li `succeed` / `fail` / `markVoided` aşırı yüklemeleri. SQL'ler `PaymentAttemptRepository`'dedir: `claimNextDue` (yukarıdaki claim; `RETURNING`'e `correlation_id` ve `locked_by` eklendi), `renewLease` (yeniden `authorize` öncesinde aynı ifadede `authorize_request_count + 1`), `reschedule` (R1 SQL'i), `markTerminalLeased` (T4/T5/T7; `status = 'UNKNOWN' AND locked_by = :leaseToken`, üç lease alanını aynı ifadede temizler).
+- **Bileşenler:** `payment.application.PaymentReconciler` (`runOnce` turu; `claimNext` ve `reconcile(ClaimedAttempt)` ayrı da çağrılabilir; OPS-005'in manuel tetiklemesi kendi tek kayıt claim'inden sonra `reconcile(ClaimedAttempt)`'i kullanır, §6.10), `ReconciliationSchedule.retryDelay(k)` / `voidRetryDelay()` (saf fonksiyon, enjekte rastgelelik), `PaymentAttemptTransitions`'ın lease'li `succeed` / `fail` / `markVoided` aşırı yüklemeleri. SQL'ler `PaymentAttemptRepository`'dedir: `claimNextDue` (yukarıdaki claim; `RETURNING`'e `correlation_id` ve `locked_by` eklendi), `renewLease` (yeniden `authorize` öncesinde aynı ifadede `authorize_request_count + 1`), `reschedule` (R1 SQL'i), `markTerminalLeased` (T4/T5/T7; `status = 'UNKNOWN' AND locked_by = :leaseToken`, üç lease alanını aynı ifadede temizler).
 - **Sonuç yazımı başarısız olursa (varsayım):** Sonuç transaction'ı lease kaybı dışında bir hatayla (ör. geçici DB hatası, `TransientDbRetryExecutor` denemeleri tükendi) geri alınırsa kayıt R1 ile yeniden zamanlanır (`last_reconcile_error = "recording <sonuç> failed: ..."`). R1 de başarısız olursa kayıt lease'li kalır ve lease dolunca yeniden claim edilir. Kesin sonuç bir sonraki kontrolde simülatörden yeniden okunur.
 - **Lease kaybı (varsayım):** Dış çağrı öncesi yenilemenin `0` satır etkilemesi de `flashforge_worker_lease_lost_total{worker="reconciliation"}` sayacını artırır (kayıt bırakılır, çağrı yapılmaz). Yeniden `authorize` için `flashforge_payment_reauthorize_total` artar.
 - **`INVALID_REQUEST`:** R1 + `last_reconcile_error`; "kritik alarm" şimdilik `CRITICAL` önekli bir ERROR logudur (metrik/alarm OPS-002'de).
 - **`last_reconcile_error`:** `<işlem>: <Exception tipi>: <mesaj>` veya cevap açıklaması (ör. `query answered PENDING`), en fazla 500 karakter (kolon `VARCHAR(500)`); veritabanı hatalarında yalnızca tip ve SQLSTATE (`shared.error.FailureDescriptions`, outbox'ın `last_error`'ı ile aynı kural).
 - **Zamanlama ve ayarlar:** `PeriodicWorker` tek döngü, `flashforge.payment.reconciliation.{enabled,interval,max-per-poll}` (`true`, `5s`, `20`). Lease kuralı reconciler oluşturulurken `requireCovers(gateway.timeout, "payment reconciliation")` ile kontrol edilir (O-17). Kayıt işlenirken `correlation_id` (yoksa yeni ID) MDC'dedir.
-- Overdue gauge'ları (§6.10) OPS-005'tedir; R-08 overdue sorgusunu doğrudan doğrular.
+- Overdue gauge'ları (§6.10) OPS-005'tedir; R-08 overdue sorgusunu doğrudan doğrular. **Güncelleme (OPS-005, 23.12.2026):** Gauge'lar `PaymentGauges`'tadır (§13).
 
 ### 6.7 Ödeme simülatörü sözleşmesi ve eşleme (PAY-001, ADR-008)
 
@@ -568,7 +569,7 @@ RETURNING *;
   - **Backoff:** `next_attempt_at = clock_timestamp() + delay`; `delay = jitter(min(10 sn × 2^(attempt_count−1), 5 dk))`, jitter `[0,8; 1,2]` aralığında düzgün dağılımlı çarpan. Gecikme Java'da saf fonksiyonla hesaplanır (rastgelelik enjekte edilir) ve SQL'e milisaniye olarak verilir; zaman DB saatinden gelir.
   - **`last_error`:** `<Exception tipi>: <mesaj>`, kontrol karakterleri boşluk, en fazla 1000 karakter (code point). Veritabanı hatalarında mesaj yazılmaz, yalnızca tip ve SQLSTATE yazılır, çünkü PostgreSQL mesajı satır değerlerini ("Failing row contains ...") içerebilir. Handler exception mesajlarına secret veya kişisel veri koymaz. Başarılı tamamlama `last_error`'ı silmez (son hatanın kaydı kalır).
   - **Hata yazımları** (`RETRY_SCHEDULED`, `DEAD_LETTER`) ayrı, tek ifadelik ve token koşulludur; `0` satır → lease kaybı. Hata yazımı da başarısız olursa olay lease'li kalır ve lease dolunca yeniden claim edilir. Bir olayın hatası turu durdurmaz.
-  - **Metrikler:** `flashforge_worker_lease_lost_total{worker="outbox"}` ve `flashforge_outbox_dead_letter_total` sayaçları artırılır; dışa açılmaları (Prometheus) OPS-002'dedir.
+  - **Metrikler:** `flashforge_worker_lease_lost_total{worker="outbox"}` ve `flashforge_outbox_dead_letter_total` sayaçları artırılır; dışa açılmaları (Prometheus) OPS-002'dedir. **Güncelleme (OPS-002, 23.12.2026):** `/actuator/metrics` ile `ADMIN`'e açıldı; Prometheus formatı OPS-003'e kaldı (§13).
   - **Zamanlama ve ayarlar:** `shared.worker.PeriodicWorker` `workerTaskScheduler` üzerinde `threads` (2) bağımsız sabit gecikmeli döngü çalıştırır (§9.5 "Lease (2 thread)"). Ayarlar: `flashforge.outbox.dispatcher.{enabled,interval,max-per-poll,threads}` (`true`, `500ms`, `50`, `2`; `threads` 1–4), `flashforge.outbox.retry.{max-attempts,initial-delay,max-delay,jitter}` (`10`, `10s`, `5m`, `0.2`), `flashforge.worker.{lease,statement-timeout}` (`30s`, `15s`). Geçersiz değerde uygulama başlamaz; `test` profilinde zamanlama kapalıdır.
   - **Lease/timeout kuralı (ADR-010 §3, O-17):** `lease ≥ çağrı timeout'u + worker statement_timeout + 5 sn`. Dış çağrısı olmayan worker için çağrı timeout'u `0` alınır (`WorkerLeaseProperties` kurulurken kontrol edilir); dış çağrı yapan her outbox handler'ı için `externalCallTimeout()` ile başlangıçta kontrol edilir. PAY-002'nin handler'ı burada `flashforge.payment.gateway.timeout` değerini döndürür; PAY-003 aynı `WorkerLeaseProperties.requireCovers` kontrolünü kullanır. Worker havuzunun `statement_timeout`'u tek kaynaktan gelir: `connection-init-sql` değeri `${flashforge.worker.statement-timeout}`'tur.
 - **Uygulama (OUT-005; varsayımlar 22.12.2026, belge bu noktaları tanımlamıyordu):**
@@ -622,6 +623,16 @@ Bu tablo, Outbox'a yazılan olay tiplerinin tek yetkili listesidir. Yeni bir ola
 **Sorgu:** `GET /api/v1/admin/payments?status=UNKNOWN&overdue=true` overdue listesini döndürür.
 
 **Metrik ve alarm politikası** için bkz. §13.
+
+**Uygulama (OPS-005; varsayımlar 23.12.2026, belge bu noktaları tanımlamıyordu):**
+
+- **Bileşenler:** `payment.application.ManualReconciliation.trigger` → claim transaction'ı (`PaymentAttemptRepository.claimById` + audit) → `PaymentReconciler.reconcile(ClaimedAttempt)`. Durum mantığı tekrarlanmaz: lease yenileme, `query` / `NOT_FOUND` → aynı ID ile `authorize` / `void`, sonuç eşlemesi (§6.6) ve R1 worker'ınkiyle aynı koddur.
+- **Claim:** Yukarıdaki SQL'dir; lease süresi worker'ınki (`flashforge.worker.lease`, 30 sn), token `LeaseTokens.next()`. Worker claim'inden farkı `SKIP LOCKED` olmamasıdır: satır o anda kilitliyse (worker'ın claim ifadesi veya bir sonuç transaction'ı) HTTP havuzunun `lock_timeout`'u (2 sn) kadar beklenir ve koşul en son commit edilmiş satırda yeniden değerlendirilir (EPQ). Claim `TransientDbRetryExecutor` ile sarılır; dış çağrılar yeniden denenmez. `next_reconcile_at` henüz gelmemiş olsa da claim yapılır ("hemen tetikler").
+- **`0` satır nedenleri** aynı transaction'da kaydın durumu okunarak ayrılır: kayıt yok → `404`; `UNKNOWN` değil → `409 PAYMENT_NOT_RECONCILABLE`; aksi hâlde lease başkasında → `409 RECONCILIATION_IN_PROGRESS`. Hiçbirinde audit yazılmaz.
+- **Audit:** `PAYMENT_RECONCILE_TRIGGERED`, `entity_type = PAYMENT_ATTEMPT`, `entity_id = paymentAttemptId`, `metadata = { deadlinePassed, reconcileAttempts }` (claim anındaki değerler; sonuç audit'te değil, attempt'in kendisinde ve logdadır). Correlation ID isteğinkidir; simülatör çağrıları da onu taşır (worker'dan farkı: attempt'in saklı correlation ID'si yerine Admin isteğinin ID'si).
+- **Yanıt eşlemesi:** `SUCCEEDED` / `FAILED` / `VOIDED` → `nextReconcileAt = null`. `STILL_UNKNOWN` (R1) → `nextReconcileAt = GREATEST(next_reconcile_at, locked_until)`, yani worker'ın kaydı yeniden alabileceği en erken an. Sonuç yazımı ve R1 de başarısız olursa (`NOT_RECORDED`, kayıt lease'li kalır) yine `STILL_UNKNOWN` döner; `nextReconcileAt` lease'in bitişidir. İşlem sırasında lease başka bir claim'e geçerse (`LEASE_LOST`, yalnızca 30 sn'lik lease dolarsa olabilir) `409 RECONCILIATION_IN_PROGRESS` döner; o noktadan sonra hiçbir şey yazılmamıştır.
+- **Thread ve havuz:** Tetikleme HTTP thread'inde ve HTTP havuzunda çalışır; istek en fazla iki simülatör çağrısı (`query` + `authorize`, her biri ≤ 3 sn) kadar sürer. Lease kuralı (ADR-010 §3) HTTP havuzunun `statement_timeout`'u (5 sn) worker'ınkinden (15 sn) kısa olduğu için de sağlanır.
+- **Overdue listesi:** `GET /admin/payments?overdue=true` koşulu `status = 'UNKNOWN' AND reconcile_deadline_at < :overdueAt`'tir; `:overdueAt`, listenin salt okunur REPEATABLE READ transaction'ının başında bir kez okunan `clock_timestamp()`'tir (`DatabaseClock`). Böylece sayfa ve `totalElements` hangi kaydın overdue olduğunda anlaşır; deadline'ı tam bu ana eşit olan kayıt overdue değildir. Tek değer `true`'dur (`ApiSpecification.md` §5.5).
 
 ### 6.11 Kampanya ve rezervasyon kuralları
 
@@ -782,6 +793,7 @@ Worker'lar ayrı bir `ThreadPoolTaskScheduler` (4 thread) ve worker havuzu (4 ba
 | Stale PENDING (T6') | 30 sn | 1 / 100 | `SKIP LOCKED`, tek transaction |
 | Mutabakat | 5 sn | 1 / 20 | Lease; her dış çağrı öncesi token kontrollü yenileme |
 | Idempotency cleanup | 5 dk | 1000 | `SKIP LOCKED` delete |
+| Gauge yenileme (OPS-002) | 15 sn | — (bean başına bir aggregate sorgu) | Kilitsiz okuma; değer bellekte tutulur |
 
 Lease kullanan worker'larda batch claim yoktur (ADR-010 §3). Throughput tur başına üst sınır ve thread sayısıyla ayarlanır; lease süresi kayıt sayısından bağımsızdır.
 
@@ -789,7 +801,8 @@ Lease kullanan worker'larda batch claim yoktur (ADR-010 §3). Throughput tur ba�
 
 - Her worker `shared.worker.PeriodicWorker` ile `workerTaskScheduler`'a sabit gecikmeli (bir tur bitince aralık kadar sonra) olarak kaydedilir; turlar üst üste binmez. Hata veren tur loglanır, sonraki tur yine çalışır. Ayarlarda `enabled` alanı vardır; `test` profilinde iki worker da kapalıdır.
 - **Idempotency cleanup (OPS-006):** `shared.idempotency.IdempotencyCleanupWorker`. Bir tur, §8'deki tek ifadelik `DELETE`'i (`expires_at < statement_timestamp()`, `LIMIT 1000`, `FOR UPDATE SKIP LOCKED`) bir grup `1000`'den az kayıt silene kadar tekrarlar. Her grup kendi transaction'ıdır (transaction dışında tek ifade) ve kendi yeni correlation ID'siyle loglanır (ADR-010 §5). Ayarlar `flashforge.idempotency.cleanup.{enabled,interval,batch-size}` (varsayılan `true`, `5m`, `1000`). "Tur başına üst sınır" bu worker için grup boyutu olarak yorumlandı; tur sayısı sınırlanmadı, çünkü silinen kayıtlar yeniden oluşmaz ve tur kendiliğinden biter.
-- §13'teki `flashforge_reservation_expired_total` metriği bu görevlerde eklenmedi; OPS-002'ye bırakıldı.
+- §13'teki `flashforge_reservation_expired_total` metriği bu görevlerde eklenmedi; OPS-002'ye bırakıldı. **Güncelleme (OPS-002, 23.12.2026):** `ReservationExpiryWorker` her commit edilmiş T3'ten sonra artırır.
+- **Gauge yenileme (OPS-002, 23.12.2026):** `shared.metrics.GaugeRefreshWorker`, veritabanından okunan gauge'ları (`DatabaseGauges` bean'leri: `PaymentGauges`, `OutboxGauges`) `workerTaskScheduler`'da 15 sn'de bir yeniler; tur başına bean başına tek indeksli aggregate sorgu, kilit yok. Ayarlar `flashforge.metrics.gauge-refresh.{enabled,interval}` (`true`, `15s`); `test` profilinde kapalıdır. Bütçe tablosuna eklenen tek iştir; worker havuzundan turda en fazla bir bağlantıyı milisaniyeler için kullanır.
 - **Outbox dispatcher (OUT-002 – OUT-004):** `PeriodicWorker`'a `parallelism` eklendi; outbox 2 bağımsız döngüyle çalışır (her döngünün turları üst üste binmez, iki döngü aynı anda çalışabilir). Ayrıntılar §6.8 uygulama notundadır.
 
 ## 10. Hata ve kurtarma yaklaşımı
@@ -817,6 +830,7 @@ Lease kullanan worker'larda batch claim yoktur (ADR-010 §3). Throughput tur ba�
 ## 12. Güvenlik ve güven sınırları (ADR-012)
 
 - **Uygulama (SEC-003):** `identity.api.AuthController` `/api/v1/auth/{csrf,login,logout,me}` endpoint'lerini sunar. Girişte oturum ID'si ve CSRF token'ı yenilenir; istemci ardından `auth/csrf`'i yeniden çağırır. Oturumdaki principal adı kullanıcı ID'sidir (`principal_name` 100 karakterdir), parola hash'i oturuma yazılmaz. Başka modüller kimliği `identity.application.CurrentUser`'dan alır. `enabled = false` yapılan kullanıcının açık oturumu süresi dolana kadar geçerli kalır.
+- **Actuator (OPS-002, 23.12.2026):** Yalnızca `health` ve `metrics` açıktır. `/actuator/health` herkese açıktır ve detay göstermez (`show-details: never`); `/actuator` altındaki diğer her yol, `metrics` dahil, `ADMIN` oturumu ister (anonim `401`, `CUSTOMER` `403`). Kural "health dışındaki her şey"dir; ileride açılan bir endpoint kazara herkese açık olmaz ve anonim istemci hangi endpoint'lerin var olduğunu öğrenemez (açılmamış endpoint'ler yalnızca Admin'e `404` döner).
 - **Uygulama (SEC-002):** `identity.infrastructure.SecurityConfiguration`. `/api/**` altında varsayılan kimlik zorunludur; yalnızca `GET` ürün, kampanya ve `auth/csrf` ile `POST auth/login` açıktır, `/api/v1/admin/**` `ADMIN` ister. Bütün controller'lar `/api/v1` altında olmalıdır. CSRF `csrf.spa()` ile yapılandırılır (`XSRF-TOKEN` cookie → `X-XSRF-TOKEN` header). `401`/`403` yanıtları ortak hata biçimiyle döner. Oturum cookie'si `HttpOnly`, `SameSite=Lax`; `prod` profilinde `Secure`.
 - Kimlik doğrulama: Spring Session JDBC + `HttpOnly` / `SameSite=Lax` (production'da `Secure`) oturum cookie'si.
 - CSRF: `CookieCsrfTokenRepository` (`XSRF-TOKEN` cookie → `X-XSRF-TOKEN` header).
@@ -845,6 +859,28 @@ Lease kullanan worker'larda batch claim yoktur (ADR-010 §3). Throughput tur ba�
 | `flashforge_reservation_expired_total`, `flashforge_inventory_reserved{product}` | Counter / Gauge | Bilgi amaçlı |
 
 Alarm eşikleri ilk benchmark'tan sonra gözden geçirilir (PERF raporu).
+
+**Uygulama (OPS-002, OPS-005; kararlar ve varsayımlar 23.12.2026):**
+
+- **Erişim kararı:** Metrikler Micrometer meter'ları olarak kodda kaydedilir ve `/actuator/metrics` (JSON) ile okunur; bu endpoint mevcut security chain'de `ADMIN` oturumu ister (§12). Seçilmeyen seçenekler: ayrı management portu (ikinci bir dinleyici ve ağ kuralı gerektirir, testi zorlaşır, güvenlik yine ağa bağlı kalır); `/actuator/prometheus` (`micrometer-registry-prometheus` bağımlılığı gerekir ve Prometheus `ProjectTechnology.md` §7'de DEFERRED'dır). **Yeni bağımlılık eklenmedi**; Micrometer Actuator ile zaten geliyordu. Prometheus scrape'i (oturumsuz istemci) OPS-003'te kullanıcı onayıyla eklenecektir; o zaman scrape yolu için ayrı bir kimlik doğrulama veya ayrı port kararı verilmelidir.
+- **İsimler:** Micrometer adı noktalıdır, Prometheus adı alt çizgili ve sayaçlarda `_total` eklidir (ör. `flashforge.outbox.dead.letter` ↔ `flashforge_outbox_dead_letter_total`; `...age.seconds` gauge'ları `seconds` birimiyle kaydedilir). Sayaçlar başlangıçta `0` ile kaydedilir (`db.transient.retry` üç retry SQLSTATE'i ve `worker.lease.lost` iki worker etiketi için); böylece hiç olay olmamış bir metrik de listede görünür.
+- **Gauge yenileme stratejisi:** Veritabanından okunan gauge'lar istek thread'inde sorgu çalıştırmaz. Değerler bellekte tutulur (`shared.metrics.CachedGauge`) ve `GaugeRefreshWorker` tarafından worker scheduler'da, worker havuzuyla 15 sn'de bir yenilenir (§9.5). Gerekçe: scrape veya Admin isteği sırasında yavaşlayan bir veritabanı HTTP havuzunun (20) bağlantılarını tutamaz ve metrik isteği beklemez. Bedeli: değer en fazla 15 sn + bir sorgu eskidir; alarm eşikleri dakikalarla ifade edildiği için yeterlidir. Yenileme hata verirse gauge son değerini korur ve uyarı loglanır. `flashforge_payment_not_dispatched_oldest_age_seconds` PAY-004'teki gibi T6' worker'ının her turunun sonunda (30 sn) yenilenmeye devam eder.
+- **Sorgular:** Overdue sayısı ve en eski yaş tek ifadedir: `count(*)` ve `statement_timestamp() - min(reconcile_deadline_at)`, `WHERE status = 'UNKNOWN' AND reconcile_deadline_at < statement_timestamp()` (`ix_payment_attempts_unknown_deadline`; tarama olduğu için `statement_timestamp()`, §9.1). **`..._overdue_oldest_age_seconds` = en eski overdue kaydın deadline'ının üzerinden geçen süre (varsayım)**; `UNKNOWN` başlangıcından değil. Outbox yaşı: `statement_timestamp() - min(next_attempt_at)`, `WHERE status IN ('PENDING', 'RETRY_SCHEDULED') AND next_attempt_at <= statement_timestamp()` (`ix_outbox_events_due`'nun ilk girdisi). **`flashforge_outbox_oldest_pending_age_seconds` = vadesi gelmiş en eski olayın vadesinden beri dispatcher'ı bekleme süresi (varsayım)**; yeni bir olay için yaşıdır, `RETRY_SCHEDULED` bir olay için retry zamanından beri geçen süredir; `DEAD_LETTER` ve `PROCESSED` sayılmaz (dead letter için ayrı sayaç vardır).
+- **Kaynakları:** `stale_pending_recovered` (T6' commit'inden sonra), `reauthorize` ve `worker_lease_lost{worker="reconciliation"}` (mutabakat, manuel tetikleme dahil), `worker_lease_lost{worker="outbox"}` ve `outbox_dead_letter` (dispatcher), `db_transient_retry{sqlstate}` (`TransientDbRetryExecutor`, her yeniden denemede), `http_service_busy` (`ApiExceptionHandler`, her `503 SERVICE_BUSY` yanıtında), `reservation_expired` (her commit edilmiş T3).
+- **`flashforge_inventory_reserved{product}` eklenmedi:** Ürün başına bir zaman serisi demektir ve ürün sayısının üst sınırı yoktur (sınırsız kardinalite). Ürün bazında ayrılmış stok `GET /admin/inventory` ile okunur; toplam bir gauge gerekirse OPS-003'te değerlendirilir. HTTP istek sayısı ve gecikmesi, iki havuzun kullanımı ve JVM metrikleri Spring Boot/Micrometer'ın hazır meter'larıdır (`http.server.requests`, `hikaricp.*`, `jvm.*`) ve aynı endpoint'ten okunur.
+- **Alarm kuralları (PROPOSED; Prometheus kurulmadığı için dosya olarak değil, burada tanımlıdır; OPS-003'te kural dosyasına aktarılır):**
+
+| Alarm | İfade (PromQL) | Süre | Önem |
+|---|---|---|---|
+| Overdue ödeme var | `flashforge_payment_reconciliation_overdue > 0` | 10 dk | warning |
+| Overdue ödeme çok eski | `flashforge_payment_reconciliation_overdue_oldest_age_seconds > 3600` | — | critical |
+| Stale PENDING kurtarıldı | `increase(flashforge_payment_stale_pending_recovered_total[15m]) > 0` | — | warning |
+| Outbox gecikmesi | `flashforge_outbox_oldest_pending_age_seconds > 120` / `> 240` | 1 dk | warning / critical |
+| Gönderilmemiş ödeme | `flashforge_payment_not_dispatched_oldest_age_seconds > 120` / `> 300` | — | warning / critical |
+| Dead letter | `increase(flashforge_outbox_dead_letter_total[5m]) > 0` | — | warning |
+| Lease kaybı sürekli (eşik varsayım) | `increase(flashforge_worker_lease_lost_total[15m]) > 5` | 15 dk | warning |
+
+Gauge'lar en fazla 15–30 sn eski olduğu için kısa `for` süreleri anlamlı değildir. Eşikler ilk benchmark'tan sonra gözden geçirilir.
 
 ## 14. Kabul edilen değerler ve alternatifleri
 

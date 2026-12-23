@@ -30,7 +30,9 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 /**
  * The security filter chain (ADR-012, SEC-002). Inside {@code /api} everything needs a session unless listed
  * here; every controller of the application therefore belongs under {@code /api/v1}. Outside it only the
- * actuator health endpoint and the error page exist.
+ * actuator and the error page exist. On the actuator only health (without details) is public; every other path,
+ * {@code /actuator/metrics} included (OPS-002), needs an {@code ADMIN} session, so an endpoint exposed later is
+ * never public by accident, and an anonymous caller cannot tell which endpoints exist.
  *
  * <p>Login and logout are endpoints of their own (SEC-003), not the filters of Spring Security.
  */
@@ -81,6 +83,8 @@ class SecurityConfiguration {
                         // Only customers buy; an ADMIN session is refused before any idempotency claim or write.
                         .requestMatchers(HttpMethod.POST, "/api/v1/reservations").hasRole("CUSTOMER")
                         .requestMatchers("/api/**").authenticated()
+                        .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                        .requestMatchers("/actuator", "/actuator/**").hasRole("ADMIN")
                         .anyRequest().permitAll())
                 // CookieCsrfTokenRepository with the request handling the reference recommends for SPAs.
                 .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokenRepository))

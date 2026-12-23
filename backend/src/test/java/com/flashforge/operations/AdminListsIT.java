@@ -258,10 +258,11 @@ class AdminListsIT extends PaymentTestSupport {
         assertThat(first.get("totalPages").asInt()).isEqualTo(3);
     }
 
-    /** {@code overdue} is OPS-005: until then it is refused, never silently ignored. */
+    /** {@code overdue} (OPS-005) has one value, {@code true}; anything else is refused, never silently ignored. */
     @ParameterizedTest
-    @ValueSource(strings = {"overdue=true", "status=VOID", "status=succeeded", "orderId=abc", "sort=amount",
-            "sort=reconcileDeadlineAt", "page=1.5", "createdFrom=2026-12-20T25:00:00Z"})
+    @ValueSource(strings = {"overdue=false", "overdue=TRUE", "overdue=1", "overdue=true&overdue=true",
+            "status=VOID", "status=succeeded", "orderId=abc", "sort=amount", "sort=reconcileDeadlineAt",
+            "page=1.5", "createdFrom=2026-12-20T25:00:00Z"})
     void thePaymentListRefusesParametersOutsideTheAllowlist(String query) {
         assertProblem(admin.get(PAYMENTS + "?" + query), 400, "VALIDATION_FAILED");
     }

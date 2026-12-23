@@ -25,14 +25,19 @@ public class TransientDbRetryExecutor {
 
     private static final long BASE_BACKOFF_MILLIS = 50;
 
-    private static final String RETRY_METRIC = "flashforge.db.transient.retry";
+    /** {@code flashforge_db_transient_retry_total{sqlstate}} (Architecture.md §13). */
+    static final String RETRY_METRIC = "flashforge.db.transient.retry";
 
     private static final Logger log = LoggerFactory.getLogger(TransientDbRetryExecutor.class);
 
     private final MeterRegistry meterRegistry;
 
+    /** Registers the counter of every retryable SQLSTATE at 0, so the metric is visible before the first retry. */
     public TransientDbRetryExecutor(MeterRegistry meterRegistry) {
         this.meterRegistry = meterRegistry;
+        for (String sqlState : DatabaseFailures.retryableSqlStates()) {
+            meterRegistry.counter(RETRY_METRIC, "sqlstate", sqlState);
+        }
     }
 
     /**

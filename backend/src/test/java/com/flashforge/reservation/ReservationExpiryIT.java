@@ -33,6 +33,8 @@ import com.flashforge.support.PostgresIntegrationTest;
 import com.flashforge.support.WorkerThread;
 import com.zaxxer.hikari.HikariDataSource;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -60,6 +62,9 @@ class ReservationExpiryIT extends PostgresIntegrationTest {
 
     @Autowired
     private ReservationTransitions transitions;
+
+    @Autowired
+    private MeterRegistry meterRegistry;
 
     @Autowired
     @Qualifier("workerTaskScheduler")
@@ -99,8 +104,11 @@ class ReservationExpiryIT extends PostgresIntegrationTest {
         UUID running = reserve(productId, campaignId, 3);
         expireInThePast(expired);
         assertThat(invariantAssertions.stockOf(productId)).isEqualTo(new StockSnapshot(20, 5));
+        double expiredBefore = expiredCount();
 
         assertThat(runRound()).isEqualTo(1);
+
+        assertThat(expiredCount()).isEqualTo(expiredBefore + 1);
 
         assertThat(status(expired)).isEqualTo("EXPIRED");
         assertThat(status(running)).isEqualTo("ACTIVE");
@@ -108,6 +116,7 @@ class ReservationExpiryIT extends PostgresIntegrationTest {
         assertExpiredEvent(expired, productId, 2);
 
         assertThat(runRound()).isZero();
+        assertThat(expiredCount()).isEqualTo(expiredBefore + 1);
         assertThat(invariantAssertions.stockOf(productId)).isEqualTo(new StockSnapshot(20, 3));
         assertThat(expiredEvents()).isEqualTo(1);
         assertExpiredEvent(expired, productId, 2);
@@ -319,6 +328,11 @@ class ReservationExpiryIT extends PostgresIntegrationTest {
 
     private int runRound() {
         return WorkerThread.call(workerTaskScheduler, worker::runOnce);
+    }
+
+    /** {@code flashforge_reservation_expired_total} (OPS-002). */
+    private double expiredCount() {
+        return meterRegistry.get("flashforge.reservation.expired").counter().count();
     }
 
     private UUID reserve(UUID product, UUID campaign, int quantity) {

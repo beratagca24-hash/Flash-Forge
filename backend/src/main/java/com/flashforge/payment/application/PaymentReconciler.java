@@ -56,7 +56,7 @@ import io.micrometer.core.instrument.MeterRegistry;
  * <p>Each attempt is its own unit of work: its stored correlation ID, or a new one if it has none, is in the MDC
  * while it is reconciled (ADR-010 §5) and travels with the provider calls; it is removed afterwards. Counters:
  * {@code flashforge_worker_lease_lost_total{worker="reconciliation"}} and
- * {@code flashforge_payment_reauthorize_total} (§13; exposed by OPS-002).
+ * {@code flashforge_payment_reauthorize_total} (§13; read through {@code /actuator/metrics}, OPS-002).
  *
  * <p>The lease must cover one provider call (ADR-010 §3): the constructor checks {@code flashforge.worker.lease ≥
  * flashforge.payment.gateway.timeout + worker statement_timeout + 5 s}, so the application does not start
@@ -101,6 +101,9 @@ public class PaymentReconciler {
         this.lease = leaseProperties.lease();
         this.maxPerPoll = properties.reconciliation().maxPerPoll();
         this.meterRegistry = Objects.requireNonNull(meterRegistry, "meterRegistry");
+        // Registered at 0, so both counters are visible before their first event (OPS-002).
+        meterRegistry.counter(LEASE_LOST_METRIC, "worker", "reconciliation");
+        meterRegistry.counter(REAUTHORIZE_METRIC);
     }
 
     /**
@@ -300,7 +303,8 @@ public class PaymentReconciler {
         }
     }
 
-    private static ClaimedAttempt toClaimed(ClaimedAttemptRow row) {
+    /** Also used by the manual trigger (OPS-005), whose claim returns the same row. */
+    static ClaimedAttempt toClaimed(ClaimedAttemptRow row) {
         return new ClaimedAttempt(row.id(), row.amount(), row.currency(), row.reconcileAttempts(),
                 row.reconcileDeadlineAt(), row.deadlinePassed(), row.correlationId(), row.token());
     }

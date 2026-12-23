@@ -202,6 +202,82 @@ public class PaymentAttemptRepository {
     }
 
     /**
+     * The claim of the manual trigger ({@code Architecture.md} §6.10, OPS-005): the same lease columns and the same
+     * token rule as {@link #claimNextDue}, for one given attempt, whenever it is due: {@code status = 'UNKNOWN'} and
+     * its lease free or expired. Unlike the worker's claim it waits for a row lock instead of skipping the row (the
+     * session's {@code lock_timeout} bounds the wait), so the guard is decided on the latest committed row.
+     *
+     * @return the claimed attempt, or empty if it does not exist, is not {@code UNKNOWN} or is leased by somebody
+     */
+    public Optional<ClaimedAttemptRow> claimById(UUID id, String token, Duration lease) {
+        return jdbcClient.sql("""
+                        UPDATE payment_attempts
+                           SET locked_by = :token, locked_at = clock_timestamp(),
+                               locked_until = clock_timestamp() + :leaseMillis * interval '1 millisecond',
+                               updated_at = clock_timestamp()
+                         WHERE id = :id AND status = :unknown
+                           AND (locked_until IS NULL OR locked_until < clock_timestamp())
+                        RETURNING id, amount, currency, reconcile_attempts, reconcile_deadline_at,
+                                  (clock_timestamp() >= reconcile_deadline_at) AS deadline_passed, correlation_id,
+                                  locked_by
+                        """)
+                .param("id", id)
+                .param("token", Objects.requireNonNull(token, "token"))
+                .param("leaseMillis", lease.toMillis())
+                .param("unknown", PaymentAttemptStatus.UNKNOWN.name())
+                .query((rs, rowNum) -> new ClaimedAttemptRow(rs.getObject("id", UUID.class),
+                        rs.getBigDecimal("amount"), rs.getString("currency"), rs.getInt("reconcile_attempts"),
+                        rs.getObject("reconcile_deadline_at", OffsetDateTime.class).toInstant(),
+                        rs.getBoolean("deadline_passed"), rs.getString("correlation_id"), rs.getString("locked_by")))
+                .optional();
+    }
+
+    /** @return the attempt's status; empty if there is no such attempt */
+    public Optional<PaymentAttemptStatus> findStatus(UUID id) {
+        return jdbcClient.sql("SELECT status FROM payment_attempts WHERE id = :id")
+                .param("id", id)
+                .query((rs, rowNum) -> PaymentAttemptStatus.valueOf(rs.getString("status")))
+                .optional();
+    }
+
+    /**
+     * The earliest moment reconciliation can claim an {@code UNKNOWN} attempt again: its {@code next_reconcile_at},
+     * or the end of a lease that is still held if that is later.
+     *
+     * @return empty if the attempt is not {@code UNKNOWN} (any more)
+     */
+    public Optional<Instant> findNextCheckAt(UUID id) {
+        return jdbcClient.sql("""
+                        SELECT GREATEST(next_reconcile_at, locked_until) AS next_check_at
+                          FROM payment_attempts
+                         WHERE id = :id AND status = :unknown
+                        """)
+                .param("id", id)
+                .param("unknown", PaymentAttemptStatus.UNKNOWN.name())
+                .query((rs, rowNum) -> rs.getObject("next_check_at", OffsetDateTime.class).toInstant())
+                .optional();
+    }
+
+    /**
+     * The overdue attempts of {@code Architecture.md} §6.10 ({@code status = 'UNKNOWN'} and the deadline passed),
+     * for {@code flashforge_payment_reconciliation_overdue} and {@code ..._overdue_oldest_age_seconds} (§13): their
+     * number, and how long ago the oldest deadline passed, in seconds (0 if there is none). A scan, so it compares
+     * with {@code statement_timestamp()} (§9.1) and can use {@code ix_payment_attempts_unknown_deadline}.
+     */
+    public OverdueSummary overdueSummary() {
+        return jdbcClient.sql("""
+                        SELECT count(*) AS overdue,
+                               COALESCE(EXTRACT(EPOCH FROM statement_timestamp() - min(reconcile_deadline_at)), 0)
+                                   AS oldest_age_seconds
+                          FROM payment_attempts
+                         WHERE status = :unknown AND reconcile_deadline_at < statement_timestamp()
+                        """)
+                .param("unknown", PaymentAttemptStatus.UNKNOWN.name())
+                .query((rs, rowNum) -> new OverdueSummary(rs.getLong("overdue"), rs.getDouble("oldest_age_seconds")))
+                .single();
+    }
+
+    /**
      * The lease renewal of reconciliation right before an external call (§6.6, ADR-010 §3): only the token's owner,
      * only while the lease is still valid and the attempt still {@code UNKNOWN}; an expired lease is never revived,
      * even with the same token. Before the {@code authorize} that follows a {@code NOT_FOUND}, the same statement
@@ -354,5 +430,9 @@ public class PaymentAttemptRepository {
 
     /** A stale {@code PENDING} attempt locked by the T6' scan. */
     public record StaleAttemptRow(UUID id, String correlationId) {
+    }
+
+    /** The overdue attempts: how many, and the age of the oldest passed deadline in seconds. */
+    public record OverdueSummary(long count, double oldestAgeSeconds) {
     }
 }

@@ -69,11 +69,14 @@ class ApplicationStartupIT extends PostgresIntegrationTest {
         assertThat(response.body()).contains("\"status\":\"UP\"").doesNotContain("\"components\"", "\"details\"");
     }
 
-    /** Only health is exposed; configuration and other operational endpoints stay closed. */
+    /**
+     * Only health is public; metrics (OPS-002) needs an Admin session, and an anonymous caller cannot even tell which
+     * other endpoints exist. What an Admin sees is in {@code OperationalMetricsIT}.
+     */
     @ParameterizedTest
     @ValueSource(strings = {"env", "configprops", "beans", "metrics", "info", "loggers", "heapdump"})
-    void otherActuatorEndpointsAreNotExposed(String endpoint) throws Exception {
-        assertThat(get("/actuator/" + endpoint).statusCode()).isEqualTo(404);
+    void otherActuatorEndpointsAreClosedToAnonymousCallers(String endpoint) throws Exception {
+        assertThat(get("/actuator/" + endpoint).statusCode()).isEqualTo(401);
     }
 
     private HttpResponse<String> get(String path) throws Exception {

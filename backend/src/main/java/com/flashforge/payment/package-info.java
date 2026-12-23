@@ -12,7 +12,12 @@
  * under a lease, queries the provider (re-authorizes with the same ID after {@code NOT_FOUND}) before the deadline,
  * voids after it, and applies T4, T5, T7 or reschedules (R1). {@code StalePendingRecoveryWorker} makes a dispatched
  * attempt that stayed {@code PENDING} too long {@code UNKNOWN} (T6'). Every transition of an attempt goes through
- * {@code PaymentAttemptTransitions}. Layers: {@code api}, {@code application}, {@code domain},
+ * {@code PaymentAttemptTransitions}.
+ *
+ * <p>Overdue operations (OPS-005): {@code ManualReconciliation} lets an Admin reconcile one {@code UNKNOWN} attempt
+ * now, claiming it with the worker's lease and token rules and reconciling it through {@code PaymentReconciler};
+ * {@code PaymentGauges} keeps the overdue gauges. They live here, not in the operations module, because they
+ * write and read {@code payment_attempts} ({@code Architecture.md} §4). Layers: {@code api}, {@code application}, {@code domain},
  * {@code infrastructure}. Other modules use {@code application} and {@code domain} only (ADR-002).
  */
 package com.flashforge.payment;

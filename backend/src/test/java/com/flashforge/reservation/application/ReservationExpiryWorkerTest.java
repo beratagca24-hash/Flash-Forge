@@ -103,7 +103,7 @@ class ReservationExpiryWorkerTest {
 
     private ReservationExpiryWorker worker(int batchSize) {
         return new ReservationExpiryWorker(transitions, new TransientDbRetryExecutor(new SimpleMeterRegistry()),
-                new ReservationExpiryProperties(true, Duration.ofSeconds(1), batchSize));
+                new ReservationExpiryProperties(true, Duration.ofSeconds(1), batchSize), new SimpleMeterRegistry());
     }
 
     /** Claims the first due reservation that is not excluded, like the SQL scan, then expires or fails it. */

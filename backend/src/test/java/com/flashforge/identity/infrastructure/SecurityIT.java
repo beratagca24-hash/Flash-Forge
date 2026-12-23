@@ -99,10 +99,18 @@ class SecurityIT extends PostgresIntegrationTest {
         assertProblem(send(request("/api/v1/campaigns/active")), 404, "RESOURCE_NOT_FOUND");
     }
 
+    /** Health is public; the rest of the actuator is ADMIN-only (OPS-002), and only metrics exists there. */
     @Test
-    void onlyHealthIsReachableOnTheActuator() throws Exception {
+    void onlyHealthIsPublicOnTheActuator() throws Exception {
+        String customer = sessionCookie("CUSTOMER");
+        String admin = sessionCookie("ADMIN");
+
         assertThat(send(request("/actuator/health")).statusCode()).isEqualTo(200);
-        assertThat(send(request("/actuator/env")).statusCode()).isEqualTo(404);
+        assertProblem(send(request("/actuator/env")), 401, "AUTHENTICATION_REQUIRED");
+        assertProblem(send(request("/actuator/metrics")), 401, "AUTHENTICATION_REQUIRED");
+        assertProblem(send(request("/actuator/metrics").header("Cookie", customer)), 403, "ACCESS_DENIED");
+        assertThat(send(request("/actuator/metrics").header("Cookie", admin)).statusCode()).isEqualTo(200);
+        assertThat(send(request("/actuator/env").header("Cookie", admin)).statusCode()).isEqualTo(404);
     }
 
     @Test

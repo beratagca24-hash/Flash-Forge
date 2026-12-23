@@ -214,6 +214,23 @@ public class OutboxEventRepository {
                 .optional();
     }
 
+    /**
+     * For {@code flashforge_outbox_oldest_pending_age_seconds} ({@code Architecture.md} §13): how long the event that
+     * has been due longest ({@code PENDING} or {@code RETRY_SCHEDULED}, {@code next_attempt_at} passed) has waited
+     * for the dispatcher since it became due, in seconds; 0 if none is due. For a new event that is its age, since
+     * it is due from its insert. {@code min(next_attempt_at)} under the predicate of {@code ix_outbox_events_due}
+     * reads the first entry of that partial index, however long the backlog.
+     */
+    public double oldestDueAgeSeconds() {
+        return jdbcClient.sql("""
+                        SELECT COALESCE(EXTRACT(EPOCH FROM statement_timestamp() - min(next_attempt_at)), 0)
+                          FROM outbox_events
+                         WHERE status IN ('PENDING', 'RETRY_SCHEDULED') AND next_attempt_at <= statement_timestamp()
+                        """)
+                .query(Double.class)
+                .single();
+    }
+
     /** An event as {@link #lockForAdmin} read it. */
     public record LockedEventRow(String eventType, String status, int attemptCount, String lastError) {
     }

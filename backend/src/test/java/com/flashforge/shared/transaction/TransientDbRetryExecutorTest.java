@@ -93,7 +93,9 @@ class TransientDbRetryExecutorTest {
         })).isSameAs(failure);
 
         assertThat(attempts).hasValue(1);
-        assertThat(meterRegistry.getMeters()).isEmpty();
+        assertThat(meterRegistry.find("flashforge.db.transient.retry").counters())
+                .hasSize(3)
+                .allSatisfy(counter -> assertThat(counter.count()).isZero());
     }
 
     private double retries(String sqlState) {

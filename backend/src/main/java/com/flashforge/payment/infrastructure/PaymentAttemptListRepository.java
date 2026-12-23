@@ -19,8 +19,9 @@ import com.flashforge.shared.query.SqlConditions;
  * and joins the caller's read-only transaction. SQL is built only from the fragments below; values are bound. The
  * lease columns ({@code locked_by}, {@code locked_at}, {@code locked_until}) are worker internals and not read.
  *
- * <p>The {@code overdue} filter ({@code Architecture.md} §6.10) belongs to OPS-005 and is added here as one more
- * condition.
+ * <p>The {@code overdue} filter (OPS-005, {@code Architecture.md} §6.10: {@code status = 'UNKNOWN' AND
+ * reconcile_deadline_at < clock_timestamp()}) compares with one instant of the database clock that the caller read
+ * at the start of its transaction, so the page and the total count agree on which attempts are overdue.
  */
 @Repository
 public class PaymentAttemptListRepository {
@@ -83,6 +84,10 @@ public class PaymentAttemptListRepository {
         if (filter.createdTo() != null) {
             conditions.add("created_at < :createdTo", "createdTo", filter.createdTo());
         }
+        if (filter.overdueAt() != null) {
+            conditions.add("status = 'UNKNOWN' AND reconcile_deadline_at < :overdueAt", "overdueAt",
+                    filter.overdueAt());
+        }
         return conditions;
     }
 
@@ -90,8 +95,14 @@ public class PaymentAttemptListRepository {
         return value == null ? null : value.toInstant();
     }
 
-    /** Every field may be {@code null}: no condition. {@code createdFrom} is inclusive, {@code createdTo} exclusive. */
-    public record Filter(PaymentAttemptStatus status, UUID orderId, Instant createdFrom, Instant createdTo) {
+    /**
+     * Every field may be {@code null}: no condition. {@code createdFrom} is inclusive, {@code createdTo} exclusive.
+     *
+     * @param overdueAt only overdue attempts: {@code UNKNOWN} with {@code reconcile_deadline_at} strictly before this
+     *     instant of the database clock
+     */
+    public record Filter(PaymentAttemptStatus status, UUID orderId, Instant createdFrom, Instant createdTo,
+            Instant overdueAt) {
     }
 
     /** A payment attempt as stored, without its lease. Nullable columns are {@code null} here too. */

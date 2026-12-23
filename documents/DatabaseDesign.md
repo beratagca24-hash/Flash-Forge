@@ -460,7 +460,7 @@ Bu şemaya yalnızca simülatörün kendi bağlantı havuzu yazar. Atomik işlem
 | `payment_attempts(created_at) WHERE status = 'PENDING' AND authorization_started_at IS NULL` | Gönderilmemiş attempt metriği (`flashforge_payment_not_dispatched_oldest_age_seconds`) |
 | `idempotency_records(scope, principal_id, idempotency_key)` UNIQUE | |
 | `idempotency_records(expires_at)` | Cleanup |
-| `outbox_events(next_attempt_at) WHERE status IN ('PENDING','RETRY_SCHEDULED')` | Outbox claim'i |
+| `outbox_events(next_attempt_at) WHERE status IN ('PENDING','RETRY_SCHEDULED')` | Outbox claim'i; `flashforge_outbox_oldest_pending_age_seconds` gauge'u (`min(next_attempt_at)`, OPS-002) |
 | `outbox_events(locked_until) WHERE status = 'PROCESSING'` | Lease'i dolmuş kayıtların geri alınması |
 | `outbox_events(aggregate_type, aggregate_id)` | Admin olay geçmişi |
 

@@ -110,6 +110,12 @@ flashforge:
   # payment handler and for reconciliation. An UNKNOWN attempt is first checked after initial-delay +/- jitter, then
   # after min(initial-delay * backoff-multiplier^k, max-delay) +/- jitter, never later than the deadline; after the
   # deadline it is voided, again every void-retry-interval +/- jitter until the provider answers (no limit).
+  # Gauges read from the database (OPS-002, Architecture.md §13): refreshed on the worker scheduler every
+  # interval, so a metrics request never queries the database. A gauge is at most interval + one query old.
+  metrics:
+    gauge-refresh:
+      enabled: true
+      interval: 15s
   payment:
     gateway:
       timeout: 3s
@@ -150,7 +156,9 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        # health is public without details; metrics (OPS-002, Architecture.md §13) needs an ADMIN session
+        # (SecurityConfiguration). No other endpoint is exposed.
+        include: health,metrics
   endpoint:
     health:
       show-details: never

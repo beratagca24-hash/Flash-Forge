@@ -969,6 +969,33 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 - Tek ürün stok görünümü (`GET /admin/inventory/{productId}`) belgede tanımlı olmadığı için eklenmedi.
 - Admin liste sorgularının planları ölçülmedi (DB-011).
 
+## 2026-12-23 — Phase 3G, 2. aşama: OPS-002, OPS-005 (metrikler, overdue ödeme operasyonları)
+
+### Görevler
+- `OPS-002` — Status: TODO → DONE
+  - Yapılan: `/actuator/metrics` açıldı; `/actuator` altında `health` dışındaki her yol `ADMIN` oturumu ister, `health` herkese açık ve detaysız. §13 sayaçları başlangıçta `0` ile kaydedilir; `flashforge_http_service_busy_total` ve `flashforge_reservation_expired_total` eklendi. DB'den okunan gauge'lar için `shared.metrics` (`CachedGauge`, `DatabaseGauges`, `GaugeRefreshWorker`; worker scheduler'da 15 sn) ve `OutboxGauges` (`flashforge_outbox_oldest_pending_age_seconds`).
+  - Doğrulama: `OperationalMetricsIT` (anonim `401`, `CUSTOMER` `403`, Admin tüm §13 metriklerini okur, açılmamış endpoint'ler Admin'e `404`, health detaysız, outbox yaşı gauge'u ve expired sayacı endpoint üzerinden), `GaugeRefreshWorkerTest`, `DatabasePolicyIT` (D-04, D-07: service busy +1), `ReservationExpiryIT` (L-02: expired +1), `SecurityIT`, `ApplicationStartupIT`, `ScheduledWorkersIT`. Dead letter, stale recovered ve transient retry sayaçlarının hareketi mevcut `OutboxRetryIT`, `PaymentInitiationIT`, `StalePendingRecoveryIT`, `DatabasePolicyIT` testleriyle zaten doğrulanıyordu.
+- `OPS-005` — Status: TODO → DONE
+  - Yapılan: `GET /admin/payments?overdue=true`; `POST /admin/payments/{paymentAttemptId}/reconcile` (`ManualReconciliation`: tek kayıt claim + audit aynı transaction'da, sonra worker'ın `PaymentReconciler.reconcile` yolu); `PaymentGauges` (overdue sayısı ve en eski overdue yaşı); alarm kuralları `Architecture.md` §13'te PromQL tablosu.
+  - Doğrulama: `ManualReconciliationIT` (R-11 void + audit, R-12 lease başkasında / `SUCCEEDED` ve `PENDING` / kayıt yok, R-13 `CUSTOMER`, anonim, CSRF yok, R-14 `NOT_FOUND` → aynı ID ile `authorize`, `FAILED`, `ALREADY_SUCCEEDED`, `STILL_UNKNOWN` + `nextReconcileAt`, süresi dolmuş worker lease'inin devralınması ve eski sahibin `LEASE_LOST`'u; worker ile yarış ×20 ve iki Admin yarışı ×5: her tekrarda tek sahip, simülatörde tek `authorize`, tek `PaymentSucceeded`, stok bir kez), `OverduePaymentsIT` (filtre, birleşik filtreler, DB saatine göre sınır, gauge'lar), `AdminListsIT`.
+- Doğrulama: `./mvnw -q verify` çıkış 0; 902 integration (failsafe) + 309 unit (surefire) test, 0 hata, 0 atlama (başlangıç: 841 + 305).
+
+### Kararlar
+- **Metrik erişimi:** Ayrı management portu veya Prometheus endpoint'i yerine mevcut security chain'de `ADMIN`'e bağlı `/actuator/metrics`. Yeni bağımlılık yok; Prometheus (DEFERRED) ve oturumsuz scrape kimlik doğrulaması OPS-003'te kullanıcı onayıyla.
+- **Gauge yenileme:** DB'den okunan gauge'lar bellekte tutulur ve worker havuzunda 15 sn'de bir yenilenir; metrik isteği hiçbir zaman sorgu çalıştırmaz, HTTP havuzundan bağlantı almaz.
+- **Tanımlar (varsayım):** overdue en eski yaşı = deadline'dan beri geçen süre; outbox en eski bekleyen yaşı = vadesi gelmiş en eski `PENDING`/`RETRY_SCHEDULED` olayın `next_attempt_at`'ten beri beklemesi.
+- `flashforge_inventory_reserved{product}` sınırsız kardinalite nedeniyle eklenmedi.
+- OPS-005 kodu `payment` modülündedir (tabloyu yazan modül); `Architecture.md` §4'teki "operations'a eklenecektir" notu bu kararla güncellendi.
+- `overdue` tek değer alır (`true`); `overdue=false` sessizce "filtre yok" anlamına gelmesin diye `400`'dür. Liste, sayfa ve toplamın aynı kayıtları overdue sayması için snapshot başında okunan tek bir DB saati anıyla karşılaştırır.
+- Manuel tetiklemede `LEASE_LOST` → `409 RECONCILIATION_IN_PROGRESS`; sonuç yazılamazsa (`NOT_RECORDED`) `STILL_UNKNOWN`. Audit `entity_type = PAYMENT_ATTEMPT`.
+- Anonim istemci artık açılmamış actuator endpoint'leri için `404` yerine `401` alır (deny-by-default); SEC-002'nin "actuator'da yalnızca health erişilebilir" kriteri herkese açık endpoint'ler için geçerliliğini korur.
+
+### Sınırlar
+- Prometheus formatı, dashboard'lar ve alarm kural dosyası OPS-003'tedir; alarm eşikleri PROPOSED.
+- `GET /admin/operations/summary` OPS-005 kabul kriterlerinde olmadığı için eklenmedi.
+- Manuel tetiklemenin `NOT_RECORDED` dalı (sonuç ve R1 yazımının ikisi de başarısız) testle tetiklenmedi.
+- `ScheduledWorkersIT` gauge yenileme zamanlamasının yalnızca başladığını doğrular; değerlerin zamanlamayla değiştiği, diğer worker'lar aynı anda veriyi değiştirdiği için orada test edilmedi (değerler `OperationalMetricsIT` ve `OverduePaymentsIT`'te elle tetiklenen turlarla doğrulandı).
+
 ---
 
 ## Yeni kayıt şablonu

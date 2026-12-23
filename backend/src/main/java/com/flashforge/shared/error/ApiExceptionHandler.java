@@ -23,6 +23,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 import com.flashforge.shared.transaction.DatabaseFailures;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.HttpServletRequest;
 
 /** Turns every exception raised inside Spring MVC into the API error format. */
@@ -33,6 +35,17 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     /** Seconds; ADR-011 §5. */
     private static final String RETRY_AFTER_SECONDS = "1";
+
+    /** {@code flashforge_http_service_busy_total} (Architecture.md §13): every {@code 503 SERVICE_BUSY} answer. */
+    static final String SERVICE_BUSY_METRIC = "flashforge.http.service.busy";
+
+    private final Counter serviceBusy;
+
+    ApiExceptionHandler(MeterRegistry meterRegistry) {
+        this.serviceBusy = Counter.builder(SERVICE_BUSY_METRIC)
+                .description("HTTP requests answered 503 SERVICE_BUSY (database pool, lock or statement timeout)")
+                .register(meterRegistry);
+    }
 
     @ExceptionHandler(BusinessException.class)
     ResponseEntity<Object> handleBusiness(BusinessException exception, HttpServletRequest request) {
@@ -63,6 +76,7 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         if (!DatabaseFailures.isServiceBusy(exception)) {
             return handleUnexpected(exception, request);
         }
+        serviceBusy.increment();
         log.warn("Database busy (SQLSTATE {}): {} {}", DatabaseFailures.sqlState(exception), request.getMethod(),
                 request.getRequestURI());
         ProblemDetail problem = Problems.of(ErrorCode.SERVICE_BUSY, HttpStatus.SERVICE_UNAVAILABLE,

@@ -91,6 +91,7 @@ class DatabasePolicyIT extends PostgresIntegrationTest {
     void d04ALockHeldBeyondLockTimeoutIsRetriedThreeTimesThenReported503() throws Exception {
         UUID productId = testData.createProductWithStock(10);
         double retriesBefore = retries("55P03");
+        double busyBefore = serviceBusy();
 
         HttpResponse<String> response;
         try (Connection lockHolder = dataSource.getConnection()) {
@@ -107,6 +108,7 @@ class DatabasePolicyIT extends PostgresIntegrationTest {
         assertServiceBusy(response);
         assertThat(endpoints.attempts).hasValue(3);
         assertThat(retries("55P03") - retriesBefore).isEqualTo(2);
+        assertThat(serviceBusy() - busyBefore).isEqualTo(1);
         assertThat(reserved(productId)).isZero();
     }
 
@@ -134,10 +136,13 @@ class DatabasePolicyIT extends PostgresIntegrationTest {
 
     @Test
     void d07AStatementTimeoutIsReported503WithoutRetry() throws Exception {
+        double busyBefore = serviceBusy();
+
         HttpResponse<String> response = get("/test/db/sleep");
 
         assertServiceBusy(response);
         assertThat(endpoints.attempts).hasValue(1);
+        assertThat(serviceBusy() - busyBefore).isEqualTo(1);
     }
 
     @Test
@@ -190,6 +195,11 @@ class DatabasePolicyIT extends PostgresIntegrationTest {
                 .param("id", productId)
                 .query(Long.class)
                 .single();
+    }
+
+    /** {@code flashforge_http_service_busy_total} (OPS-002). */
+    private double serviceBusy() {
+        return meterRegistry.get("flashforge.http.service.busy").counter().count();
     }
 
     private double retries(String sqlState) {

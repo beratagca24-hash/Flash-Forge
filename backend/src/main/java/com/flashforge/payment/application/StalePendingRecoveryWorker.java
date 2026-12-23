@@ -37,10 +37,10 @@ import io.micrometer.core.instrument.MeterRegistry;
  * tries it again.
  *
  * <p>Each attempt is its own unit of work: its stored correlation ID, or a new one if it has none, is in the MDC
- * while it is recovered (ADR-010 §5); the {@code PaymentOutcomeUnknown} event carries it. Metrics (§13; exposed by
- * OPS-002): the counter {@code flashforge_payment_stale_pending_recovered_total}, and the gauge
- * {@code flashforge_payment_not_dispatched_oldest_age_seconds} (the age of the oldest A0 attempt on the database
- * clock), refreshed at the end of every round.
+ * while it is recovered (ADR-010 §5); the {@code PaymentOutcomeUnknown} event carries it. Metrics (§13; read
+ * through {@code /actuator/metrics}, OPS-002): the counter {@code flashforge_payment_stale_pending_recovered_total},
+ * and the gauge {@code flashforge_payment_not_dispatched_oldest_age_seconds} (the age of the oldest A0 attempt on
+ * the database clock), refreshed at the end of every round.
  *
  * <p>Call {@link #runOnce()} outside a transaction on a worker scheduler thread, so that it uses the worker
  * connection pool; the schedule is set up in {@code PaymentWorkersConfiguration}.
@@ -71,6 +71,8 @@ public class StalePendingRecoveryWorker {
         this.threshold = properties.stalePendingThreshold();
         this.batchSize = properties.stalePendingRecovery().batchSize();
         this.meterRegistry = Objects.requireNonNull(meterRegistry, "meterRegistry");
+        // Registered at 0, so the counter is visible before the first recovery (OPS-002).
+        meterRegistry.counter(RECOVERED_METRIC);
         Gauge.builder(NOT_DISPATCHED_AGE_METRIC, oldestNotDispatchedAgeSeconds, AtomicReference::get)
                 .description("Age of the oldest payment attempt that was never sent to the provider (A0)")
                 .baseUnit("seconds")

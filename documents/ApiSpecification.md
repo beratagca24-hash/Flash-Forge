@@ -274,7 +274,7 @@ Tüm Admin endpoint'leri `ADMIN` rolü gerektirir. Durum değiştiren isteklerde
 | `GET` | `/admin/inventory` | Stok listesi | §5.5 |
 | `GET` | `/admin/reservations` | Rezervasyon listesi ve filtreleri | §5.5 |
 | `GET` | `/admin/orders` | Sipariş listesi ve filtreleri | §5.5 |
-| `GET` | `/admin/payments` | Ödeme denemeleri; filtreler: `status`, `overdue=true` | Overdue tanımı: `Architecture.md` §6.10; `overdue` OPS-005 ile gelir (§5.5) |
+| `GET` | `/admin/payments` | Ödeme denemeleri; filtreler: `status`, `overdue=true` | Overdue tanımı: `Architecture.md` §6.10; `overdue` OPS-005 ile geldi (§5.5) |
 | `POST` | `/admin/payments/{paymentAttemptId}/reconcile` | Mutabakatı hemen tetikler (OPS-005) | Aşağıda |
 | `GET` | `/admin/operations/summary` | Operasyon özeti (overdue sayısı dahil) | |
 | `GET` | `/admin/events` | Outbox olay geçmişi | §5.5 |
@@ -289,6 +289,13 @@ Tüm Admin endpoint'leri `ADMIN` rolü gerektirir. Durum değiştiren isteklerde
 - **Audit:** `PAYMENT_RECONCILE_TRIGGERED`.
 - **Sınırlar:** Ödemeyi elle `FAILED` yapan veya stoğu elle serbest bırakan bir endpoint **yoktur**.
 - Tekrarlanan çağrı güvenlidir; `Idempotency-Key` gerekmez.
+- **Uygulama (OPS-005; varsayımlar 23.12.2026, belge bu noktaları tanımlamıyordu):**
+  - Gövde yoktur. `paymentAttemptId` UUID değilse `400 VALIDATION_FAILED`; oturum yoksa `401 AUTHENTICATION_REQUIRED`, `ADMIN` değilse `403 ACCESS_DENIED`, CSRF token'ı yoksa `403 CSRF_TOKEN_INVALID`. Hiçbir hata yanıtı kayıt veya audit bırakmaz.
+  - `nextReconcileAt`: `SUCCEEDED` / `FAILED` / `VOIDED` için `null` (mutabakat bitti); `STILL_UNKNOWN` için worker'ın kaydı yeniden kontrol edebileceği en erken an (`next_reconcile_at`, lease hâlâ tutuluyorsa lease bitişi). Örnek: `200 { "paymentAttemptId": "…", "outcome": "STILL_UNKNOWN", "nextReconcileAt": "2026-12-23T09:00:30.123Z" }`.
+  - Deadline'dan önce kayıt `next_reconcile_at` gelmemiş olsa da hemen kontrol edilir; R1 sonrasında backoff `reconcile_attempts` ile devam eder (manuel kontrol de bir deneme sayılır).
+  - İşlem sürerken lease başka bir claim'e geçerse (yalnızca 30 sn'lik lease dolarsa) `409 RECONCILIATION_IN_PROGRESS` döner; kaydı yeni sahibi tamamlar.
+  - İstek en fazla iki sağlayıcı çağrısı (`query`, gerekirse `authorize`; her biri ≤ 3 sn) kadar sürer.
+  - Audit: `entity_type = PAYMENT_ATTEMPT`, `metadata = { deadlinePassed, reconcileAttempts }` (claim anındaki değerler), claim ile aynı transaction'da.
 
 **Simülatör senaryo kontrolü:**
 
@@ -348,12 +355,12 @@ Varsayımlar 23.12.2026; belge yanıt gövdelerini, filtre adlarını, sıralama
 | `GET /admin/inventory` | `productId` | `updatedAt` (varsayılan, `desc`), `onHand`, `reserved`, `available` | `{ productId, sku, name, productStatus, onHand, reserved, available, updatedAt }`; `available = onHand - reserved` (INV-001) |
 | `GET /admin/reservations` | `status`, `customerId`, `campaignId`, `productId`, `createdFrom`, `createdTo` | `createdAt` (varsayılan, `desc`), `updatedAt`, `expiresAt` | `{ reservationId, customerId, campaignId, status, expiresAt, productId, quantity, unitPrice, currency, createdAt, updatedAt }` |
 | `GET /admin/orders` | `status`, `customerId`, `reservationId`, `createdFrom`, `createdTo` | `createdAt` (varsayılan, `desc`), `updatedAt` | `{ orderId, orderNumber, reservationId, customerId, status, totalAmount, currency, createdAt, updatedAt }` |
-| `GET /admin/payments` | `status`, `orderId`, `createdFrom`, `createdTo` | `createdAt` (varsayılan, `desc`), `updatedAt` | `{ paymentAttemptId, orderId, attemptNumber, provider, status, amount, currency, failureCode, authorizationStartedAt, authorizeRequestCount, reconcileAttempts, nextReconcileAt, reconcileDeadlineAt, lastReconcileError, createdAt, updatedAt }` |
+| `GET /admin/payments` | `status`, `orderId`, `createdFrom`, `createdTo`, `overdue` (yalnızca `true`; OPS-005) | `createdAt` (varsayılan, `desc`), `updatedAt` | `{ paymentAttemptId, orderId, attemptNumber, provider, status, amount, currency, failureCode, authorizationStartedAt, authorizeRequestCount, reconcileAttempts, nextReconcileAt, reconcileDeadlineAt, lastReconcileError, createdAt, updatedAt }` |
 | `GET /admin/events` | `status`, `eventType` (katalog adı, ör. `InventoryAdjusted`), `aggregateType`, `aggregateId`, `createdFrom`, `createdTo` | `createdAt` (varsayılan, `desc`), `updatedAt`, `nextAttemptAt` | `{ eventId, aggregateType, aggregateId, eventType, schemaVersion, payload, status, attemptCount, nextAttemptAt, processedAt, lastError, correlationId, createdAt, updatedAt }` |
 
 - Rezervasyon satırı MVP'deki tek kalemi içerir. Satırda `orderId` yoktur; sipariş `GET /admin/orders?reservationId=` ile bulunur. Sipariş satırında `paymentStatus` yoktur; ödeme durumu `GET /admin/payments?orderId=` ile okunur. Böylece liste satır başına ikinci bir sorgu (N+1) çalıştırmaz.
 - Stok listesi ürün adına göre sıralanamaz ve filtrelenemez: `products` tablosu catalog modülüne aittir, ad ve SKU sayfa okunduktan sonra eklenir.
-- **`overdue=true` (OPS-005):** Henüz uygulanmadı. OPS-005 tamamlanana kadar `overdue` bilinmeyen parametre olarak `400` alır; filtresiz liste dönmez. `POST /admin/payments/{id}/reconcile` de OPS-005'tedir.
+- ~~**`overdue=true` (OPS-005):** Henüz uygulanmadı. OPS-005 tamamlanana kadar `overdue` bilinmeyen parametre olarak `400` alır; filtresiz liste dönmez. `POST /admin/payments/{id}/reconcile` de OPS-005'tedir.~~ **Güncelleme (OPS-005, 23.12.2026):** `overdue=true` yalnızca `status = UNKNOWN` olup mutabakat deadline'ı geçmiş denemeleri döndürür (`Architecture.md` §6.10); karşılaştırma, listenin snapshot'ının başında okunan tek bir DB saati anıyla yapılır, deadline'ı tam o ana eşit olan kayıt overdue değildir. Diğer filtrelerle birleşir (`status=UNKNOWN&overdue=true` §6.10'daki overdue listesidir; `status=SUCCEEDED&overdue=true` boş döner). Tek değer `true`'dur: "overdue olmayanlar" listesi yoktur, bu yüzden `overdue=false`, `TRUE`, `1` veya tekrar `400 VALIDATION_FAILED` alır (sessizce "filtre yok" anlamına gelmez).
 - Olay payload'ı saklandığı gibi döner; §6.9'daki kurallar gereği kişisel veri, secret veya ödeme bilgisi içermez.
 
 **`POST /admin/inventory/{productId}/adjustments` (INV-003):**
@@ -440,6 +447,7 @@ Problem Details (RFC 9457) biçimi kullanılır. Gövdede `code` ve `correlation
 - Admin endpoint'leri `ADMIN` rolü gerektirir. Storefront sorgularında sahiplik kontrolü yapılır ve yetkisiz erişimde `404` döner.
 - Frontend ile API aynı origin'den sunulur; CORS kapalıdır (ADR-012).
 - Frontend hiçbir gizli anahtar taşımaz. Oturum cookie'si JavaScript tarafından okunamaz.
+- **Actuator (OPS-002, 23.12.2026):** `/api/v1` dışındadır ve bu belgenin hata kataloğundaki biçimi kullanır. `GET /actuator/health` herkese açıktır, yalnızca `{"status":"UP"}` döner (bileşen ve detay yok). `GET /actuator/metrics` ve `GET /actuator/metrics/{name}` (Spring Boot'un JSON biçimi) yalnızca `ADMIN` oturumuyla okunur; anonim `401 AUTHENTICATION_REQUIRED`, `CUSTOMER` `403 ACCESS_DENIED`. Başka actuator endpoint'i açık değildir (Admin'e `404`, anonim istemciye `401`). Zorunlu metrik listesi `Architecture.md` §13'tedir.
 - Correlation ID, loglar ve trace'lerle ilişkilendirilir.
 
 ## 9. OpenAPI

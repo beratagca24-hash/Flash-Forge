@@ -23,3 +23,6 @@ flashforge:
       enabled: false
     stale-pending-recovery:
       enabled: false
+  metrics:
+    gauge-refresh:
+      enabled: false

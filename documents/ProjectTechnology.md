@@ -2,7 +2,7 @@
 
 **Doküman durumu:** Taslak / Planlama  
 **Sürüm:** 0.4 (21.12.2026: worker lease modeli ve DLQ kurtarma kuralı güncellendi)  
-**Son güncelleme:** 21.12.2026  
+**Son güncelleme:** 23.12.2026 (OPS-002: Actuator `metrics` endpoint'i ve Micrometer kullanımı)  
 **Dokümantasyon dili:** Türkçe  
 **Ürün:** FlashForge — High-Concurrency Commerce Engine
 
@@ -130,9 +130,9 @@ Redis ve Kafka ilk MVP'nin ön koşulu değildir. Önce PostgreSQL üzerinde do�
 
 | Teknoloji | Kullanım amacı | Durum |
 |---|---|---|
-| Spring Boot Actuator | Uygulama health ve temel operational endpoint'leri; şu an yalnızca `health` açık, detaylar gizli | ACCEPTED (21.12.2026 — kullanıcı onayı) |
-| Micrometer | Uygulama metrikleri | PROPOSED |
-| Prometheus | Metrics scraping ve saklama | DEFERRED |
+| Spring Boot Actuator | Uygulama health ve temel operational endpoint'leri; `health` herkese açık, detaylar gizli; `metrics` (23.12.2026, OPS-002) yalnızca `ADMIN` oturumuyla | ACCEPTED (21.12.2026 — kullanıcı onayı) |
+| Micrometer | Uygulama metrikleri (`Architecture.md` §13); Actuator ile gelir, ayrı bağımlılık eklenmedi. OUT-002'den beri sayaçlar, OPS-002'den beri `/actuator/metrics` ile okunur | PROPOSED — kullanımda; durum değişikliği kullanıcı onayına bağlı |
+| Prometheus | Metrics scraping ve saklama. `micrometer-registry-prometheus` ve `/actuator/prometheus` eklenmedi (OPS-002); OPS-003'te onayla eklenir | DEFERRED |
 | Grafana | Teknik/iş metrikleri dashboard'u | DEFERRED |
 | OpenTelemetry | Trace ve context propagation | DEFERRED |
 | k6 | HTTP yük ve performans testleri | ACCEPTED — performans aşamasında |
@@ -188,6 +188,7 @@ Redis ve Kafka ilk MVP'nin ön koşulu değildir. Önce PostgreSQL üzerinde do�
 | JUnit / AssertJ | 6.1.3 / 3.27.7 (Boot BOM) | Boot BOM |
 
 - Spring Boot Actuator yalnızca `health` endpoint'ini açmak için eklendi (BE-001 kabul kriteri). Kullanıcı onayıyla `ACCEPTED`. Ek monitoring endpoint'i açılmadı.
+  - **Güncelleme (OPS-002, 23.12.2026):** `metrics` endpoint'i açıldı (`management.endpoints.web.exposure.include: health,metrics`); `/actuator` altında `health` dışındaki her yol `ADMIN` oturumu ister (`Architecture.md` §12, §13). **Yeni bağımlılık eklenmedi:** Micrometer `spring-boot-starter-actuator` ile gelir (sürümü Boot BOM'dan). Prometheus formatı için gereken `micrometer-registry-prometheus` (Boot BOM'da yönetilir) Prometheus DEFERRED olduğu için eklenmedi.
 - Spring Data JPA ve Hibernate CAT-001 ile eklendi (`spring-boot-starter-data-jpa`): `ddl-auto: validate`, `open-in-view: false`. JPA transaction manager yönlendirici `DataSource` üzerindedir; JDBC ve JPA aynı transaction'da aynı bağlantıyı kullanır.
 - Lombok kullanılmıyor.
 

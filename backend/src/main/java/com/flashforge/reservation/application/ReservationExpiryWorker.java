@@ -15,6 +15,9 @@ import com.flashforge.reservation.application.ReservationTransitions.ExpiryOutco
 import com.flashforge.shared.correlation.CorrelationId;
 import com.flashforge.shared.transaction.TransientDbRetryExecutor;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+
 /**
  * The expiry worker (RES-004, {@code Architecture.md} §6.4): releases the stock of reservations whose time ran
  * out (T3). It never touches a reservation in any other state, {@code PAYMENT_PENDING} included.
@@ -29,7 +32,8 @@ import com.flashforge.shared.transaction.TransientDbRetryExecutor;
  * poll, so it does not block the others; the next poll tries it again.
  *
  * <p>Each reservation is its own unit of work with a new correlation ID in the MDC (ADR-010 §5); the
- * {@code ReservationExpired} event carries it. The ID is removed from the MDC afterwards.
+ * {@code ReservationExpired} event carries it. The ID is removed from the MDC afterwards. Every committed expiry
+ * counts {@code flashforge_reservation_expired_total} ({@code Architecture.md} §13, OPS-002).
  *
  * <p>Call {@link #runOnce()} on a worker scheduler thread, so that it uses the worker connection pool; its
  * schedule is set up in {@link ReservationExpiryConfiguration}.
@@ -37,17 +41,24 @@ import com.flashforge.shared.transaction.TransientDbRetryExecutor;
 @Component
 public class ReservationExpiryWorker {
 
+    /** {@code flashforge_reservation_expired_total} (Architecture.md §13). */
+    static final String EXPIRED_METRIC = "flashforge.reservation.expired";
+
     private static final Logger log = LoggerFactory.getLogger(ReservationExpiryWorker.class);
 
     private final ReservationTransitions transitions;
     private final TransientDbRetryExecutor retryExecutor;
     private final ReservationExpiryProperties properties;
+    private final Counter expiredCounter;
 
     public ReservationExpiryWorker(ReservationTransitions transitions, TransientDbRetryExecutor retryExecutor,
-            ReservationExpiryProperties properties) {
+            ReservationExpiryProperties properties, MeterRegistry meterRegistry) {
         this.transitions = transitions;
         this.retryExecutor = retryExecutor;
         this.properties = properties;
+        this.expiredCounter = Counter.builder(EXPIRED_METRIC)
+                .description("Reservations whose time ran out and whose stock was released (T3)")
+                .register(meterRegistry);
     }
 
     /**
@@ -72,6 +83,7 @@ public class ReservationExpiryWorker {
                 }
                 if (outcome == ExpiryOutcome.EXPIRED) {
                     expired++;
+                    expiredCounter.increment();
                     log.debug("Reservation {} expired", claimed.get());
                 }
             } catch (RuntimeException failure) {
