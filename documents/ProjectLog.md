@@ -910,6 +910,40 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-22 — Birikmiş commit'lerin push'u ve paket (GHCR) doğrulaması
+
+### Görevler
+- Biriken 14 görev snapshot'ı (CAT-001 … CAM-003) görev başına bir imzalı commit olarak `main`'e gönderildi
+  - Yapılan: `edebea6..425b87c`; proje sahibi isteğiyle commit tarihleri 23.12.2026 00:00 sonrası olarak yeniden imzalandı (içerik aynı, `--force-with-lease`); README rozetleri ve Paketler bölümü (tek paket, frontend paketi planlı) güncellendi; docs commit'i aynı push'a eklendi.
+  - Doğrulama: `./mvnw -q verify` 703 integration + 257 unit test, 0 hata; çalışma ağacı ile `HEAD` farkı 0.
+- GHCR paketi (`publish-package`) analizi
+  - Yapılan: Dockerfile, compose ve `application.yaml` ortam değişkenleri güncel kodla uyumlu bulundu; imaj yerelde derlenip `docker compose --profile app` ile çalıştırıldı.
+  - Doğrulama: Flyway V1–V16 uygulandı, uygulama 7 sn'de açıldı, `/actuator/health/liveness` `UP`. README'deki eski durum anlatımı (Phase 1, iş API'si yok, V10'a kadar migration) güncellendi.
+
+### Kararlar
+- Günlük 3 commit/push kuralı proje sahibinin açık talebiyle bu toplu push için es geçildi (22.12.2026).
+
+### Sınırlar
+- GHCR'daki yayınlanmış imaj, workflow bu push ile tamamlanana kadar eski sürümdür; sonucu GitHub Actions'ta izlenmelidir.
+
+## 2026-12-23 — TEST-004 ve TEST-005 (Idempotency, durum geçişi ve Outbox test paketleri)
+
+### Görevler
+- `TEST-004` — Status: TODO → DONE
+  - Yapılan: I-01 – I-15 ve L-01 – L-11 için kapsam matrisi çıkarıldı; hepsi RES-001..004, ORD-001/002, PAY-001..004 ve OUT-001..005 testleriyle zaten karşılanıyordu, mükerrer test yazılmadı. L-07 tekrar sayısı 20'den 50'ye çıkarıldı (`OrderLockWaitIT`). Eşleme tablosu `TestingStrategy.md` §3.3 ve §3.4'e eklendi.
+  - Doğrulama: `OrderLockWaitIT` hedefli koşu 53 test (L-07 x50 + 3), 0 hata.
+- `TEST-005` — Status: TODO → DONE
+  - Yapılan: O-01 – O-12, O-14, O-17 için kapsam matrisi çıkarıldı; hepsi mevcut testlerle gerçek PostgreSQL'de karşılanıyor. Eşleme tablosu `TestingStrategy.md` §3.5'e eklendi. Yeni test yazılmadı.
+- Doğrulama: `./mvnw -q verify` çıkış 0; 733 integration (failsafe) + 257 unit (surefire) test, 0 hata, 0 atlama.
+
+### Kararlar
+- Kapsam zaten tam olduğu için yalnızca L-07 tekrarı artırıldı; var olan testler zayıflatılmadı veya silinmedi. Production kodunda değişiklik yok.
+
+### Sınırlar
+- Eşleme, kimlik başına en az bir gerçek testi gösterir; L-01 satır × durum kapsamı birden fazla sınıfa yayılmıştır (tabloda listelendi). Kalıcı flaky taraması (CI'da yinelenen tam koşu) yapılmadı.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

@@ -364,11 +364,11 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
   - Kabul kriterleri:
     - Rezervasyon use case'i üzerinden, farklı müşteri ve key'lerle 100 stok / 1.000 istek: 100 başarılı, 900 `INSUFFICIENT_STOCK`.
     - Veritabanında 100 rezervasyon, `reserved_quantity = 100`, 100 `PENDING` `ReservationCreated` ve 100 idempotency kaydı; overselling ihlali sıfır (`TestingStrategy.md` §3.2).
-- [ ] **TEST-004 — Idempotency ve durum geçiş testlerini yaz**
-  - Priority: P0 | Status: TODO | Dependencies: RES-003, ORD-001, PAY-002, TEST-002
+- [x] **TEST-004 — Idempotency ve durum geçiş testlerini yaz**
+  - Priority: P0 | Status: DONE (23.12.2026): I-01 – I-15 ve L-01 – L-11 (+ L-12) önceki görevlerin testleriyle zaten karşılanıyordu; her kimlik gerçek bir testle eşlendi (`TestingStrategy.md` §3.3 ve §3.4 kapsam tabloları). Yeni iş: L-07 `@RepeatedTest(20)` → `@RepeatedTest(50)`; 50 tekrarın tamamı geçti (`OrderLockWaitIT` 53 test, 0 hata). Tam `verify`: 733 integration + 257 unit test, 0 hata/atlama | Dependencies: RES-003, ORD-001, PAY-002, TEST-002
   - Kabul kriterleri: I-01 – I-15 ve L-01 – L-11 testleri geçer; L-07 en az 50 tekrarda flaky değil.
-- [ ] **TEST-005 — Outbox rollback, retry ve recovery testlerini yaz**
-  - Priority: P0 | Status: TODO | Dependencies: OUT-005, TEST-002
+- [x] **TEST-005 — Outbox rollback, retry ve recovery testlerini yaz**
+  - Priority: P0 | Status: DONE (23.12.2026): O-01 – O-12, O-14 ve O-17 OUT-001 – OUT-005, PAY-002 ve RES/ORD testleriyle gerçek PostgreSQL üzerinde zaten karşılanıyordu; her kimlik bir testle eşlendi (`TestingStrategy.md` §3.5 kapsam tablosu). Çökme/retry kanıtı: O-04, O-05, O-14 (lease sonrası yeniden claim, eski sahibin yazımı geri alınır), O-07/O-06 (retry, dead letter), O-08 (replay tek etki). Yeni test gerekmedi (mükerrer test yazılmadı). Tam `verify`: 733 integration + 257 unit test, 0 hata/atlama | Dependencies: OUT-005, TEST-002
   - Kabul kriterleri: O-01 – O-12, O-14 ve O-17 testleri gerçek PostgreSQL'de geçer (O-13 kaldırıldı; O-15 ve O-16 PAY-002 kapsamındadır); çökme ve retry senaryolarında kayıp veya çift iş etkisi yok.
 - [ ] **TEST-006 — Frontend component testlerini ekle**
   - Priority: P1 | Status: TODO | Dependencies: FE-003

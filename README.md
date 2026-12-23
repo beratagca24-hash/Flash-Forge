@@ -6,9 +6,13 @@
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.1-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18.7-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
 ![Flyway](https://img.shields.io/badge/Flyway-Migration-CC0200?style=for-the-badge&logo=flyway&logoColor=white)
+![Spring Security](https://img.shields.io/badge/Spring%20Security-7.2-6DB33F?style=for-the-badge&logo=springsecurity&logoColor=white)
 ![Maven](https://img.shields.io/badge/Maven-3.9.16-C71A36?style=for-the-badge&logo=apachemaven&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 ![Testcontainers](https://img.shields.io/badge/Testcontainers-Entegrasyon%20Testi-291A3F?style=for-the-badge)
+![Testler](https://img.shields.io/badge/Test-703%20IT%20%2B%20257%20unit-brightgreen?style=for-the-badge)
+[![Build](https://img.shields.io/github/actions/workflow/status/beratagca24-hash/Flash-Forge/publish-package.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=Build)](https://github.com/beratagca24-hash/Flash-Forge/actions/workflows/publish-package.yml)
+[![Paket](https://img.shields.io/badge/GHCR-flash--forge-2496ED?style=for-the-badge&logo=github&logoColor=white)](https://github.com/beratagca24-hash/Flash-Forge/pkgs/container/flash-forge)
 ![Lisans](https://img.shields.io/badge/Lisans-MIT-yellow?style=for-the-badge)
 
 **Aynı anda yüzlerce istek gelse bile eldeki stoktan fazlasını ayırmayan, PostgreSQL tabanlı bir flaş satış stok motoru.**
@@ -29,14 +33,15 @@ Proje, bir flaş satışın şu sorunlarını hedefler:
 | Sorun | Planlanan / uygulanan yaklaşım | Durum |
 |---|---|---|
 | Overselling ve eşzamanlılık | Koşullu atomik `UPDATE` + DB kısıtları | ✅ Uygulandı |
-| Tekrarlanan istekler | Idempotency key: başarılı sonuç 24 saat saklanır | 🕓 Phase 2 |
-| Süresi dolan rezervasyonlar | Expiry worker stoğu bir kez serbest bırakır | 🕓 Phase 2 |
-| İş verisi ile olay kaydının ayrışması | Transactional Outbox | 🕓 Phase 2 (yazım), Phase 3 (işleme) |
-| Belirsiz ödeme sonucu | `UNKNOWN` durumu, mutabakat ve void; kesin sonuç olmadan stok bırakılmaz | 🕓 Phase 3 |
+| Tekrarlanan istekler | Idempotency key: başarılı sonuç 24 saat saklanır | ✅ Uygulandı |
+| Süresi dolan rezervasyonlar | Expiry worker stoğu bir kez serbest bırakır | ✅ Uygulandı |
+| İş verisi ile olay kaydının ayrışması | Transactional Outbox: yazım, dispatcher, retry ve dead letter replay | ✅ Uygulandı |
+| Belirsiz ödeme sonucu | `UNKNOWN` durumu, mutabakat ve void; kesin sonuç olmadan stok bırakılmaz | ✅ Uygulandı (simüle ödeme) |
+| Müşteri başına kampanya limiti | Koşullu atomik upsert ile `customer_campaign_quotas` | ✅ Uygulandı |
 
 FlashForge eğitim ve portfolyo amaçlıdır: ödeme simüle edilir; gerçek para, kart bilgisi veya kullanıcı verisi kullanılmaz.
 
-> **⚠️ Önemli Not:** Proje geliştirme aşamasındadır ve **production-ready değildir**. Şu an backend temeli ile envanter eşzamanlılık motoru (Phase 1) tamamlanmıştır. Stok ayırma dahili bir servistir; **henüz bir iş API'si yoktur**; HTTP üzerinden yalnızca `GET /actuator/health` ve `/api/v1/auth/*` (giriş, çıkış, mevcut kullanıcı) kullanılabilir. Rezervasyon, sipariş, ödeme ve frontend tasarlanmış ancak henüz kodlanmamıştır.
+> **⚠️ Önemli Not:** Proje geliştirme aşamasındadır ve **production-ready değildir**. Backend; kimlik doğrulama, katalog ve kampanya yönetimi, idempotent rezervasyon, sipariş, simüle ödeme, Outbox dispatcher, mutabakat ve müşteri limitini kapsar (Phase 1–3'ün büyük bölümü). HTTP üzerinden `/api/v1/auth/*`, `/api/v1/admin/products`, `/api/v1/admin/campaigns`, `/api/v1/admin/events/{eventId}/replay`, `/api/v1/reservations` ve `/api/v1/orders` ile `GET /actuator/health` kullanılabilir. Frontend, admin operasyon uçları ve performans ölçümleri henüz tamamlanmamıştır.
 
 ---
 
@@ -58,7 +63,7 @@ FlashForge eğitim ve portfolyo amaçlıdır: ödeme simüle edilir; gerçek par
 
 ## 🛠️ Mimari ve Teknolojik Altyapı
 
-Backend, paketlerin özelliğe göre ayrıldığı bir **modüler monolittir** (`catalog`, `campaign`, `inventory`, `reservation`, `identity`, `outbox`, `operations`, `shared`); `reservation` ve `outbox` şimdilik yalnızca modül sınırını tanımlar. Envanter modülü `application` (use case ve transaction sınırı), `domain` (iş hataları) ve `infrastructure` (JDBC erişimi) katmanlarından oluşur. Stok ayırmanın çekirdeği şu ifadedir:
+Backend, paketlerin özelliğe göre ayrıldığı bir **modüler monolittir** (`catalog`, `campaign`, `inventory`, `reservation`, `identity`, `outbox`, `operations`, `shared`); modüllere `order`, `payment` ve `paymentsimulator` da eklenmiştir. Her modül `api`, `application`, `domain` ve `infrastructure` katmanlarından oluşur; örneğin envanter modülü `application` (use case ve transaction sınırı), `domain` (iş hataları) ve `infrastructure` (JDBC erişimi) katmanlarından oluşur. Stok ayırmanın çekirdeği şu ifadedir:
 
 ```sql
 UPDATE inventory
@@ -86,7 +91,7 @@ UPDATE inventory
 
 ### Onaylanan iş kuralları
 
-Aşağıdaki kurallar kabul edilmiştir. Rezervasyon katmanı **henüz kodlanmadığı** için uygulama bunları şu an çalıştırmaz (stok sınırı kuralı hariç).
+Aşağıdaki kurallar kabul edilmiştir. Rezervasyon, sipariş, ödeme ve limit kuralları kodlanmıştır ve entegrasyon testleriyle doğrulanır.
 
 - Stok ürün seviyesindedir: kullanılabilir miktar = `on_hand - reserved` ve asla negatif olamaz.
 - Rezervasyon bir kampanyaya bağlıdır, tek ürün içerir ve en fazla 5 adettir.
@@ -94,7 +99,7 @@ Aşağıdaki kurallar kabul edilmiştir. Rezervasyon katmanı **henüz kodlanmad
 - Kampanya durumları `DRAFT`, `PUBLISHED`, `ENDED`; kampanya iptali kapsam dışıdır.
 - Kampanya bitse de mevcut `ACTIVE` rezervasyonlar süreleri boyunca geçerlidir.
 - Kampanya fiyatı pozitiftir, normal fiyatı aşmaz ve rezervasyon anındaki değeriyle saklanır.
-- Müşteri başına kampanya limiti Phase 3'tedir.
+- Müşteri başına kampanya limiti (`max_quantity_per_customer`) T1'de atomik olarak uygulanır; aşılırsa `409 CUSTOMER_LIMIT_EXCEEDED` döner.
 
 ### Temel teknik kararlar
 
@@ -105,13 +110,13 @@ Aşağıdaki kurallar kabul edilmiştir. Rezervasyon katmanı **henüz kodlanmad
 | Broker yerine önce PostgreSQL Outbox | İki sisteme ayrı yazma (dual-write) riski yok | [005](documents/ADR/ADR-005-postgresql-outbox-before-broker.md) |
 | Zaman kararları veritabanı saatinden | Instance saat farkı ve kilit beklemesi yanlış karar ürettirmez | [009](documents/ADR/ADR-009-database-time-source.md) |
 | Kritik tablolar yalnızca JDBC ile yazılır | Koşullu SQL üzerinde tam kontrol | [011](documents/ADR/ADR-011-persistence-and-database-runtime-policy.md) |
-| Session cookie + CSRF (planlanan) | Token tarayıcı depolamasında tutulmaz | [012](documents/ADR/ADR-012-authentication-session-cookie.md) |
+| Session cookie + CSRF | Token tarayıcı depolamasında tutulmaz | [012](documents/ADR/ADR-012-authentication-session-cookie.md) |
 
 ### Yol haritası
 
 - ✅ **Phase 1:** Backend temeli ve envanter eşzamanlılık motoru.
-- 🕓 **Phase 2:** Kimlik doğrulama, katalog ve kampanya yönetimi, rezervasyon, expiry worker.
-- 🕓 **Phase 3 ve sonrası:** Sipariş, simüle ödeme, Outbox dispatcher, müşteri kotası.
+- ✅ **Phase 2:** Kimlik doğrulama, katalog ve kampanya yönetimi, rezervasyon, expiry worker.
+- 🔄 **Phase 3:** Sipariş, simüle ödeme, Outbox dispatcher, mutabakat ve müşteri kotası tamamlandı; kalan: kampanya/ödeme yük ve güvenilirlik testleri, envanter yönetimi, operasyon uçları.
 - 🕓 **Frontend:** React + TypeScript + Vite + Tailwind CSS ile Storefront ve Admin arayüzleri.
 
 Ayrıntılar: [ProjectToDoList.md](documents/ProjectToDoList.md).
@@ -148,7 +153,13 @@ Flash-Forge/
 │   │       ├── V7__create_audit_logs.sql                   # Denetim kayıtları
 │   │       ├── V8__set_products_updated_at.sql             # Ürün güncelleme zamanı trigger'ı
 │   │       ├── V9__set_campaigns_updated_at.sql            # Kampanya güncelleme zamanı trigger'ı
-│   │       └── V10__require_positive_sale_price.sql        # Kampanya fiyatı sıfırdan büyük olmalı
+│   │       ├── V10__require_positive_sale_price.sql        # Kampanya fiyatı sıfırdan büyük olmalı
+│       ├── V11__create_reservations.sql                # Rezervasyon ve kalemleri
+│       ├── V12__create_orders.sql                      # Sipariş ve kalemleri
+│       ├── V13__create_payment_attempts.sql            # Ödeme denemeleri
+│       ├── V14__create_payment_simulator_schema.sql    # Simülatör şeması
+│       ├── V15__create_order_number_sequence.sql       # Sipariş numarası dizisi
+│       └── V16__create_customer_campaign_quotas.sql    # Müşteri başına kampanya kotası
 │   ├── src/test/java/com/flashforge/
 │   │   ├── ApplicationStartupIT.java         # Açılış, migration ve health testleri
 │   │   ├── inventory/application/            # Servis (unit, IT) ve eşzamanlılık testleri
@@ -262,6 +273,15 @@ Backend, Docker imajı olarak `ghcr.io/beratagca24-hash/flash-forge` adresine ya
 | `latest` | `main` dalındaki backend veya imaj değişikliği |
 | `sha-<commit>` | Workflow'un her çalışması |
 | `1.2.3` | `v1.2.3` biçiminde bir Git etiketi gönderildiğinde |
+
+**Yayınlanan paketler.** Bugün dağıtılabilir tek çıktı backend imajıdır; GitHub'daki *Packages* bölümünde bu yüzden tek paket (`flash-forge`) görünür. Her `main` push'u ve her `v*.*.*` etiketi bu pakete yeni bir sürüm (etiket) ekler; ayrı paket oluşturmaz.
+
+| Paket | Durum |
+|---|---|
+| `ghcr.io/beratagca24-hash/flash-forge` (backend) | ✅ Yayınlanıyor |
+| `ghcr.io/beratagca24-hash/flash-forge-frontend` (Storefront ve Admin) | 🕓 Frontend kodlandığında eklenecek (ENV-003, FE-*) |
+
+PostgreSQL için resmi `postgres:18.7` imajı kullanılır; ayrı bir veritabanı paketi yayınlanmaz.
 
 İmaj `linux/amd64` içindir ve root olmayan bir kullanıcıyla çalışır. Paket private ise önce `docker login ghcr.io` ile, `read:packages` yetkili bir token kullanarak giriş yapın.
 

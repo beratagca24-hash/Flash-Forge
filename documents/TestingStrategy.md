@@ -76,6 +76,25 @@ Bu kontroller ortak bir `InvariantAssertions` yardımcısıyla yapılır. DB CHE
 | I-14 | `POST /orders` replay'i | Aynı `orderId`; ikinci bir order, attempt veya `OrderCreated` oluşmaz |
 | I-15 | `503 SERVICE_BUSY` sonrası aynı anahtarla tekrar | Normal işlenir; tek iş etkisi |
 
+**Kapsam eşlemesi (TEST-004, 23.12.2026).** Aşağıdaki sınıflar `backend/src/test/java/com/flashforge/` altındadır. Her senaryonun sahibi, onu ilk yazan görevin testidir; TEST-004 bu testleri tekrar yazmadı, her kimliğin gerçek bir testle karşılandığını doğruladı.
+
+| ID | Test (sınıf#metot) |
+|---|---|
+| I-01 | `reservation/ReservationIT#i01TheSameRequestAgainIsReplayed` |
+| I-02 | `reservation/ReservationIT#i02TheSameKeyWithDifferentContentIsRefused`; siparişte `order/OrderIT#theSameKeyForAnotherReservationIsRefused` |
+| I-03, I-04 | `reservation/ReservationIT#i03i04AFailedRequestLeavesNoRecordAndRunsAgain` |
+| I-05 | `reservation/ReservationIT#i05AnUnexpectedFailureBeforeCommitLeavesNoRecord` (tetikleyiciyle commit öncesi hata) |
+| I-06 | `reservation/ReservationConcurrencyIT#i06ConcurrentRequestsWithTheSameKeyHaveOneEffect`; siparişte `order/OrderConcurrencyIT#concurrentRequestsWithTheSameKeyHaveOneEffect` |
+| I-07 | `reservation/ReservationConcurrencyIT#i07WhenTheFirstRequestRollsBackTheWaitingOneIsProcessed` |
+| I-08 | `persistence/IdempotencySchemaIT#i08ThereIsNoStateColumn`, `#i08AKeyIsUniquePerScopeAndPrincipal` |
+| I-09 | `reservation/ReservationIT#i09RejectsAMissingOrMalformedIdempotencyKey`; `order/OrderIT#i09RejectsAMissingOrMalformedIdempotencyKey`; `shared/idempotency/IdempotencyKeyTest` (HTTP olmadan) |
+| I-10 | `reservation/ReservationIT#i10TheSameKeyOfTwoCustomersDoesNotMix` |
+| I-11 | `persistence/IdempotencySchemaIT#i11CommittingARecordWithoutAResponseIsRejected`, `#i11AStatusWithoutABodyIsRejectedToo` |
+| I-12 | `persistence/IdempotencySchemaIT#i12CompletingTheRecordInTheSameTransactionCommits` |
+| I-13 | `shared/idempotency/IdempotencyCleanupIT#i13OnlyExpiredRecordsAreDeletedAndAreReplayedUntilThen` |
+| I-14 | `order/OrderIT#i14TheSameOrderRequestAgainIsReplayed` |
+| I-15 | `reservation/ReservationIT#i15TheSameKeyAfterServiceBusyIsProcessedOnce` |
+
 ### 3.4 Rezervasyon ve sipariş yaşam döngüsü testleri
 
 | ID | Senaryo | Beklenen |
@@ -111,6 +130,28 @@ Bu kontroller ortak bir `InvariantAssertions` yardımcısıyla yapılır. DB CHE
 
 - `Thread.sleep` kullanılmaz.
 - Testin süresi 2 sn'lik `lock_timeout` değerini aşabileceği için, bu test profilinde HTTP havuzunun `lock_timeout` değeri 10 sn'ye çıkarılır.
+
+**Kapsam eşlemesi (TEST-004, 23.12.2026).** L-01 tablo testi §6.0'daki her satırı, kaynak durumu dışındaki her durumdan dener (0 satır; stok, kota ve Outbox değişmez) ve satırın sahibi göreve göre ayrı sınıftadır.
+
+| ID | Test (sınıf#metot) |
+|---|---|
+| L-01 (T1, T3) | `reservation/ReservationExpiryIT#l01T3FromAStateOutsideItsSourcesChangesNothing`, `#l01T3AppliesOnlyToADueActiveReservationAndOnlyOnce`; birim: `reservation/application/ReservationTransitionsTest` |
+| L-01 (T2) | `order/OrderIT#l01NoOtherStateThanActiveCanBeOrdered` |
+| L-01 (T4, T5, T6, T7, D0) | `payment/PaymentTransitionsIT#aTransitionFromANonSourceStatusChangesNothing` (20 kombinasyon) ve rollback testleri |
+| L-01 (T4, T5, T7, R1 mutabakat; T6') | `payment/ReconciliationTransitionsIT#aLeasedTransitionOutsideItsGateChangesNothing` (24 kombinasyon), `#t6PrimeOutsideItsGateChangesNothing` |
+| L-02 | `reservation/ReservationExpiryIT#l02o18AnExpiredReservationExpiresOnceAndReleasesItsStockOnce` |
+| L-03 | `reservation/ReservationExpiryIT#l03APaymentPendingReservationIsNotTouched` |
+| L-04 | `order/OrderConcurrencyIT#l04TheOrderAndTheExpiryNeverBothWin` (200 tekrar) |
+| L-05 | `order/OrderIT#l05AnActiveReservationPastItsExpiryIsExpired` |
+| L-06 | `order/OrderIT#l06AReservationBecomesAtMostOneOrder` |
+| L-07 | `order/OrderLockWaitIT#l07TheReservationExpiresWhileTheOrderWaitsForItsLock` (`@RepeatedTest(50)`) |
+| L-08 | `order/OrderLockWaitIT#l08TheOrderIsMadeWhenTheLockIsReleasedInTime` |
+| L-09 | `reservation/ReservationQueryIT` (önce `orderId: null`), `order/OrderQueryIT#l09TheReservationShowsItsOrderOnceItExists` (sonra) |
+| L-10 | `order/OrderIT#l10AnActiveReservationCanBeOrderedAfterTheCampaignEnded` |
+| L-11 | `reservation/ReservationExpiryConcurrencyIT#l11TwoWorkersExpireEachReservationExactlyOnce` |
+| L-12 | `reservation/ReservationExpiryConcurrencyIT#l12ExpiryRacingANewReservationForTheSameStockIsAlwaysConsistent` |
+
+L-07 için TEST-004'te tekrar sayısı 20'den 50'ye çıkarıldı; 50 tekrarın tamamı geçti (23.12.2026).
 
 ### 3.4.1 Ödeme mutabakatı testleri (PAY-003)
 
@@ -271,6 +312,27 @@ Sorumlu görevler: D-01, D-02, D-04 – D-07, D-11 BE-006; D-03 RES-001; D-08 CA
 | O-15 | **Eski worker geç sonuç döndürür (outbox handler).** A, D0 + `authorize` sonrası sonuç transaction'ından önce bekletilir; lease geçmişe çekilir; B olayı claim eder, D0 + `authorize` (aynı ID) → T4 + `PROCESSED` commit eder; A devam eder | A'nın sonuç transaction'ında outbox UPDATE'i `0` satır etkiler ve T4 dahil her şey geri alınır (A'nın attempt kapısı da B commit ettiği için `0` satırdır); tek `PaymentSucceeded`, stok bir kez düşer; simülatörde tek satır (`authorize_calls = 2`); `flashforge_worker_lease_lost_total` artar |
 | O-16 | **Lease yenilemede token kontrolü (outbox D0).** (a) A claim eder; lease geçmişe çekilir; B claim eder; A D0'ı çalıştırır. (b) Lease geçmişe çekilir, kimse claim etmez; A D0'ı çalıştırır | (a) D0'daki outbox UPDATE'i `0` satır → D0 tamamen geri alınır (`authorization_started_at` / `authorize_request_count` A tarafından değişmez); A **`authorize` çağırmaz**. (b) Aynı: `0` satır, çağrı yok; olay sonraki claim'e açık |
 | O-17 | **Lease/timeout konfigürasyon kuralı.** `gateway.timeout + worker statement_timeout + 5 sn > lease` olacak şekilde konfigürasyon | Uygulama başlamaz; hata mesajı kuralı belirtir (ADR-010 §3) |
+
+**Kapsam eşlemesi (TEST-005, 23.12.2026).** Hepsi gerçek PostgreSQL'de (Testcontainers) çalışır; O-04, O-05 ve O-14 `Thread.sleep` yerine DB'ye göreli lease fixture'ı kullanır.
+
+| ID | Test (sınıf#metot) |
+|---|---|
+| O-01 | `outbox/OutboxWriterIT#o01TheEventIsCommittedWithTheBusinessChange` |
+| O-02 | `outbox/OutboxWriterIT#o02TheEventIsRolledBackWithTheBusinessChange`; `reservation/ReservationIT#o02AFailureInTheTransactionRollsBackTheReservationAndItsEvent`; `order/OrderIT#aFailureInTheTransactionRollsBackTheWholeOrder` |
+| O-03 | `outbox/OutboxDispatcherConcurrencyIT#o03ConcurrentDispatchersClaimDisjointSetsAndProduceEachEffectOnce`, `#o03ExactlyOneOfThreeConcurrentRoundsClaimsASingleEvent` |
+| O-04 | `outbox/OutboxDispatcherIT#o04AnEventOfACrashedWorkerIsClaimedAgainAfterItsLeaseExpires` |
+| O-05 | `outbox/OutboxDispatcherIT#o05TheCompletionOfAStaleOwnerRollsBackItsBusinessEffect`, `#o05ALateDispatcherDiscardsItsResult` |
+| O-06 | `outbox/OutboxRetryIT#aFailureOfTheLastAttemptMovesTheEventToDeadLetter`, `#aClaimBeyondTheAttemptLimitDeadLettersWithoutRunningTheHandler` |
+| O-07 | `outbox/OutboxRetryIT#o07ATemporaryFailureIsRetriedWithBackoffAndJitter` |
+| O-08 | `outbox/OutboxReplayIT#o08ADeadLetteredOrderCreatedIsReplayedAndThenPaid` (+ çift replay ve eşzamanlı replay testleri) |
+| O-09 | `outbox/OutboxDispatcherIT#o09EventsWithoutAHandlerAreProcessed`, `#anEventWhoseHandlerIsNotDeployedWaits` |
+| O-10 | `persistence/OutboxSchemaIT#o10RejectsAnEventTypeOutsideTheCatalog`, `#o10RejectsAnAggregateTypeOutsideTheCatalog` |
+| O-11 | `outbox/OutboxDispatcherIT#o11TheHandlerRunsWithTheCorrelationIdOfTheRequest`; `payment/PaymentInitiationIT#o11TheCorrelationIdOfTheOrderRequestReachesTheSimulator`; `paymentsimulator/PaymentGatewayIT` |
+| O-12 | `outbox/OutboxRetryIT` (outbox tarafı), `payment/PaymentInitiationIT#o12ARequestThatWasNotSentIsRetriedAndTheRetryCompletesThePayment`, `paymentsimulator/SimulatorPaymentGatewayTest` |
+| O-14 | `outbox/OutboxDispatcherIT#o14AnExpiredLeaseIsTakenOverWithANewToken` |
+| O-17 | `outbox/application/OutboxConfigurationTest#o17...` (2 test), `outbox/application/PaymentHandlerLeaseRuleTest`, `payment/application/ReconciliationLeaseRuleTest` |
+| O-15, O-16 | PAY-002: `payment/PaymentLeaseIT`; outbox tarafı `outbox/OutboxDispatcherIT#o16ALostOrExpiredLeaseIsNotRenewed` |
+| O-18 | `reservation/ReservationIT#o01o18...`, `reservation/ReservationExpiryIT#l02o18...` |
 
 ## 4. Test ortamı kuralları
 

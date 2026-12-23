@@ -110,9 +110,9 @@ class OrderLockWaitIT extends PostgresIntegrationTest {
      * Connection A locks the row ({@code FOR UPDATE}) and does not change it; request B waits for the lock; the
      * database clock passes {@code expires_at}; A rolls back. B gets {@code 409 RESERVATION_EXPIRED}, and there is
      * no order, attempt, {@code OrderCreated} event or idempotency record; the reservation stays {@code ACTIVE}
-     * until the expiry worker expires it. Repeated: it must never be flaky (TEST-004 asks for 50 runs later).
+     * until the expiry worker expires it. Repeated 50 times (TEST-004): it must never be flaky.
      */
-    @RepeatedTest(20)
+    @RepeatedTest(50)
     void l07TheReservationExpiresWhileTheOrderWaitsForItsLock() throws Exception {
         UUID reservationId = reserve();
         jdbcClient.sql("UPDATE reservations SET expires_at = clock_timestamp() + interval '1 second' WHERE id = :id")
