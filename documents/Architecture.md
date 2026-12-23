@@ -56,6 +56,8 @@ flowchart TD
 | Identity / Access | Kullanıcı kayıtları, oturum, principal, sahiplik ve rol kontrolü (ADR-012) | Giriş yapma, Admin yetkilendirme |
 | Operations | Yönetim sorguları, audit log, overdue ödeme operasyonları | Overdue ödemeyi mutabakata alma |
 
+- **Admin liste sorgularının yeri (OPS-001, 23.12.2026):** Operations modülü "yönetim sorguları"nın sahibidir, ama listeler başka modüllerin tablolarını okur. Modül sınırını korumak için (`ProjectRules.md` §2) her liste kendi tablolarının modülündedir: `inventory`, `reservation`, `order`, `payment` ve `outbox` modüllerinin `api` paketlerinde `Admin*Controller`, `application` paketlerinde `*Queries`, `infrastructure` paketlerinde `*ListRepository`. Ortak sayfalama, allowlist ve SQL parçası kuralları `shared.query`'dedir. Stok listesi ürün adını catalog modülünün `ProductCatalog.labels` arayüzünden alır. Operations modülü audit log'u tutmaya devam eder; overdue işlemleri (OPS-005) oraya eklenecektir.
+
 **Payment simulator** (`paymentsimulator`) bir domain modülü değildir. Harici bir ödeme sağlayıcısının test amaçlı karşılığıdır (ADR-008):
 
 - Kendi şemasını ve bağlantı havuzunu kullanır.
@@ -701,6 +703,8 @@ Frontend ayrıntıları `FrontendArchitecture.md` içindedir. Backend güvenlik 
 
 Simülatör çağrısı gibi ağ işlemleri hiçbir zaman açık bir transaction içinde yapılmaz. Her satırın gerçek uygulaması integration testle doğrulanır.
 
+- **Uygulama (INV-003, 23.12.2026):** `inventory.application.InventoryAdjustment`, `IdempotentCommandExecutor` içinde: claim → `UPDATE inventory SET on_hand_quantity = on_hand_quantity + :delta ... WHERE product_id = :productId AND on_hand_quantity + :delta >= reserved_quantity RETURNING ...` → `InventoryAdjusted` olayı → `INVENTORY_ADJUSTED` audit kaydı → yanıt. Olay ve audit yeni satırlardır; aralarındaki sıra global kuralı izler (`outbox_events` → `audit_logs`). `0` satır dönerse ürünün varlığı ayrıca kontrol edilir: yoksa `404 PRODUCT_NOT_FOUND`, varsa `409 INVENTORY_ADJUSTMENT_CONFLICT`; ikisi de claim dahil her şeyi geri alır. Rezervasyonun tuttuğu satırı bekleyen düzeltme, kilit bırakıldıktan sonra koşulu commit edilmiş satırda yeniden değerlendirir (EPQ); `InventoryAdjustmentConcurrencyIT` bunu `pg_stat_activity` ile bekleme doğrulanarak test eder.
+
 **Global kilit sırası kuralı:** Bir transaction birden fazla tabloda **mevcut** satır kilitliyorsa, kilitler her zaman şu sırayla alınır:
 
 `idempotency_records` → `payment_attempts` → `orders` → `reservations` → `customer_campaign_quotas` → `inventory` → `outbox_events` → (`audit_logs` ve diğer yeni satır insert'leri)
@@ -733,6 +737,7 @@ Simülatör çağrısı gibi ağ işlemleri hiçbir zaman açık bir transaction
   - `FOR UPDATE`'in en son commit edilmiş satırı döndürmesi.
 - `@CommandTransaction` = `@Transactional(isolation = READ_COMMITTED, rollbackFor = Exception.class)`.
 - İş hataları `RuntimeException`'dır ve hepsi rollback'e yol açar.
+- **Admin listeleri (OPS-001, 23.12.2026):** Sayfa ve toplam iki ayrı okumadır (stok listesinde catalog'dan ürün etiketleri de); ADR-011 Ek'teki salt okunur `REPEATABLE READ` snapshot'ı kullanılır, böylece `totalElements` aynı anda okunan sayfayla tutarlıdır. Salt okunur snapshot kilit beklemez ve `40001` vermez; komutlar READ COMMITTED kalır.
 
 ### 9.3 JPA ve JDBC sınırı
 

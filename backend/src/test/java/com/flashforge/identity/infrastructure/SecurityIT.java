@@ -60,12 +60,17 @@ class SecurityIT extends PostgresIntegrationTest {
         assertProblem(send(request("/api/v1/admin/inventory")), 401, "AUTHENTICATION_REQUIRED");
     }
 
-    /** No admin endpoint exists yet: passing security ends in "not found". */
+    /**
+     * An Admin passes the admin rule: the stock list (OPS-001) answers, and a path without an endpoint ends in "not
+     * found" rather than being refused.
+     */
     @Test
     void anAdminPassesTheAdminRule() throws Exception {
         String admin = sessionCookie("ADMIN");
 
-        assertProblem(send(request("/api/v1/admin/inventory").header("Cookie", admin)), 404, "RESOURCE_NOT_FOUND");
+        assertThat(send(request("/api/v1/admin/inventory").header("Cookie", admin)).statusCode()).isEqualTo(200);
+        assertProblem(send(request("/api/v1/admin/no-such-endpoint").header("Cookie", admin)), 404,
+                "RESOURCE_NOT_FOUND");
     }
 
     @Test

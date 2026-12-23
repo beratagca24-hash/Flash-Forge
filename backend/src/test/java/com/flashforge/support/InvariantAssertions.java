@@ -19,7 +19,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * with its reservation, payment attempt and {@code OrderCreated} event. Since PAY-002, invariants 2 and 3 arise from
  * real transitions (T4, T5, T7); the class also checks every payment outcome against its outcome event and against
  * the payment simulator ("no money taken from a failed order"). Since CAM-003 it also checks invariant 6 (the
- * per-customer quota equals the customer's holding reservations).
+ * per-customer quota equals the customer's holding reservations), and since INV-003 that every stock adjustment has
+ * its audit entry and its event.
  */
 public class InvariantAssertions {
 
@@ -319,6 +320,36 @@ public class InvariantAssertions {
         assertEveryOrderMatchesItsReservationAttemptAndEvent();
         assertEveryPaymentOutcomeHasExactlyOneEvent();
         assertPaymentAttemptsAgreeWithTheProvider();
+        assertEveryInventoryAdjustmentHasOneAuditEntryAndOneEvent();
+    }
+
+    /**
+     * INV-003: every Admin stock adjustment wrote one {@code INVENTORY_ADJUSTED} audit entry and one
+     * {@code InventoryAdjusted} event in the same transaction, so per product the two agree in number and in the sum
+     * of their deltas, and the audit entry names the same actor as the event.
+     */
+    public void assertEveryInventoryAdjustmentHasOneAuditEntryAndOneEvent() {
+        List<UUID> mismatched = jdbcClient.sql("""
+                        WITH audit AS (SELECT entity_id AS product_id, count(*) AS entries,
+                                              sum(CAST(metadata ->> 'delta' AS bigint)) AS delta,
+                                              array_agg(DISTINCT actor_user_id) AS actors
+                                         FROM audit_logs WHERE action = 'INVENTORY_ADJUSTED'
+                                        GROUP BY entity_id),
+                             events AS (SELECT aggregate_id AS product_id, count(*) AS entries,
+                                               sum(CAST(payload ->> 'delta' AS bigint)) AS delta,
+                                               array_agg(DISTINCT CAST(payload ->> 'actorUserId' AS uuid)) AS actors
+                                          FROM outbox_events WHERE event_type = 'InventoryAdjusted'
+                                         GROUP BY aggregate_id)
+                        SELECT coalesce(a.product_id, e.product_id)
+                          FROM audit a
+                          FULL JOIN events e ON e.product_id = a.product_id
+                         WHERE a.entries IS DISTINCT FROM e.entries
+                            OR a.delta IS DISTINCT FROM e.delta
+                            OR a.actors IS DISTINCT FROM e.actors
+                        """)
+                .query(UUID.class)
+                .list();
+        assertThat(mismatched).as("products whose adjustment audit entries and events disagree").isEmpty();
     }
 
     public record StockSnapshot(long onHand, long reserved) {

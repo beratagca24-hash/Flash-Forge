@@ -1,9 +1,16 @@
 package com.flashforge.inventory.infrastructure;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+
+import com.flashforge.inventory.domain.StockLevel;
 
 /**
  * JDBC access to the {@code inventory} table. This table is written only through JDBC (ADR-011);
@@ -56,6 +63,21 @@ public class InventoryRepository {
                    updated_at = clock_timestamp()
              WHERE product_id = :productId
                AND reserved_quantity >= :quantity
+            """;
+
+    /*
+     * The Admin adjustment (INV-003, DatabaseDesign.md §3.4): one conditional UPDATE, so on_hand can never drop below
+     * reserved, not even for a moment. A concurrent reservation or sale holding the row makes this statement wait;
+     * PostgreSQL then re-evaluates the WHERE clause on the committed row (EvalPlanQual), so a reservation that
+     * committed first is taken into account. reserved_quantity >= 0 makes the guard also keep on_hand >= 0.
+     */
+    private static final String ADJUST_SQL = """
+            UPDATE inventory
+               SET on_hand_quantity = on_hand_quantity + :delta,
+                   updated_at = clock_timestamp()
+             WHERE product_id = :productId
+               AND on_hand_quantity + :delta >= reserved_quantity
+            RETURNING product_id, on_hand_quantity, reserved_quantity, updated_at
             """;
 
     private static final String EXISTS_SQL = """
@@ -125,6 +147,25 @@ public class InventoryRepository {
         return updatedRows == 1;
     }
 
+    /**
+     * Atomically adds {@code delta} (negative: removes) to the on-hand stock unless that would bring it below the
+     * reserved quantity.
+     *
+     * @return the row after the change; empty if the product has no inventory row or the guard did not hold, in
+     *     which case nothing changed
+     */
+    public Optional<StockLevel> tryAdjust(UUID productId, int delta) {
+        List<StockLevel> rows = jdbcClient.sql(ADJUST_SQL)
+                .param("productId", productId)
+                .param("delta", delta)
+                .query(InventoryRepository::stockLevel)
+                .list();
+        if (rows.size() > 1) {
+            throw new IllegalStateException("Adjustment updated " + rows.size() + " inventory rows for " + productId);
+        }
+        return rows.stream().findFirst();
+    }
+
     /** The empty inventory row of a new product. */
     public void open(UUID productId) {
         jdbcClient.sql(OPEN_SQL).param("productId", productId).update();
@@ -139,5 +180,10 @@ public class InventoryRepository {
                 .param("productId", productId)
                 .query(Boolean.class)
                 .single();
+    }
+
+    static StockLevel stockLevel(ResultSet rs, int rowNum) throws SQLException {
+        return new StockLevel(rs.getObject("product_id", UUID.class), rs.getLong("on_hand_quantity"),
+                rs.getLong("reserved_quantity"), rs.getObject("updated_at", OffsetDateTime.class).toInstant());
     }
 }

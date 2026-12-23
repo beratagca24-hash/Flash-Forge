@@ -184,14 +184,14 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 
 ## 6. Inventory ve Reservation
 
-- [ ] **INV-001 — Stok görüntüleme use case'ini geliştir**
-  - Priority: P1 | Status: TODO | Dependencies: DB-004
+- [x] **INV-001 — Stok görüntüleme use case'ini geliştir**
+  - Priority: P1 | Status: DONE (23.12.2026): `inventory.application.InventoryQueries` + `GET /api/v1/admin/inventory` (`inventory.api.AdminInventoryController`); `available = on_hand - reserved` (`inventory.domain.StockLevel`), ürünün SKU, ad ve durumu catalog modülünün `ProductCatalog.labels` arayüzünden; filtre `productId`, sıralama `updatedAt` (varsayılan, `desc`) / `onHand` / `reserved` / `available`; sayfa, toplam ve etiketler salt okunur REPEATABLE READ snapshot'ından (`ApiSpecification.md` §5.5). Tek ürün görünümü belgede tanımlı olmadığı için eklenmedi (liste `?productId=` ile filtrelenir). `AdminInventoryIT` (liste, filtre, sayfalama, sıralama, allowlist `400`, `401`/`403`) geçti; `./mvnw verify`: 305 unit + 841 integration testi, 0 hata | Dependencies: DB-004
   - Kabul kriterleri: Kullanılabilir miktar `on_hand - reserved` olarak hesaplanır.
 - [x] **INV-002 — Atomik koşullu stok rezervasyon SQL'ini geliştir**
   - Priority: P0 | Status: DONE (21.12.2026, `feature/backend-foundation-inventory`): `InventoryRepository.tryReserve`, `InventoryService.reserve`. Yetersiz stokta 0 satır döner. `InventoryServiceIT` ve `InventoryConcurrencyIT` geçti | Dependencies: DB-004
   - Kabul kriterleri: Yetersiz stokta UPDATE satır döndürmez; stok invariant'ları korunur.
-- [ ] **INV-003 — Admin stok düzeltme akışını geliştir**
-  - Priority: P1 | Status: TODO | Dependencies: INV-001, DB-008, DB-010, SEC-002, OUT-001, BE-006
+- [x] **INV-003 — Admin stok düzeltme akışını geliştir**
+  - Priority: P1 | Status: DONE (23.12.2026): `POST /api/v1/admin/inventory/{productId}/adjustments`; `inventory.application.InventoryAdjustment` `IdempotentCommandExecutor` içinde (kapsam `ADJUST_INVENTORY`, principal Admin): claim → koşullu `UPDATE inventory ... WHERE on_hand_quantity + :delta >= reserved_quantity RETURNING ...` (DB saati) → `InventoryAdjusted` olayı → `INVENTORY_ADJUSTED` audit kaydı (`reason`, `metadata = {delta, previousOnHand, onHand, reserved}`) → `200` yanıtı; kilit sırası `idempotency_records → inventory`. `0` satır → ürün yoksa `404 PRODUCT_NOT_FOUND`, varsa `409 INVENTORY_ADJUSTMENT_CONFLICT`; ikisi de claim dahil her şeyi geri alır. Gövde: `delta` 0 olmayan 32 bit JSON integer, `reason` boşlukları atılmış 1–500 karakter (`inventory.domain.AdjustmentRequest`); aktör oturumdan. `AdminInventoryIT` (pozitif/negatif delta, `reserved`'a kadar düşme, çakışma ve sıfırın altı `409` + hiçbir yazım yok, bilinmeyen ürün `404`, replay + `Idempotent-Replayed`, farklı içerik `409 IDEMPOTENCY_KEY_REUSED`, Admin başına anahtar, header ve gövde doğrulaması, CSRF/rol), `InventoryAdjustmentConcurrencyIT` (rezervasyonlarla yarış `@RepeatedTest(5)`; rezervasyonun tuttuğu satırı bekleyen düzeltme commit sonrası `409`, rollback sonrası `200`), `AdjustmentRequestTest` geçti; yeni invariant `assertEveryInventoryAdjustmentHasOneAuditEntryAndOneEvent` `assertAllStateInvariants`'a eklendi | Dependencies: INV-001, DB-008, DB-010, SEC-002, OUT-001, BE-006
   - Kabul kriterleri: Gerekçe ve `Idempotency-Key` zorunlu; düzeltme stoğu `reserved` altına düşürecekse `409 INVENTORY_ADJUSTMENT_CONFLICT`; audit log + `InventoryAdjusted` olayı.
 - [x] **RES-001 — Rezervasyon oluşturma use case'ini geliştir**
   - Priority: P0 | Status: DONE (22.12.2026): `POST /api/v1/reservations`; `shared.idempotency.IdempotentCommandExecutor` (ADR-007) transaction'ı açar: claim → kampanya/ürün koşulu → koşullu stok UPDATE → reservation + item → yanıt kaydı; `flashforge.reservation.ttl` (10 dk, 1–30) ve `max-quantity` (5). `ReservationIT`, `ReservationConcurrencyIT`, `IdempotentCommandExecutorIT` ve unit testlerle listelenen testler geçti (C-13'ün `GET` kısmı RES-002'de, I-03'ün Outbox kısmı OUT-001'de); `./mvnw -q verify`: 95 unit + 245 integration testi, 0 hata | Dependencies: INV-002, DB-005, DB-008, SEC-003, CAM-002, BE-006
@@ -303,8 +303,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
     - `CurrentUser` principal çözümü.
     - Sahiplik koşulu (`customer_id = :principalId`) için ortak repository kuralı.
     - A-06, A-07 ve A-09 testleri geçer. A-02 RES-002/ORD-002'de, A-03 ORD-001'de, A-08 RES-001'de doğrulanır.
-- [ ] **OPS-001 — Admin operasyon listeleme API'lerini geliştir**
-  - Priority: P1 | Status: TODO | Dependencies: ORD-002, RES-002, DB-010, SEC-002
+- [x] **OPS-001 — Admin operasyon listeleme API'lerini geliştir**
+  - Priority: P1 | Status: DONE (23.12.2026): `GET /api/v1/admin/{inventory,reservations,orders,payments,events}`; ortak `shared.query` (`ListParameters`, `ListDefinition`, `SqlConditions`, `PageView`): offset sayfalama (`size` ≤ 100), endpoint başına allowlist filtreler (durum, entity ID'leri, `createdFrom`/`createdTo`) ve sıralama alanları; bilinmeyen parametre, sıralama alanı, tekrarlanan veya hatalı değer `400 VALIDATION_FAILED`; SQL yalnızca koddaki sabit parçalardan. Listeler kendi modüllerinde (`*ListRepository`, `Admin*Queries`, `Admin*Controller`; `Architecture.md` §4). `GET /admin/events` `ApiSpecification.md` §5.4'te OPS-001'e bağlandığı için eklendi. `overdue=true` ve manuel mutabakat OPS-005'e bırakıldı (`overdue` şimdilik `400`). `AdminListsIT`, `AdminInventoryIT`, `ListParametersTest`, `SqlConditionsTest` geçti; `SecurityIT`'in "Admin endpoint'i yok → 404" varsayımı güncellendi | Dependencies: ORD-002, RES-002, DB-010, SEC-002
   - Kabul kriterleri: Stok, sipariş, rezervasyon ve ödeme listeleri allowlist filtreleriyle sorgulanabilir.
 - [ ] **OPS-002 — Actuator ve metrik temelini ekle**
   - Priority: P1 | Status: TODO | Dependencies: BE-005

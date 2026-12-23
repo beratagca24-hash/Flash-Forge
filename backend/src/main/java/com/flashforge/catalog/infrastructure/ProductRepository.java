@@ -1,5 +1,7 @@
 package com.flashforge.catalog.infrastructure;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -8,6 +10,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import com.flashforge.catalog.domain.Product;
+import com.flashforge.catalog.domain.ProductLabel;
 import com.flashforge.catalog.domain.ProductStatus;
 import com.flashforge.catalog.domain.ProductSummary;
 import com.flashforge.catalog.domain.SkuAlreadyExistsException;
@@ -60,5 +63,17 @@ public class ProductRepository {
                 .query((rs, rowNum) -> new ProductSummary(productId, rs.getString("currency"),
                         ProductStatus.valueOf(rs.getString("status"))))
                 .optional();
+    }
+
+    /** The labels of the given products, without a lock; unknown IDs are left out. */
+    public List<ProductLabel> findLabels(Collection<UUID> productIds) {
+        if (productIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbcClient.sql("SELECT id, sku, name, status FROM products WHERE id IN (:ids)")
+                .param("ids", List.copyOf(productIds))
+                .query((rs, rowNum) -> new ProductLabel(rs.getObject("id", UUID.class), rs.getString("sku"),
+                        rs.getString("name"), ProductStatus.valueOf(rs.getString("status"))))
+                .list();
     }
 }

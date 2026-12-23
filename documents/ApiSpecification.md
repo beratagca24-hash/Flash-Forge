@@ -1,8 +1,8 @@
 # FlashForge — API Specification
 
 **Doküman durumu:** Taslak / Sözleşme başlangıcı
-**Sürüm:** 0.4
-**Son güncelleme:** 22.12.2026
+**Sürüm:** 0.5
+**Son güncelleme:** 23.12.2026
 **API tipi:** REST + JSON
 **Base path:** `/api/v1`
 
@@ -270,14 +270,14 @@ Tüm Admin endpoint'leri `ADMIN` rolü gerektirir. Durum değiştiren isteklerde
 | `POST` | `/admin/campaigns/{campaignId}/publish` | `DRAFT → PUBLISHED` | Geçersizse `409 CAMPAIGN_INVALID_TRANSITION` |
 | `POST` | `/admin/campaigns/{campaignId}/end` | `PUBLISHED`/`DRAFT → ENDED` (erken bitirme) | Audit log `CAMPAIGN_ENDED` |
 | `PUT` | `/admin/campaigns/{campaignId}/products/{productId}` | Kampanya fiyatı ve `maxQuantityPerCustomer` | `salePrice`: `0 < salePrice <= unitPrice`; aksi hâlde veya `maxQuantityPerCustomer` dolu ve özellik kapalıysa `400 VALIDATION_FAILED` |
-| `POST` | `/admin/inventory/{productId}/adjustments` | Gerekçeli stok düzeltmesi: `{ "delta", "reason" }` | `Idempotency-Key` zorunlu; `reserved` altına düşerse `409 INVENTORY_ADJUSTMENT_CONFLICT` |
-| `GET` | `/admin/inventory` | Stok listesi | |
-| `GET` | `/admin/reservations` | Rezervasyon listesi ve filtreleri | |
-| `GET` | `/admin/orders` | Sipariş listesi ve filtreleri | |
-| `GET` | `/admin/payments` | Ödeme denemeleri; filtreler: `status`, `overdue=true` | Overdue tanımı: `Architecture.md` §6.10 |
+| `POST` | `/admin/inventory/{productId}/adjustments` | Gerekçeli stok düzeltmesi: `{ "delta", "reason" }` | `Idempotency-Key` zorunlu; `reserved` altına düşerse `409 INVENTORY_ADJUSTMENT_CONFLICT` (§5.5) |
+| `GET` | `/admin/inventory` | Stok listesi | §5.5 |
+| `GET` | `/admin/reservations` | Rezervasyon listesi ve filtreleri | §5.5 |
+| `GET` | `/admin/orders` | Sipariş listesi ve filtreleri | §5.5 |
+| `GET` | `/admin/payments` | Ödeme denemeleri; filtreler: `status`, `overdue=true` | Overdue tanımı: `Architecture.md` §6.10; `overdue` OPS-005 ile gelir (§5.5) |
 | `POST` | `/admin/payments/{paymentAttemptId}/reconcile` | Mutabakatı hemen tetikler (OPS-005) | Aşağıda |
 | `GET` | `/admin/operations/summary` | Operasyon özeti (overdue sayısı dahil) | |
-| `GET` | `/admin/events` | Outbox olay geçmişi | |
+| `GET` | `/admin/events` | Outbox olay geçmişi | §5.5 |
 | `POST` | `/admin/events/{eventId}/replay` | `DEAD_LETTER` olayını yeniden kuyruğa alır | Diğer durumlarda `409 EVENT_NOT_REPLAYABLE`; audit log |
 
 **`POST /admin/payments/{paymentAttemptId}/reconcile`:**
@@ -326,13 +326,55 @@ Varsayımlar 22.12.2026; belge yanıt gövdesini tanımlamıyordu.
 - **Yanıt:** `200 { "eventId", "eventType", "status": "PENDING", "attemptCount": 0, "nextAttemptAt" }`. `nextAttemptAt` DB saatine göre "hemen"dir; dispatcher olayı bir sonraki turunda alır.
 - **Etkisi:** `status = PENDING`, `attempt_count = 0`, `last_error = NULL` (varsayım: önceki hata audit kaydında saklanır). Audit `OUTBOX_EVENT_REPLAYED`, `entity_type = OUTBOX_EVENT`, `metadata = { eventType, previousAttemptCount, previousLastError }`; replay ile aynı transaction'da yazılır.
 - **Hatalar:** Olay yoksa `404 EVENT_NOT_FOUND`, `DEAD_LETTER` değilse `409 EVENT_NOT_REPLAYABLE`, `eventId` UUID değilse `400 VALIDATION_FAILED`; oturum yoksa `401`, `ADMIN` değilse `403 ACCESS_DENIED`, CSRF token'ı yoksa `403 CSRF_TOKEN_INVALID`.
-- `GET /admin/events` (olay geçmişi) OPS-001 kapsamındadır ve henüz uygulanmadı.
+- ~~`GET /admin/events` (olay geçmişi) OPS-001 kapsamındadır ve henüz uygulanmadı.~~ **Güncelleme (OPS-001, 23.12.2026):** Uygulandı; §5.5.
+
+### 5.5 Admin listeleri ve stok düzeltme (INV-001, INV-003, OPS-001)
+
+Varsayımlar 23.12.2026; belge yanıt gövdelerini, filtre adlarını, sıralama alanlarını ve düzeltme gövdesinin sınırlarını tanımlamıyordu.
+
+**Ortak liste kuralları (§6'nın uygulaması):**
+
+- Yanıt `200 { items, page, size, totalElements, totalPages }`. `page` 0 tabanlıdır (varsayılan 0); `size` 1–100'dür (varsayılan 20). Son sayfadan sonraki bir sayfa boş `items` ile `200` döner.
+- `sort=alan` veya `sort=alan,asc|desc`; yön büyük/küçük harf duyarsızdır, verilmezse `asc`'dir. Tek sıralama alanı vardır. Eşitlikte birincil anahtar artan sırada kullanılır; veri değişmediği sürece sayfalar çakışmaz veya satır atlamaz.
+- **Query parametreleri allowlist'tir:** Bilinmeyen parametre adı, listede olmayan sıralama alanı, boş değer, aynı parametrenin iki kez verilmesi ve tipine uymayan değer (UUID olmayan ID, ISO-8601 olmayan zaman, tanımsız durum) `400 VALIDATION_FAILED` alır. Böylece istemcinin uygulandığını sandığı bir filtre sessizce yok sayılmaz. Hata mesajı izin verilen değerleri listeler; istemcinin gönderdiği değeri geri yansıtmaz.
+- Durum değerleri büyük/küçük harf duyarlıdır (`status=CONFIRMED`; `confirmed` → `400`).
+- Zaman aralığı `createdFrom` (dahil) ile `createdTo` (hariç) arasıdır. Değer ISO-8601 anıdır (`2026-12-23T09:00:00Z`); ofsette `+` URL'de `%2B` olarak kodlanır. `createdFrom > createdTo` → `400`.
+- SQL yalnızca koddaki sabit parçalardan kurulur; değerler bind edilir, sıralama alanı koddaki bir eşlemeyle kolona çevrilir.
+- Sayfa ile toplam (stok listesinde ürün etiketleri de) salt okunur bir REPEATABLE READ transaction'ında aynı snapshot'tan okunur (ADR-011 Ek); sorgu kilit beklemez.
+- Para alanları string'dir. Duruma göre anlamı olmayan alanlar `null` döner. Lease kolonları (`locked_by`, `locked_at`, `locked_until`) gösterilmez.
+
+| Endpoint | Filtreler | `sort` alanları (varsayılan) | Satır gövdesi |
+|---|---|---|---|
+| `GET /admin/inventory` | `productId` | `updatedAt` (varsayılan, `desc`), `onHand`, `reserved`, `available` | `{ productId, sku, name, productStatus, onHand, reserved, available, updatedAt }`; `available = onHand - reserved` (INV-001) |
+| `GET /admin/reservations` | `status`, `customerId`, `campaignId`, `productId`, `createdFrom`, `createdTo` | `createdAt` (varsayılan, `desc`), `updatedAt`, `expiresAt` | `{ reservationId, customerId, campaignId, status, expiresAt, productId, quantity, unitPrice, currency, createdAt, updatedAt }` |
+| `GET /admin/orders` | `status`, `customerId`, `reservationId`, `createdFrom`, `createdTo` | `createdAt` (varsayılan, `desc`), `updatedAt` | `{ orderId, orderNumber, reservationId, customerId, status, totalAmount, currency, createdAt, updatedAt }` |
+| `GET /admin/payments` | `status`, `orderId`, `createdFrom`, `createdTo` | `createdAt` (varsayılan, `desc`), `updatedAt` | `{ paymentAttemptId, orderId, attemptNumber, provider, status, amount, currency, failureCode, authorizationStartedAt, authorizeRequestCount, reconcileAttempts, nextReconcileAt, reconcileDeadlineAt, lastReconcileError, createdAt, updatedAt }` |
+| `GET /admin/events` | `status`, `eventType` (katalog adı, ör. `InventoryAdjusted`), `aggregateType`, `aggregateId`, `createdFrom`, `createdTo` | `createdAt` (varsayılan, `desc`), `updatedAt`, `nextAttemptAt` | `{ eventId, aggregateType, aggregateId, eventType, schemaVersion, payload, status, attemptCount, nextAttemptAt, processedAt, lastError, correlationId, createdAt, updatedAt }` |
+
+- Rezervasyon satırı MVP'deki tek kalemi içerir. Satırda `orderId` yoktur; sipariş `GET /admin/orders?reservationId=` ile bulunur. Sipariş satırında `paymentStatus` yoktur; ödeme durumu `GET /admin/payments?orderId=` ile okunur. Böylece liste satır başına ikinci bir sorgu (N+1) çalıştırmaz.
+- Stok listesi ürün adına göre sıralanamaz ve filtrelenemez: `products` tablosu catalog modülüne aittir, ad ve SKU sayfa okunduktan sonra eklenir.
+- **`overdue=true` (OPS-005):** Henüz uygulanmadı. OPS-005 tamamlanana kadar `overdue` bilinmeyen parametre olarak `400` alır; filtresiz liste dönmez. `POST /admin/payments/{id}/reconcile` de OPS-005'tedir.
+- Olay payload'ı saklandığı gibi döner; §6.9'daki kurallar gereği kişisel veri, secret veya ödeme bilgisi içermez.
+
+**`POST /admin/inventory/{productId}/adjustments` (INV-003):**
+
+- **Gövde:** `{ "delta", "reason" }`.
+  - `delta`: JSON integer, `0` olamaz, 32 bit aralığındadır (−2147483648 … 2147483647). Ondalıklı (`1.5`, `1.0`), string (`"2"`) veya boolean değer `400`'dür. Negatif değer stok düşer.
+  - `reason`: zorunludur; baştaki ve sondaki boşluk atılır; 1–500 karakterdir.
+  - Diğer alanlar yok sayılır (ör. `actorUserId`); aktör oturumdaki Admin'dir.
+- **Sıra:** `Idempotency-Key` header'ı (`IDEMPOTENCY_KEY_MISSING` / `IDEMPOTENCY_KEY_INVALID`) → gövde doğrulaması (`VALIDATION_FAILED`) → idempotency claim → koşullu UPDATE (`DatabaseDesign.md` §3.4). Geçersiz istek hiçbir kayda dokunmaz.
+- **Yanıt:** `200 OK` (yeni bir kaynak oluşmadığı için `201` ve `Location` yoktur): `{ productId, delta, reason, onHand, reserved, available, updatedAt }`; stok alanları düzeltmeden hemen sonraki değerlerdir. Replay saklanan ilk yanıtı `Idempotent-Replayed: true` ile döndürür; replay'deki stok alanları güncel değil, düzeltme anındaki değerlerdir. Güncel stok için `GET /admin/inventory?productId=` kullanılır.
+- **Idempotency:** Kapsam `ADJUST_INVENTORY`, principal Admin'dir. Kanonik içerik `{"productId","delta","reason"}`'dir (`reason` boşlukları atılmış hâliyle). Aynı anahtarla farklı ürün, `delta` veya `reason` → `409 IDEMPOTENCY_KEY_REUSED`. Farklı Admin'lerin anahtarları birbirini etkilemez.
+- **Hatalar:** Ürün yok → `404 PRODUCT_NOT_FOUND`; `on_hand + delta < reserved` → `409 INVENTORY_ADJUSTMENT_CONFLICT` (`reserved ≥ 0` olduğu için `on_hand` sıfırın altına da inemez); `productId` UUID değil → `400 VALIDATION_FAILED`; oturum yok → `401`; `ADMIN` değil → `403 ACCESS_DENIED`; CSRF token'ı yok → `403 CSRF_TOKEN_INVALID`. Hiçbir hata yan etki bırakmaz: stok, audit, olay ve idempotency kaydı yazılmaz; aynı anahtar sonra tekrar kullanılabilir.
+- **Tek transaction:** idempotency claim → koşullu inventory UPDATE → `InventoryAdjusted` olayı (`Architecture.md` §6.9 payload'ı) → audit `INVENTORY_ADJUSTED` (`entity_type = INVENTORY`, `entity_id = productId`, `reason`, `metadata = { delta, previousOnHand, onHand, reserved }`) → idempotency yanıtı.
+- Pasif veya arşivlenmiş ürünün stoğu da düzeltilebilir (belge bu konuda kısıt koymuyordu).
 
 ## 6. Pagination ve filtreleme
 
 - **MVP:** Offset sayfalama. `page` 0 tabanlıdır; `size` varsayılan 20, en fazla 100. Yanıt alanları: `items`, `page`, `size`, `totalElements`, `totalPages`.
 - **Keyset pagination**, Admin listeleri ölçüldükten sonra gerekirse eklenir (DEFERRED).
 - **Filtreler ve sıralama:** Allowlist dışındaki sort alanları reddedilir (`400 VALIDATION_FAILED`). Admin filtreleri tarih aralığı, durum ve ilgili entity ID'leriyle sınırlıdır.
+- **Uygulama (OPS-001, 23.12.2026):** Bilinmeyen query parametreleri de `400` alır; ayrıntılar ve endpoint başına filtre/sıralama listeleri §5.5'tedir.
 
 ## 7. Hata sözleşmesi
 

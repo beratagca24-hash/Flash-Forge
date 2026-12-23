@@ -942,6 +942,33 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 ### Sınırlar
 - Eşleme, kimlik başına en az bir gerçek testi gösterir; L-01 satır × durum kapsamı birden fazla sınıfa yayılmıştır (tabloda listelendi). Kalıcı flaky taraması (CI'da yinelenen tam koşu) yapılmadı.
 
+## 2026-12-23 — Phase 3G, 1. aşama: INV-001, INV-003, OPS-001 (stok görünümü, Admin stok düzeltme, Admin listeleri)
+
+### Görevler
+- `INV-001` — Status: TODO → DONE
+  - Yapılan: `GET /api/v1/admin/inventory`; `available = on_hand - reserved`; ürün SKU/ad/durum etiketleri catalog modülünün `ProductCatalog.labels` arayüzünden; filtre `productId`, sıralama `updatedAt`/`onHand`/`reserved`/`available`.
+- `INV-003` — Status: TODO → DONE
+  - Yapılan: `POST /api/v1/admin/inventory/{productId}/adjustments`; `IdempotentCommandExecutor` (yeni kapsam `ADJUST_INVENTORY`) içinde koşullu atomik UPDATE (`on_hand + delta >= reserved`, `RETURNING`), `InventoryAdjusted` olayı ve `INVENTORY_ADJUSTED` audit kaydı tek transaction'da. Çakışma `409 INVENTORY_ADJUSTMENT_CONFLICT`, bilinmeyen ürün `404 PRODUCT_NOT_FOUND`; ikisi de hiçbir şey yazmaz.
+  - Doğrulama: `AdminInventoryIT` (43 test), `InventoryAdjustmentConcurrencyIT` (yarış testi `@RepeatedTest(5)` + iki deterministik EPQ bekleme testi; hedefli koşuda 41 düzeltme denemesinin 33'ü başarılı, 8'i `409`, invariant'lar her koşuda sağlandı), `AdjustmentRequestTest`.
+- `OPS-001` — Status: TODO → DONE
+  - Yapılan: `GET /api/v1/admin/{reservations,orders,payments,events}` (+ stok listesi); ortak `shared.query` paketi (allowlist parametreler, offset sayfalama, sabit SQL parçaları); listeler kendi modüllerinde.
+  - Doğrulama: `AdminListsIT` (hedefli koşuda 47 test, olay listesi eklendikten sonra `SecurityIT` ve `OutboxReplayIT` ile birlikte 79 test), `ListParametersTest`, `SqlConditionsTest`.
+- Doğrulama: `./mvnw -q verify` çıkış 0; 841 integration (failsafe) + 305 unit (surefire) test, 0 hata, 0 atlama (başlangıç: 733 + 257).
+
+### Kararlar
+- Belgede açık kalan noktalar varsayımla kapatıldı ve `ApiSpecification.md` §5.5'e yazıldı: liste gövdeleri, filtre adları (`status`, entity ID'leri, `createdFrom` dahil / `createdTo` hariç), sıralama alanları (varsayılan `createdAt,desc`, stokta `updatedAt,desc`; eşitlikte birincil anahtar), bilinmeyen query parametresinin de `400` alması, düzeltme yanıtının `200` (yeni kaynak yok, `Location` yok) ve gövdesi, `delta` 0 olmayan 32 bit tamsayı, `reason` boşlukları atılmış 1–500 karakter, kanonik idempotency içeriği `{productId, delta, reason}`.
+- Admin listeleri Operations modülünde değil, okudukları tabloların modülündedir (modül sınırı, `ProjectRules.md` §2); kural `Architecture.md` §4'e not edildi.
+- Sayfa ve toplam aynı salt okunur REPEATABLE READ snapshot'ından okunur (ADR-011 Ek'in uygulaması; `Architecture.md` §9.2).
+- `GET /admin/events`, `ApiSpecification.md` §5.4 onu OPS-001'e bağladığı için bu görevde eklendi.
+- Olay ve audit insert'leri global kilit sırasını izler (`outbox_events` → `audit_logs`); `Architecture.md` §8'deki satır yalnızca insert'leri listeler.
+- Migration eklenmedi; admin sorguları için index kararı DB-011'e bırakıldı (`DatabaseDesign.md` §4).
+
+### Sınırlar
+- `GET /admin/payments?overdue=true` ve `POST /admin/payments/{id}/reconcile` OPS-005'tedir; o zamana kadar `overdue` bilinmeyen parametre olarak `400` alır.
+- Rezervasyon satırında `orderId`, sipariş satırında `paymentStatus` yoktur (N+1 önlemek için); ilgili listeler ID filtresiyle sorgulanır. Stok listesi ürün adına göre sıralanamaz.
+- Tek ürün stok görünümü (`GET /admin/inventory/{productId}`) belgede tanımlı olmadığı için eklenmedi.
+- Admin liste sorgularının planları ölçülmedi (DB-011).
+
 ---
 
 ## Yeni kayıt şablonu

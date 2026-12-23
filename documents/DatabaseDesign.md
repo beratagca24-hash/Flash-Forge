@@ -467,6 +467,7 @@ Bu şemaya yalnızca simülatörün kendi bağlantı havuzu yazar. Atomik işlem
 - **FK silme politikası:** Tüm FK'ler `ON DELETE RESTRICT`'tir. Geçmiş kayıtlar silinmez.
 - **Index tasarımının dayandığı kural:** Tarama sorguları `statement_timestamp()` kullanır. Bu fonksiyon volatile olmadığı için index koşulunda kullanılabilir. `clock_timestamp()` yalnızca kilitli tek satır kararlarında kullanılır.
 - Index kararları DB-011'de `EXPLAIN` ile doğrulanır.
+- **Admin listeleri (OPS-001, 23.12.2026):** `GET /admin/{inventory,reservations,orders,payments,events}` filtreleri (`status`, entity ID'leri, `created_at` aralığı) ve sıralamaları (`created_at`, `updated_at`, ...) için yeni index eklenmedi; mevcut index'ler (`customer_id, created_at DESC`, `outbox_events(aggregate_type, aggregate_id)`) bir kısmını karşılar. Hangi kombinasyonların index gerektirdiği DB-011'de `EXPLAIN (ANALYZE, BUFFERS)` ile ölçülerek belirlenir. Migration eklenmedi.
 
 ## 5. Transaction senaryoları (veritabanı açısından)
 
