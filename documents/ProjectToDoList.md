@@ -50,11 +50,11 @@
 - [x] **ENV-004 — Docker Compose yerel altyapısını kur**
   - Priority: P0 | Status: DONE (21.12.2026, `feature/backend-foundation-inventory`): `docker compose up -d --wait` ile `postgres:18.7` sağlıklı (`pg_isready`). `max_connections=50`; `.env` git-ignored, `.env.example` mevcut | Dependencies: ENV-001
   - Kabul kriterleri: PostgreSQL container'ı healthcheck ile ayağa kalkar; `max_connections` bağlantı bütçesine uygun (ADR-011); secret içeren dosyalar Git'e girmez.
-- [ ] **ENV-005 — Git branch ve commit kurallarını uygula**
-  - Priority: P1 | Status: TODO | Dependencies: ENV-001
+- [x] **ENV-005 — Git branch ve commit kurallarını uygula**
+  - Priority: P1 | Status: DONE (24.12.2026): `ProjectRules.md` §8, `TestingStrategy.md` §9 ve bu liste tutarlı (doğrudan `main`, branch/PR yok, imzalı commit, testler geçmeden commit yok, force push yok, Conventional Commits, Co-Authored-By satırı yok). `.gitignore` secret, build çıktısı ve IDE dosyalarını dışlar; `.gitattributes` `eol=lf`. `main` geçmişindeki tüm commit'ler imzalı (`git log --format=%G?` = `G`). İstisna: 22–24.12.2026'da proje sahibinin açık isteğiyle üç kez `--force-with-lease` yapıldı (commit tarihleri, bir docs commit'inin kaldırılması, imzasız commit'lerin imzalanması); ayrıntı `ProjectLog.md` 24.12.2026. Eski DONE kayıtlarındaki `feature/backend-foundation-inventory` ifadeleri o tarihteki geçmişin kanıtıdır, değiştirilmedi. ENV-001'in açık kalan kısmı (frontend/infrastructure/tests klasörleri) Git akışını etkilemez | Dependencies: ENV-001
   - Kabul kriterleri: `.gitignore` hazır ve `ProjectRules.md` §8 akışı uygulanıyor: doğrudan `main`, yeni branch yok, imzalı commit, testler geçmeden commit yok, force push yok, Conventional Commits.
 - [ ] **ENV-006 — GitHub Actions ilk CI pipeline'ını kur**
-  - Priority: P1 | Status: TODO | Dependencies: ENV-002, ENV-003
+  - Priority: P1 | Status: IN_PROGRESS (24.12.2026): backend kısmı tamam — `.github/workflows/ci.yml` her push, pull request ve elle tetiklemede `./mvnw -B clean verify` çalıştırır (Testcontainers `postgres:18.7`, `contents: read`, secret yok, action'lar SHA'ya sabit, test özeti + rapor artifact'i). İlk gerçek koşu: Actions run 51627987859 (`755f100`), `success`; 912 integration testi CI'da 0 hata ile geçti. Frontend typecheck/build adımı ENV-003 ile eklenecek; kabul kriteri bu yüzden henüz tam karşılanmadı | Dependencies: ENV-002, ENV-003
   - Kabul kriterleri: Backend build/test ile frontend typecheck/build otomatik çalışır.
 
 ## 3. Backend temel iskeleti

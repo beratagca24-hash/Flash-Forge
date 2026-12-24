@@ -1049,6 +1049,24 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-24 — ENV-005 ve ENV-006: Git akışı ve bağımsız test CI'ı
+
+### Görevler
+- `ENV-006` — Status: TODO → IN_PROGRESS (backend kısmı tamam)
+  - Yapılan: `.github/workflows/ci.yml` — her `push`, `pull_request` ve elle tetiklemede tek job `./mvnw -B clean verify`. `permissions: contents: read`, secret yok; `actions/checkout` v7.0.1, `actions/setup-java` v6.3.0, `actions/upload-artifact` v7.0.2 commit SHA'larına sabit; Maven cache; Surefire/Failsafe toplamları çalışma özetine, raporlar 14 günlük artifact'e. `publish-package.yml` değişmedi.
+  - Doğrulama: commit `755f100`, Actions run 51627987859 `success`; CI loglarında `Container postgres:18.7 started`, `Tests run: 912, Failures: 0, Errors: 0, Skipped: 0`.
+- `ENV-005` — Status: TODO → DONE
+  - Yapılan: `ProjectRules.md` §8, `TestingStrategy.md` §9 ve ProjectToDoList tutarlılığı denetlendi; değişiklik gerekmedi.
+  - Doğrulama: `main` üzerindeki tüm commit'ler imzalı (`%G?` = `G`).
+
+### Kararlar
+- ENV-006'nın frontend typecheck/build maddesi ENV-003'e kadar açık kalır; görev kısmi olduğu için `DONE` yapılmadı.
+- Force push istisnaları (kayıt için): 22.12.2026 birikmiş commit'lerin tarihi 23.12.2026'ya çekildi; 23.12.2026 ayrı bir docs commit'i geçmişten kaldırıldı; 24.12.2026 24.12 tarihli imzasız üç commit aynı içerik ve tarihle imzalandı (`058c636`, `bdd98d1`, `4a36b19`). Üçü de proje sahibinin açık isteğiyle ve `--force-with-lease` ile yapıldı. Bundan sonra force push ve geçmiş yeniden yazma yapılmaz (24.12.2026 talimatı).
+- Günlük 3 commit sınırı proje sahibi tarafından kaldırıldı (24.12.2026); her tamamlanan mantıksal görev ayrı imzalı commit olarak push edilir.
+
+### Sınırlar
+- ENV-001 açık: `infrastructure/` (OPS-003) ve `tests/` (TEST-008) gerçek içerikle eklenecek; `frontend/` ENV-003 ile gelir. Boş klasör açılmadı.
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.
