@@ -442,6 +442,7 @@ Geliştirme doğrudan `main` üzerinde yapılır (`ProjectRules.md` §8); branch
 - Commit'ten önce yerelde `./mvnw verify` (frontend eklendiğinde build, test ve lint) geçmelidir.
 - Her commit imzalıdır; force push yapılmaz.
 - CI (ENV-006) `main`'e yapılan her push'ta çalışır. Başarısız bir koşu yeni bir düzeltme commit'iyle giderilir.
+- **Uygulama (ENV-006, 24.12.2026):** `.github/workflows/ci.yml` her `push`, `pull_request` ve elle tetiklemede çalışır; tek job `./mvnw -B clean verify` koşturur (adım 2 ve 3: Surefire unit, Failsafe + Testcontainers `postgres:18.7` integration). Yetki `contents: read`, secret gerekmez; action'lar commit SHA'sına sabitlenmiştir. Toplamlar çalışma sayfasının özetine yazılır, Surefire/Failsafe raporları 14 gün artifact olarak saklanır. İmaj yayını ayrı workflow'dadır (`publish-package.yml`). Adım 1, 4–7 henüz yoktur: format/lint aracı seçilmedi, frontend ENV-003 ile gelir.
 
 ## 10. Çıkış kriterleri
 
