@@ -535,8 +535,9 @@ SET status = 'PROCESSING', locked_by = :leaseToken,
     attempt_count = attempt_count + 1, updated_at = clock_timestamp()
 WHERE id = (
   SELECT id FROM outbox_events
-  WHERE (status IN ('PENDING', 'RETRY_SCHEDULED') AND next_attempt_at <= statement_timestamp())
-     OR (status = 'PROCESSING' AND locked_until < statement_timestamp())
+  WHERE status IN ('PENDING', 'RETRY_SCHEDULED', 'PROCESSING')  -- OR'un ima ettiği koşul; ix_outbox_events_claimable için (DB-011)
+    AND ((status IN ('PENDING', 'RETRY_SCHEDULED') AND next_attempt_at <= statement_timestamp())
+      OR (status = 'PROCESSING' AND locked_until < statement_timestamp()))
   ORDER BY next_attempt_at
   LIMIT 1
   FOR UPDATE SKIP LOCKED)

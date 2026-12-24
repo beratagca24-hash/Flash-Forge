@@ -61,6 +61,12 @@ public class OutboxEventRepository {
      * {@code locked_until} on the database clock, {@code attempt_count + 1}. {@code SKIP LOCKED} passes over an event
      * that another claim or completion holds at this moment, so concurrent claims never take the same event.
      *
+     * <p>The leading {@code status IN ('PENDING', 'RETRY_SCHEDULED', 'PROCESSING')} is implied by the OR that follows
+     * and changes no result. It is there for the planner (DB-011, {@code DatabaseDesign.md} §4.1): PostgreSQL cannot
+     * prove from the OR alone that the predicate of {@code ix_outbox_events_claimable} holds, and without that index
+     * it reads and sorts every due event for each claim instead of stopping at the first one in
+     * {@code next_attempt_at} order.
+     *
      * @param eventTypes the {@code event_type} values that may be claimed; not empty
      * @param token the new lease token, unique for this claim
      * @return the claimed event, or empty if none is due
@@ -75,7 +81,8 @@ public class OutboxEventRepository {
                                locked_until = clock_timestamp() + :leaseMillis * interval '1 millisecond',
                                attempt_count = attempt_count + 1, updated_at = clock_timestamp()
                          WHERE id = (SELECT id FROM outbox_events
-                                      WHERE ((status IN ('PENDING', 'RETRY_SCHEDULED')
+                                      WHERE status IN ('PENDING', 'RETRY_SCHEDULED', 'PROCESSING')
+                                        AND ((status IN ('PENDING', 'RETRY_SCHEDULED')
                                               AND next_attempt_at <= statement_timestamp())
                                           OR (status = 'PROCESSING' AND locked_until < statement_timestamp()))
                                         AND event_type IN (:eventTypes)

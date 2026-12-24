@@ -996,6 +996,29 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 - Manuel tetiklemenin `NOT_RECORDED` dalı (sonuç ve R1 yazımının ikisi de başarısız) testle tetiklenmedi.
 - `ScheduledWorkersIT` gauge yenileme zamanlamasının yalnızca başladığını doğrular; değerlerin zamanlamayla değiştiği, diğer worker'lar aynı anda veriyi değiştirdiği için orada test edilmedi (değerler `OperationalMetricsIT` ve `OverduePaymentsIT`'te elle tetiklenen turlarla doğrulandı).
 
+## 2026-12-24 — Phase 3G, 3. aşama: DB-011 (kritik sorgu planları)
+
+### Görevler
+- `DB-011` — Status: TODO → DONE
+  - Yapılan: Repository kodundaki SQL'ler (expiry taraması ve T3 kapısı, mutabakat claim'i, stale PENDING taraması, outbox claim'i, idempotency cleanup, overdue / outbox en eski vade / gönderilmemiş attempt gauge'ları, kota upsert ve release, admin liste varsayılan sıralamaları ve sayımları, `campaign_products.product_id` sorgusu) geçici bir `postgres:18.7` container'ında, `V2`–`V16` uygulanmış ve ~1,7 M satırla doldurulmuş (çoğu kayıt terminal, azı vadesi gelmiş) veritabanında `EXPLAIN (ANALYZE, BUFFERS)` ile ölçüldü. Sonuç tablosu, veri hacmi ve kararlar `DatabaseDesign.md` §4.1'de.
+  - `V17__add_outbox_claimable_index.sql`: `ix_outbox_events_claimable` (`outbox_events(next_attempt_at) WHERE status IN ('PENDING','RETRY_SCHEDULED','PROCESSING')`). `OutboxEventRepository.claimNext` SQL'ine sonucu değiştirmeyen `status IN ('PENDING','RETRY_SCHEDULED','PROCESSING') AND` öncülü eklendi.
+  - Doğrulama: `CriticalQueryPlanIT` (10 test; tabloları 20.000–50.000 satırla doldurur, `ANALYZE` çalıştırır, repository SQL'ini aynı parametre bağlamasıyla `EXPLAIN (FORMAT JSON)` ile okur; index adını, sıralı claim'lerde `Sort` olmadığını ve büyük tabloda `Seq Scan` olmadığını doğrular), `OutboxSchemaIT` (yeni index), `ApplicationStartupIT` (`V17`), mevcut outbox testleri (`OutboxDispatcherIT`, `OutboxDispatcherConcurrencyIT`, `OutboxRetryIT`, `OutboxReplayIT`, `OutboxWriterIT`).
+
+### Kararlar
+- **Outbox claim'i:** İki partial index'e bölünmüş OR koşulu yüzünden plan `BitmapOr` + bütün vadesi gelmiş olayların sıralanmasıydı (1.256 olayda 2,7 ms; 100.000 olay birikiminde 81 ms, sort diske taştı). Tek başına yeni index yetmedi: planner OR'dan index öncülünü çıkaramıyor; SQL'deki açık öncülle plan sıralı `Index Scan`'e döndü (0,38 ms; birikimde 0,16 ms). Bedel: hiç vadesi gelmiş olay yokken claim bütün claimable girişleri okur (1.550 girişte 3,0 ms, önce 1,2 ms).
+- `ix_outbox_events_due` gauge için kalır; `ix_outbox_events_leased` yeni planda kullanılmıyor, üretimde `idx_scan` ile kullanılmadığı görülmeden kaldırılmaz.
+- **`statement_timestamp()`:** STABLE (`provolatile = 's'`); bütün taramalarda karşılaştırma `Index Cond`'dur. `clock_timestamp()` ile aynı tarama koşulu `Filter`'a düşürür.
+- **Prepared statement:** `status` parametreli sorguların generic planı partial index'i kullanamaz (`Seq Scan`); `plan_cache_mode = auto` ile ölçülen dört sorguda `generic_plans = 0` kaldı. `force_generic_plan` kullanılmamalıdır (`DatabaseDesign.md` §4.1).
+- **Diğer kritik sorgular:** Mevcut index'leri amaçlandığı gibi kullanıyor; index eklenmedi. Cleanup'ın dış `DELETE` tarafı maliyete göre küçük tabloda tarama, büyük tabloda PK üzerinden `Nested Loop` seçer.
+- **Admin liste sıralamaları:** Index eklenmedi. Varsayılan sayfalar büyük tablolarda `Seq Scan` + `top-N heapsort` (rezervasyon 129 ms, olaylar 131 ms); aynı istekteki `count(*)` index'ten bağımsız olarak tabloyu tarar ve her durum geçişi HOT olmayan update olduğundan her tam index her geçişte yazılır. Yeniden değerlendirme koşulu: outbox saklama kararı veya ölçülmüş bir yanıt süresi hedefi.
+- **Index'siz FK'ler:** `customer_campaign_quotas.product_id`/`.customer_id`, `campaign_products.product_id`, `idempotency_records.principal_id`, `audit_logs.actor_user_id` için index eklenmedi: üst satırlar hiç silinmez (kodda bu tablolara `DELETE` yok), bu kolonlarla okuyan tek sorgu 1.000 satırlık `campaign_products`'ta 0,5 ms.
+- **Rollout:** `V17` Flyway transaction'ında düz `CREATE INDEX`'tir (500.000 satırda ~0,1 s yazma kilidi). Büyük production tablosunda `executeInTransaction=false` ile ayrı migration'da `CREATE INDEX CONCURRENTLY` kullanılmalıdır. Geri alma `DROP INDEX` ile veri kaybı olmadan yapılır.
+
+### Sınırlar
+- Ölçümler varsayılan PostgreSQL ayarlarıyla, tek oturumda yapıldı; eşzamanlı claim yükü altındaki gecikme ölçülmedi.
+- `CriticalQueryPlanIT` repository SQL'inin kopyasını kullanır; repository'deki bir SQL değişikliği teste elle taşınmalıdır.
+- `Architecture.md` §6.8'deki claim örneği yeni öncülü ve `event_type` filtresini göstermiyor; güncellenmesi Software Architect'e bırakıldı.
+
 ---
 
 ## Yeni kayıt şablonu

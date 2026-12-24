@@ -133,8 +133,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 - [x] **DB-010 — Audit log tablosunu oluştur**
   - Priority: P1 | Status: DONE (22.12.2026): `V7` migration; `AuditLogSchemaIT` geçti | Dependencies: DB-012
   - Kabul kriterleri: `actor_user_id` (nullable FK); stok düzeltme, mutabakat tetikleme, olay replay ve kampanya bitirme işlemleri kaydedilebilir.
-- [ ] **DB-011 — Kritik sorgu index'lerini değerlendir**
-  - Priority: P1 | Status: TODO | Dependencies: DB-003, DB-004, DB-005, DB-007, DB-008, DB-009
+- [x] **DB-011 — Kritik sorgu index'lerini değerlendir**
+  - Priority: P1 | Status: DONE (24.12.2026): 12 kritik sorgu (expiry, mutabakat claim'i, stale PENDING, outbox claim'i, idempotency cleanup, overdue/outbox/gönderilmemiş attempt gauge'ları, kota upsert/release) ve admin liste sıralamaları PostgreSQL 18.7'de ~1,7 M satırlık temsilî veriyle `EXPLAIN (ANALYZE, BUFFERS)` ile ölçüldü; taramalarda `statement_timestamp()` `Index Cond` olarak doğrulandı (`DatabaseDesign.md` §4.1). Outbox claim'i birikimde bütün vadesi gelmiş olayları sıralıyordu (100.000 olayda 81 ms): `V17` (`ix_outbox_events_claimable`) + claim SQL'inde öncül koşul ile 0,16 ms. Index'siz 5 FK ve admin sıralamaları için gerekçeli olarak index eklenmedi. Regresyon: `CriticalQueryPlanIT` (10 test); `./mvnw verify` başarılı | Dependencies: DB-003, DB-004, DB-005, DB-007, DB-008, DB-009
   - Kabul kriterleri: Expiry, mutabakat claim, stale PENDING, outbox claim ve cleanup sorgularının `EXPLAIN` çıktıları belgelenmiş; `statement_timestamp()` ile index kullanımı doğrulanmış.
 - [x] **DB-012 — Users ve Spring Session tablolarını oluştur** *(yeni — F-05)*
   - Priority: P0 | Status: DONE (21.12.2026): `V4` migration (`users`, Spring Session JDBC 4.2.0 şeması), `initialize-schema: never`, `demo` profilinde seed; `./mvnw clean verify` başarılı | Dependencies: DB-001, DB-002, SEC-001

@@ -70,7 +70,8 @@ class OutboxSchemaIT extends PostgresIntegrationTest {
                          WHERE schemaname = 'flashforge' AND tablename = 'outbox_events'
                         """).query(String.class).list();
 
-        assertThat(indexes).contains("ix_outbox_events_due", "ix_outbox_events_leased", "ix_outbox_events_aggregate");
+        assertThat(indexes).contains("ix_outbox_events_due", "ix_outbox_events_leased", "ix_outbox_events_claimable",
+                "ix_outbox_events_aggregate");
     }
 
     /** {@code aggregate_id} points to no particular table, so any ID is accepted. */

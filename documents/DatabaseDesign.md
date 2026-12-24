@@ -384,7 +384,7 @@ WHERE q.held_quantity + EXCLUDED.held_quantity <= :limit;
 - **T3, T5, T7:** Kota, stoğun serbest bırakıldığı transaction'da aynı miktar kadar azaltılır: `UPDATE ... SET held_quantity = held_quantity - :q WHERE <PK> AND held_quantity >= :q`. Kapıdan sonra `1` satır etkilemezse exception fırlatılır ve geçişin tamamı geri alınır (§6.0 kural 3). **T4'te kota değişmez**, çünkü satın alınan ürün limite sayılmaya devam eder.
 - **Limit düşürülürse (varsayım, CAM-003):** Mevcut rezervasyonlar ve satın alımlar etkilenmez; `held_quantity + q > limit` olduğu sürece yeni rezervasyon reddedilir. Limit kaldırılırsa (`NULL`) satır tutulmaya devam eder.
 - **Limit T1'de kilitsiz okunur:** Kampanya koşuluyla aynı sorguda okunur (`Architecture.md` §6.1). T1 sırasında değişen limit, o anki isteğe eski değerle uygulanabilir; kampanya bitişindeki sınır toleransıyla aynıdır.
-- **Migration (`V16`):** Tablo oluşturulurken mevcut {`ACTIVE`, `PAYMENT_PENDING`, `CONFIRMED`} rezervasyonlardan satırlar doldurulur; böylece daha önce rezervasyon almış bir veritabanında da ilk serbest bırakma satırını bulur. `product_id` ve `customer_id` FK'leri için ayrı index eklenmedi: ürün ve kullanıcı satırları silinmez (yalnızca `RESTRICT` kontrolünde kullanılırdı); DB-011 değerlendirmesine bırakıldı.
+- **Migration (`V16`):** Tablo oluşturulurken mevcut {`ACTIVE`, `PAYMENT_PENDING`, `CONFIRMED`} rezervasyonlardan satırlar doldurulur; böylece daha önce rezervasyon almış bir veritabanında da ilk serbest bırakma satırını bulur. `product_id` ve `customer_id` FK'leri için ayrı index eklenmedi: ürün ve kullanıcı satırları silinmez (yalnızca `RESTRICT` kontrolünde kullanılırdı). DB-011 kararı (24.12.2026): index eklenmedi (§4.1, Karar 4).
 
 ### 3.14 `users` (DB-012)
 
@@ -461,13 +461,69 @@ Bu şemaya yalnızca simülatörün kendi bağlantı havuzu yazar. Atomik işlem
 | `idempotency_records(scope, principal_id, idempotency_key)` UNIQUE | |
 | `idempotency_records(expires_at)` | Cleanup |
 | `outbox_events(next_attempt_at) WHERE status IN ('PENDING','RETRY_SCHEDULED')` | Outbox claim'i; `flashforge_outbox_oldest_pending_age_seconds` gauge'u (`min(next_attempt_at)`, OPS-002) |
-| `outbox_events(locked_until) WHERE status = 'PROCESSING'` | Lease'i dolmuş kayıtların geri alınması |
+| `outbox_events(locked_until) WHERE status = 'PROCESSING'` | Lease'i dolmuş kayıtların geri alınması (DB-011 sonrası claim planında kullanılmıyor; §4.1) |
+| `outbox_events(next_attempt_at) WHERE status IN ('PENDING','RETRY_SCHEDULED','PROCESSING')` | Outbox claim'i, vade sırasıyla ilk uygun kayıtta durur (`V17`, DB-011, §4.1) |
 | `outbox_events(aggregate_type, aggregate_id)` | Admin olay geçmişi |
 
 - **FK silme politikası:** Tüm FK'ler `ON DELETE RESTRICT`'tir. Geçmiş kayıtlar silinmez.
 - **Index tasarımının dayandığı kural:** Tarama sorguları `statement_timestamp()` kullanır. Bu fonksiyon volatile olmadığı için index koşulunda kullanılabilir. `clock_timestamp()` yalnızca kilitli tek satır kararlarında kullanılır.
-- Index kararları DB-011'de `EXPLAIN` ile doğrulanır.
-- **Admin listeleri (OPS-001, 23.12.2026):** `GET /admin/{inventory,reservations,orders,payments,events}` filtreleri (`status`, entity ID'leri, `created_at` aralığı) ve sıralamaları (`created_at`, `updated_at`, ...) için yeni index eklenmedi; mevcut index'ler (`customer_id, created_at DESC`, `outbox_events(aggregate_type, aggregate_id)`) bir kısmını karşılar. Hangi kombinasyonların index gerektirdiği DB-011'de `EXPLAIN (ANALYZE, BUFFERS)` ile ölçülerek belirlenir. Migration eklenmedi.
+- Index kararları DB-011'de `EXPLAIN (ANALYZE, BUFFERS)` ile doğrulandı (§4.1).
+- **Admin listeleri (OPS-001, 23.12.2026):** `GET /admin/{inventory,reservations,orders,payments,events}` filtreleri (`status`, entity ID'leri, `created_at` aralığı) ve sıralamaları (`created_at`, `updated_at`, ...) için yeni index eklenmedi; mevcut index'ler (`customer_id, created_at DESC`, `outbox_events(aggregate_type, aggregate_id)`) bir kısmını karşılar. DB-011 ölçümü ve kararı §4.1'dedir; migration eklenmedi.
+
+### 4.1 DB-011 — Kritik sorgu planları (24.12.2026)
+
+**Ortam ve veri.** Geçici `postgres:18.7` container'ı; `V2`–`V16` Flyway sırasıyla uygulandı, sonra `V17`. Varsayılan PostgreSQL ayarları; veri yüklendikten sonra `VACUUM ANALYZE`. Dağılım "çoğu kayıt terminal, azı vadesi gelmiş" ilkesine göre kuruldu:
+
+| Tablo | Satır | Dağılım |
+|---|---|---|
+| `reservations` / `reservation_items` | 200.000 / 200.000 | 2.000 `ACTIVE` (200'ü süresi dolmuş), 80.000 `EXPIRED`, 20.000 `RELEASED`, 1.000 `PAYMENT_PENDING`, 97.000 `CONFIRMED` |
+| `orders` / `order_items` | 118.000 / 118.000 | |
+| `payment_attempts` | 118.000 | 200 `UNKNOWN` (100'ü vadesi gelmiş ve overdue), 600 gönderilmiş `PENDING` (200'ü 5 dk'dan eski), 200 hiç gönderilmemiş `PENDING`, geri kalanı `SUCCEEDED`/`FAILED`/`VOIDED` |
+| `idempotency_records` | 300.000 | Son ~24,2 saate yayılı; ~2.200'ünün saklama süresi dolmuş |
+| `outbox_events` | 500.000 | 1.256 vadesi gelmiş `PENDING`/`RETRY_SCHEDULED`, 250 ileri tarihli `RETRY_SCHEDULED`, 50 `PROCESSING` (25'inin lease'i dolmuş), 500 `DEAD_LETTER`, geri kalanı `PROCESSED` |
+| `customer_campaign_quotas` | 100.000 | |
+| `users` / `products` / `campaigns` / `campaign_products` | 20.000 / 1.000 / 50 / 1.000 | |
+
+Sorgular repository kodundaki SQL'in kendisidir (dokümandaki örnekler değil). Parametreler sabit değerle yazıldı; aşağıda "prepared statement" satırı JDBC'nin bağladığı parametrelerle aynı davranışı ayrıca doğrular.
+
+**Sonuçlar:**
+
+| Sorgu (kod) | Index | Plan düğümü ve koşul | Süre (execution) |
+|---|---|---|---|
+| Expiry taraması (`ReservationRepository.lockNextExpired`) | `ix_reservations_active_expires_at` | `Limit → LockRows → Index Scan`, `Index Cond: (expires_at <= statement_timestamp())`; exclusion listesi `Filter`'da | 0,10 ms, 5 buffer |
+| T3 kapısı (`markExpired`) | `uq_reservations_id_customer`, `uq_reservation_items_reservation` | PK aramalı `Nested Loop`; `clock_timestamp()` yalnızca kilitli tek satırın `Filter`'ında | 1,0 ms |
+| Mutabakat claim'i (`PaymentAttemptRepository.claimNextDue`) | `ix_payment_attempts_unknown_next_reconcile` | `Limit → LockRows → Index Scan`, `Index Cond: (next_reconcile_at <= statement_timestamp())`; lease koşulu `Filter`'da; dış `UPDATE` `pk_payment_attempts` | 0,38 ms |
+| Stale PENDING taraması (`lockNextStalePending`, eşik 5 dk) | `ix_payment_attempts_stale_pending` | `Limit → LockRows → Index Scan`, `Index Cond: (authorization_started_at <= (statement_timestamp() - '00:05:00'))` | 0,04 ms |
+| Outbox claim'i (`OutboxEventRepository.claimNext`) — **önce** | `ix_outbox_events_due` + `ix_outbox_events_leased` | `BitmapOr → Bitmap Heap Scan (1.281 satır) → Sort → LockRows → Limit` | 2,7 ms; 100.000 vadesi gelmiş olay birikiminde **81 ms** (`Sort Method: external merge`, diske taşma) |
+| Outbox claim'i — **sonra** (`V17` + SQL'e `status IN (...)` koşulu) | `ix_outbox_events_claimable` | `Limit → LockRows → Index Scan` (vade sırasıyla, ilk uygun kayıtta durur), `Sort` yok | 0,38 ms; 100.000 birikimde **0,16 ms**; tek olay tipiyle 0,23 ms |
+| Idempotency cleanup (`IdempotencyRecordRepository.deleteExpired`, batch 1.000) | `ix_idempotency_records_expires_at` | Aday seçimi `Index Scan`, `Index Cond: (expires_at < statement_timestamp())`; silme `Nested Loop` + `pk_idempotency_records` | 10 ms (1.000 satır) |
+| Overdue özeti (`overdueSummary`) | `ix_payment_attempts_unknown_deadline` | `Index Only Scan`, `Index Cond: (reconcile_deadline_at < statement_timestamp())` | 0,05 ms |
+| Outbox en eski vade gauge'u (`oldestDueAgeSeconds`) | `ix_outbox_events_due` | `Index Only Scan` + `Limit` (ilk giriş); `V17` sonrasında da aynı index | 0,04 ms |
+| Gönderilmemiş attempt gauge'u (`oldestNotDispatchedAgeSeconds`) | `ix_payment_attempts_not_dispatched` | `Index Only Scan` + `Limit` | 0,03 ms |
+| Kota upsert / release (`CustomerCampaignQuotaRepository`) | `pk_customer_campaign_quotas` | Upsert: `Conflict Arbiter Indexes: pk_customer_campaign_quotas`; release: `Index Scan`, üç kolon `Index Cond` | 0,4 / 0,06 ms |
+
+**`statement_timestamp()` doğrulaması.** `pg_proc.provolatile`: `statement_timestamp` = `s` (STABLE), `now` = `s`, `clock_timestamp` = `v` (VOLATILE). Yukarıdaki bütün taramalarda karşılaştırma `Index Cond` olarak görünür; yani index yalnızca vadesi gelmiş aralığı okur. Karşı örnek: aynı expiry taraması `clock_timestamp()` ile yazıldığında koşul `Filter`'a düşer (index yalnızca sıralama için kullanılır, vadesi gelmiş kayıt yoksa bütün partial index okunur). Bu, §4'teki "tarama sorguları `statement_timestamp()` kullanır" kuralının gerekçesidir.
+
+**Prepared statement (JDBC) davranışı.** Repository'ler `status`'ü parametre olarak bağlar (`status = :active`). Generic plan (`EXPLAIN (GENERIC_PLAN)`) partial index'i kullanamaz: `Seq Scan` + `Sort` (maliyet ~6.500). `plan_cache_mode = auto` (varsayılan) ile aynı prepared statement 8–11 kez çalıştırıldığında `pg_prepared_statements` dört sorgu için de `generic_plans = 0` gösterdi; custom plan her seferinde partial index'i kullandı, çünkü generic planın maliyeti custom planın yüzlerce katıdır. **Kural:** Uygulama veya veritabanı ayarında `plan_cache_mode = force_generic_plan` kullanılmamalıdır. Outbox claim'inde durumlar SQL içinde sabittir; generic plan da `ix_outbox_events_claimable`'ı kullanır.
+
+**Karar 1 — `V17`: `ix_outbox_events_claimable`.** Claim koşulu iki dallı bir OR'dur (vadesi gelmiş `PENDING`/`RETRY_SCHEDULED` veya lease'i dolmuş `PROCESSING`). İki partial index her biri bir dalı kapsadığından tek index planı `BitmapOr` + bütün vadesi gelmiş olayların sıralanmasıydı: her claim tek olay aldığı için birikim N olayken boşaltma O(N²) iş yapar. Üç durumu kapsayan `(next_attempt_at)` partial index'i tek başına yetmedi: planner OR'dan `status IN ('PENDING','RETRY_SCHEDULED','PROCESSING')` öncülünü çıkaramıyor (index eklendiğinde de plan `BitmapOr` + `Sort` kaldı; `enable_bitmapscan = off` ile `Seq Scan`'e düştü). Bu yüzden claim SQL'ine sonucu değiştirmeyen `status IN ('PENDING','RETRY_SCHEDULED','PROCESSING') AND` koşulu eklendi; plan sıralı `Index Scan`'e döndü. Bedel: vadesi gelmiş olay hiç yokken claim bütün claimable girişleri (ileri tarihli retry'lar ve canlı `PROCESSING` kayıtlar) okur; ölçümde 1.550 girişte 3,0 ms (önceki plan 1,2 ms). Index boyutu ölçüm verisinde 56 kB; `PROCESSED` olaylar index'e girmez. `ix_outbox_events_due` gauge için kalır; `ix_outbox_events_leased` yeni planda kullanılmıyor, ancak üretimde `pg_stat_user_indexes.idx_scan` ile kullanılmadığı görülmeden kaldırılmaz.
+
+**Karar 2 — diğer kritik sorgulara index eklenmedi.** Expiry, mutabakat claim'i, stale PENDING, cleanup, gauge'lar ve kota sorguları mevcut index'leri amaçlandığı gibi kullanıyor. Cleanup'ın dış `DELETE` tarafı maliyete göre seçilir: 30.000 satırlık tabloda planner `Hash Semi Join` + tablo taraması seçti (`CriticalQueryPlanIT` verisi), 300.000 satırda PK üzerinden `Nested Loop`. Küçük tabloda tarama ucuz olduğundan bu doğru bir maliyet kararıdır; aday seçimi her iki durumda da expiry index'indedir.
+
+**Karar 3 — admin liste sıralamaları için index eklenmedi.** Varsayılan sıralı sayfalar (`created_at DESC, id`, limit 20) büyük tablolarda paralel `Seq Scan` + `top-N heapsort` ile okunur: `reservations` (join'li) 129 ms, `outbox_events` 131 ms, `orders` 20 ms, `payment_attempts` 29 ms, `inventory` 0,5 ms. Aynı istekteki `count(*)` index'ten bağımsız olarak tabloyu tarar (`reservations` 68 ms, `outbox_events` 29 ms); sıralama index'i yalnızca sayfa sorgusunu hızlandırırdı. Bu tablolar her durum geçişinde HOT olmayan update alır (durum kolonu partial index koşulunda), yani her yeni tam index her geçişte yazılır. Admin listeleri düşük frekanslı operatör ekranlarıdır; bu yazma maliyeti şimdilik gerekçelendirilemedi. Filtreli listeler mevcut index'leri kullanır: `status = 'ACTIVE'` 5,6 ms, `status = 'UNKNOWN'` ve overdue 0,2 ms (partial index'ler), olay geçmişi `aggregate` filtresi `ix_outbox_events_aggregate` ile 0,05 ms. `status = 'DEAD_LETTER'` filtresi `Seq Scan` (23 ms, 500.000 olay). Yeniden değerlendirme koşulu: `outbox_events` için saklama/arşiv kararı (şu an olaylar silinmez ve tablo sınırsız büyür) veya admin liste yanıt süresinin ölçülmüş bir hedefi aşması. O zamanki adaylar `outbox_events(created_at) WHERE status = 'DEAD_LETTER'` ve `(created_at DESC, id)` index'leridir.
+
+**Karar 4 — index'siz FK'ler.** Katalogdan çıkarılan 18 FK'nin 13'ünde FK kolonlarıyla başlayan bir index var (`fk_orders_reservation` için `uq_orders_reservation (reservation_id)` yeterli). Kalan beşine index eklenmedi:
+
+| FK | Gerekçe |
+|---|---|
+| `customer_campaign_quotas.product_id`, `.customer_id` | Ürün ve kullanıcı satırları silinmez (ürün `ARCHIVED`, kullanıcı `enabled = false`); kod tabanında bu tablolara `DELETE` yok, yani `RESTRICT` kontrolü hiç çalışmaz. Kota yalnızca tam PK ile okunur ve yazılır |
+| `campaign_products.product_id` | Tek sorgu `CampaignOfferRepository.highestSalePriceInOpenCampaigns` (Admin ürün fiyatı güncellemesi): 1.000 satırda `Seq Scan` 0,5 ms. Tablo kampanya × ürün kadar küçüktür; ~10.000 satırı aşarsa yeniden değerlendirilir |
+| `idempotency_records.principal_id` | Unique index `(scope, principal_id, idempotency_key)` ile başlamaz; ancak yalnızca `principal_id` ile okuyan sorgu yok ve kullanıcı silinmez |
+| `audit_logs.actor_user_id` | Tablo yalnızca insert alır; okuyan sorgu yok, kullanıcı silinmez |
+
+**Production rollout notu.** Flyway her migration'ı bir transaction içinde çalıştırır; `CREATE INDEX CONCURRENTLY` transaction içinde çalışmaz, bu yüzden `V17` düz `CREATE INDEX`'tir. Build süresince `outbox_events`'e yazma bekler (500.000 satırda ~0,1 s). Migration bağlantısı HTTP havuzunun oturum ayarlarını taşır (`lock_timeout = 2s`, `statement_timeout = 5s`): kilit alınamazsa migration hızlı başarısız olur ve yazanları kuyrukta bekletmez. Büyük bir production tablosunda index, `executeInTransaction=false` ile ayrı bir migration'da `CREATE INDEX CONCURRENTLY` olarak ve daha uzun bir `statement_timeout` ile oluşturulmalıdır; yarım kalan concurrent build `INVALID` index bırakır ve `DROP INDEX CONCURRENTLY` ile temizlenip yeniden denenir. Geri alma: `DROP INDEX ix_outbox_events_claimable;` veri kaybı olmadan geri alınabilir; claim SQL'indeki ek koşul index olmadan da doğrudur.
+
+**Regresyon testi.** `CriticalQueryPlanIT` (10 test): ilgili tabloları 20.000–50.000 satırla doldurur, `ANALYZE` çalıştırır ve repository SQL'ini aynı parametre bağlamasıyla `EXPLAIN (FORMAT JSON)` ile okur. Index adını, sıralı claim'lerde `Sort` olmadığını ve büyük tabloda `Seq Scan` olmadığını doğrular; süreye bakmaz. Outbox claim'i 20.000 vadesi gelmiş olay birikimiyle ayrıca test edilir.
 
 ## 5. Transaction senaryoları (veritabanı açısından)
 
@@ -546,7 +602,7 @@ Tam liste ve kilit sırası `Architecture.md` §6.0 ve §8'dedir.
 - Seed/demo verisi (demo kullanıcıları dahil) migration'dan ayrı bir mekanizmayla yüklenir.
 - Büyük tablo değişiklikleri ve kilit etkileri ayrıca değerlendirilir.
 
-### 7.1 Uygulama durumu (22.12.2026)
+### 7.1 Uygulama durumu (24.12.2026)
 
 | Flyway dosyası | İçerik | Durum |
 |---|---|---|
@@ -565,6 +621,7 @@ Tam liste ve kilit sırası `Architecture.md` §6.0 ve §8'dedir.
 | `V14__create_payment_simulator_schema.sql` | `payment_simulator` şeması, `simulated_payments`, `scenario_overrides`; şemanın kendi `set_updated_at()` fonksiyonu | Testcontainers'ta doğrulandı |
 | `V15__create_order_number_sequence.sql` | `order_number_seq` (`orders.order_number`'ın sayısal kısmı, §3.7; ORD-001) | Testcontainers'ta doğrulandı |
 | `V16__create_customer_campaign_quotas.sql` | `customer_campaign_quotas` (§3.13; `ck_customer_campaign_quotas_held_quantity_non_negative`, üç FK `RESTRICT`); mevcut tutan rezervasyonlardan ilk doldurma (CAM-003) | Testcontainers'ta doğrulandı |
+| `V17__add_outbox_claimable_index.sql` | `ix_outbox_events_claimable` (`outbox_events(next_attempt_at) WHERE status IN ('PENDING','RETRY_SCHEDULED','PROCESSING')`), outbox claim'i için (§4.1, DB-011) | Testcontainers'ta ve 500.000 olaylık geçici container'da doğrulandı |
 
 **Demo seed (DB-012):** `demo` profili açıksa uygulama açılışta `customer@flashforge.local` ve `admin@flashforge.local` hesaplarını oluşturur. Parolalar `FLASHFORGE_DEMO_CUSTOMER_PASSWORD` ve `FLASHFORGE_DEMO_ADMIN_PASSWORD` değişkenlerinden okunur; var olan hesap değiştirilmez.
 
