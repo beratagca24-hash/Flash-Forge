@@ -107,7 +107,7 @@ class OperationalMetricsIT extends PostgresIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"/actuator", "/actuator/metrics", "/actuator/metrics/flashforge.outbox.dead.letter",
-            "/actuator/env", "/actuator/beans", "/actuator/heapdump"})
+            "/actuator/env", "/actuator/beans", "/actuator/heapdump", "/actuator/prometheus"})
     void anonymousCallersReachNothingButHealth(String path) {
         try (ApiClient anonymous = new ApiClient(port)) {
             assertProblem(anonymous.get(path), 401, "AUTHENTICATION_REQUIRED");
@@ -123,9 +123,12 @@ class OperationalMetricsIT extends PostgresIntegrationTest {
         }
     }
 
-    /** Only health and metrics are exposed: everything else is "not found", also for an Admin. */
+    /**
+     * Only health, metrics and prometheus (OPS-003, {@code MetricsScrapeIT}) are exposed: everything else is "not
+     * found", also for an Admin.
+     */
     @ParameterizedTest
-    @ValueSource(strings = {"env", "configprops", "beans", "info", "loggers", "heapdump", "threaddump", "prometheus"})
+    @ValueSource(strings = {"env", "configprops", "beans", "info", "loggers", "heapdump", "threaddump"})
     void otherEndpointsAreNotExposedEvenForAnAdmin(String endpoint) {
         assertThat(admin.get("/actuator/" + endpoint).statusCode()).isEqualTo(404);
     }

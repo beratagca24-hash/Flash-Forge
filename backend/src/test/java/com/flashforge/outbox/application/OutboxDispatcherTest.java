@@ -24,6 +24,7 @@ import com.flashforge.outbox.infrastructure.OutboxEventRepository;
 import com.flashforge.outbox.infrastructure.OutboxEventRepository.ClaimedRow;
 import com.flashforge.shared.transaction.TransientDbRetryExecutor;
 import com.flashforge.shared.worker.WorkerLeaseProperties;
+import com.flashforge.support.ObservedMeters;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
@@ -35,7 +36,8 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 class OutboxDispatcherTest {
 
     private final OutboxEventRepository repository = mock(OutboxEventRepository.class);
-    private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+    private final ObservedMeters observed = new ObservedMeters();
+    private final SimpleMeterRegistry meterRegistry = observed.meters();
     private final OutboxRetryPolicy retryPolicy = new OutboxRetryPolicy(
             new OutboxRetryProperties(10, Duration.ofSeconds(10), Duration.ofMinutes(5), 0.2), () -> 0.5);
     private final WorkerLeaseProperties lease = new WorkerLeaseProperties(Duration.ofSeconds(30), Duration.ofSeconds(15));
@@ -63,6 +65,8 @@ class OutboxDispatcherTest {
 
         verify(repository, never()).scheduleRetry(any(), anyString(), any(), anyString());
         verify(repository, never()).markDeadLetter(any(), anyString(), anyString());
+        assertThat(observed.count(OutboxDispatcher.DISPATCH_OBSERVATION, "event.type", "ReservationCreated",
+                "outcome", "processed", "error", "none")).isEqualTo(2);
     }
 
     /** If the failure cannot be recorded, the event stays leased (claimed again later) and the round goes on. */
@@ -79,6 +83,11 @@ class OutboxDispatcherTest {
 
         verify(repository).scheduleRetry(eq(second), eq("token-" + second), eq(Duration.ofSeconds(10)),
                 eq("IllegalStateException: temporary"));
+        // OPS-003: one observation per event; the handler's failure is the span's error.
+        assertThat(observed.count(OutboxDispatcher.DISPATCH_OBSERVATION, "outcome", "not_recorded", "error",
+                "IllegalStateException")).isEqualTo(1);
+        assertThat(observed.count(OutboxDispatcher.DISPATCH_OBSERVATION, "outcome", "retry_scheduled", "error",
+                "IllegalStateException")).isEqualTo(1);
     }
 
     /** A claim that fails ends the round quietly; the next round tries again. */
@@ -98,7 +107,8 @@ class OutboxDispatcherTest {
                 org.mockito.ArgumentCaptor.forClass(java.util.Collection.class);
         when(repository.markProcessed(any(), anyString())).thenReturn(1);
         OutboxDispatcher dispatcher = new OutboxDispatcher(repository, new OutboxEventHandlerRegistry(List.of()),
-                retryPolicy, new TransientDbRetryExecutor(meterRegistry), lease, 50, meterRegistry);
+                retryPolicy, new TransientDbRetryExecutor(meterRegistry), lease, 50, meterRegistry,
+                observed.observations());
 
         dispatcher.runOnce();
 
@@ -109,7 +119,7 @@ class OutboxDispatcherTest {
 
     private OutboxDispatcher dispatcher(OutboxEventHandler handler) {
         return new OutboxDispatcher(repository, new OutboxEventHandlerRegistry(List.of(handler)), retryPolicy,
-                new TransientDbRetryExecutor(meterRegistry), lease, 50, meterRegistry);
+                new TransientDbRetryExecutor(meterRegistry), lease, 50, meterRegistry, observed.observations());
     }
 
     private static OutboxEventHandler handler(java.util.function.Consumer<ClaimedOutboxEvent> body) {

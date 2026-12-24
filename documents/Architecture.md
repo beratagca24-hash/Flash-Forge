@@ -831,7 +831,8 @@ Lease kullanan worker'larda batch claim yoktur (ADR-010 §3). Throughput tur ba�
 ## 12. Güvenlik ve güven sınırları (ADR-012)
 
 - **Uygulama (SEC-003):** `identity.api.AuthController` `/api/v1/auth/{csrf,login,logout,me}` endpoint'lerini sunar. Girişte oturum ID'si ve CSRF token'ı yenilenir; istemci ardından `auth/csrf`'i yeniden çağırır. Oturumdaki principal adı kullanıcı ID'sidir (`principal_name` 100 karakterdir), parola hash'i oturuma yazılmaz. Başka modüller kimliği `identity.application.CurrentUser`'dan alır. `enabled = false` yapılan kullanıcının açık oturumu süresi dolana kadar geçerli kalır.
-- **Actuator (OPS-002, 23.12.2026):** Yalnızca `health` ve `metrics` açıktır. `/actuator/health` herkese açıktır ve detay göstermez (`show-details: never`); `/actuator` altındaki diğer her yol, `metrics` dahil, `ADMIN` oturumu ister (anonim `401`, `CUSTOMER` `403`). Kural "health dışındaki her şey"dir; ileride açılan bir endpoint kazara herkese açık olmaz ve anonim istemci hangi endpoint'lerin var olduğunu öğrenemez (açılmamış endpoint'ler yalnızca Admin'e `404` döner).
+- **Actuator (OPS-002, 23.12.2026; OPS-003, 24.12.2026):** `health`, `metrics` ve (OPS-003'ten beri) `prometheus` açıktır. Ana portta `/actuator/prometheus` da `ADMIN` ister. Prometheus scrape'i yalnızca ayrı scrape dinleyicisinde (`flashforge.metrics.scrape.*`, varsayılan `127.0.0.1:8081`, Compose'ta yayınlanmaz) oturumsuz geçer: o port yalnızca `GET /actuator/prometheus` yanıtlar, diğer her şeye gövdesiz `404` döner. Bu istek kendi security chain'ine düşer (CSRF ve oturum yok) ve isteğin geldiği soketin portuyla eşlenir (ADR-013). Aşağıdaki OPS-002 kuralları ana port için aynen geçerlidir.
+- **Actuator kuralları (OPS-002):** Yalnızca `health` ve `metrics` açıktı. `/actuator/health` herkese açıktır ve detay göstermez (`show-details: never`); `/actuator` altındaki diğer her yol, `metrics` dahil, `ADMIN` oturumu ister (anonim `401`, `CUSTOMER` `403`). Kural "health dışındaki her şey"dir; ileride açılan bir endpoint kazara herkese açık olmaz ve anonim istemci hangi endpoint'lerin var olduğunu öğrenemez (açılmamış endpoint'ler yalnızca Admin'e `404` döner).
 - **Uygulama (SEC-002):** `identity.infrastructure.SecurityConfiguration`. `/api/**` altında varsayılan kimlik zorunludur; yalnızca `GET` ürün, kampanya ve `auth/csrf` ile `POST auth/login` açıktır, `/api/v1/admin/**` `ADMIN` ister. Bütün controller'lar `/api/v1` altında olmalıdır. CSRF `csrf.spa()` ile yapılandırılır (`XSRF-TOKEN` cookie → `X-XSRF-TOKEN` header). `401`/`403` yanıtları ortak hata biçimiyle döner. Oturum cookie'si `HttpOnly`, `SameSite=Lax`; `prod` profilinde `Secure`.
 - **API dokümanı (BE-004, 24.12.2026):** `/v3/api-docs` ve Swagger UI security chain'de `/api` ve `/actuator` dışında kaldığı için kuralsız geçer; bu yüzden varsayılan ve `prod` yapılandırmasında hiç yoktur (`404`). Yalnızca `api-docs` (yerel) ve `test` profilleri açar; `prod` ile birlikte açılırsa uygulama başlamaz. Dokümandaki erişim kuralları gerçek security chain'e sorularak üretilir (`shared.openapi`, `ApiSpecification.md` §9).
 - Kimlik doğrulama: Spring Session JDBC + `HttpOnly` / `SameSite=Lax` (production'da `Secure`) oturum cookie'si.
@@ -843,6 +844,7 @@ Lease kullanan worker'larda batch claim yoktur (ADR-010 §3). Throughput tur ba�
 - Storefront'tan gelen fiyat, indirim veya stok hesabına güvenilmez; backend bunları kendi kayıtlarından hesaplar.
 - Payment simulator dış dünyaya gerçek ödeme isteği göndermez.
 - Secret ve hassas veri loglanmaz.
+- **Trace verisi (OPS-004, ADR-013):** Span'lerde parola, oturum ID'si, CSRF token'ı, cookie, istek gövdesi ve kişisel veri (müşteri ID'si dahil) bulunmaz. Span öznitelikleri: HTTP için Boot'un varsayılanları (metot, URI şablonu, durum, yol), iş span'leri için `outcome`, olay tipi ve kayıt ID'leri (rezervasyon, olay, attempt), her span için `flashforge.correlation_id`. Gelen `traceparent` devam ettirilir; giden çağrı yoktur. `TracingIT` sızıntı olmadığını oturum cookie'si, CSRF token'ı, parola ve istek gövdesiyle karşılaştırarak test eder.
 
 ## 13. Gözlemlenebilirlik: zorunlu metrikler ve alarmlar (OPS-001, OPS-002, OPS-005)
 
@@ -870,7 +872,7 @@ Alarm eşikleri ilk benchmark'tan sonra gözden geçirilir (PERF raporu).
 - **Sorgular:** Overdue sayısı ve en eski yaş tek ifadedir: `count(*)` ve `statement_timestamp() - min(reconcile_deadline_at)`, `WHERE status = 'UNKNOWN' AND reconcile_deadline_at < statement_timestamp()` (`ix_payment_attempts_unknown_deadline`; tarama olduğu için `statement_timestamp()`, §9.1). **`..._overdue_oldest_age_seconds` = en eski overdue kaydın deadline'ının üzerinden geçen süre (varsayım)**; `UNKNOWN` başlangıcından değil. Outbox yaşı: `statement_timestamp() - min(next_attempt_at)`, `WHERE status IN ('PENDING', 'RETRY_SCHEDULED') AND next_attempt_at <= statement_timestamp()` (`ix_outbox_events_due`'nun ilk girdisi). **`flashforge_outbox_oldest_pending_age_seconds` = vadesi gelmiş en eski olayın vadesinden beri dispatcher'ı bekleme süresi (varsayım)**; yeni bir olay için yaşıdır, `RETRY_SCHEDULED` bir olay için retry zamanından beri geçen süredir; `DEAD_LETTER` ve `PROCESSED` sayılmaz (dead letter için ayrı sayaç vardır).
 - **Kaynakları:** `stale_pending_recovered` (T6' commit'inden sonra), `reauthorize` ve `worker_lease_lost{worker="reconciliation"}` (mutabakat, manuel tetikleme dahil), `worker_lease_lost{worker="outbox"}` ve `outbox_dead_letter` (dispatcher), `db_transient_retry{sqlstate}` (`TransientDbRetryExecutor`, her yeniden denemede), `http_service_busy` (`ApiExceptionHandler`, her `503 SERVICE_BUSY` yanıtında), `reservation_expired` (her commit edilmiş T3).
 - **`flashforge_inventory_reserved{product}` eklenmedi:** Ürün başına bir zaman serisi demektir ve ürün sayısının üst sınırı yoktur (sınırsız kardinalite). Ürün bazında ayrılmış stok `GET /admin/inventory` ile okunur; toplam bir gauge gerekirse OPS-003'te değerlendirilir. HTTP istek sayısı ve gecikmesi, iki havuzun kullanımı ve JVM metrikleri Spring Boot/Micrometer'ın hazır meter'larıdır (`http.server.requests`, `hikaricp.*`, `jvm.*`) ve aynı endpoint'ten okunur.
-- **Alarm kuralları (PROPOSED; Prometheus kurulmadığı için dosya olarak değil, burada tanımlıdır; OPS-003'te kural dosyasına aktarılır):**
+- **Alarm kuralları (PROPOSED; 24.12.2026'dan beri `infrastructure/observability/prometheus/alerts.yml` dosyasında, OPS-003; tablo aynı kuralların özetidir):**
 
 | Alarm | İfade (PromQL) | Süre | Önem |
 |---|---|---|---|
@@ -883,6 +885,30 @@ Alarm eşikleri ilk benchmark'tan sonra gözden geçirilir (PERF raporu).
 | Lease kaybı sürekli (eşik varsayım) | `increase(flashforge_worker_lease_lost_total[15m]) > 5` | 15 dk | warning |
 
 Gauge'lar en fazla 15–30 sn eski olduğu için kısa `for` süreleri anlamlı değildir. Eşikler ilk benchmark'tan sonra gözden geçirilir.
+
+**Uygulama (OPS-003, OPS-004; kararlar 24.12.2026, ADR-013):**
+
+- **Scrape:** `micrometer-registry-prometheus` eklendi (Boot BOM). Prometheus uygulamayı ayrı scrape dinleyicisinden (`app:8081`, Compose ağı) 15 sn'de bir okur (§12). OPS-002'deki "ayrı port seçilmedi" kararı yalnızca `/actuator/metrics` için geçerliydi; Boot'un tüm actuator'ı taşıyan `management.server.port`'u yine kullanılmadı, onun yerine yalnızca scrape için ikinci bir connector açıldı.
+- **İş metrikleri Micrometer `Observation` ile:** Bir observation hem span hem timer'dır. `outcome` sabit bir kümeden gelir. Kayıt ID'leri yalnızca span özniteliğidir; metrik etiketlerinde müşteri, ürün, rezervasyon veya istek ID'si yoktur (`MetricsScrapeIT` scrape çıktısında bunu arar). Her timer'a Micrometer `error` etiketini ekler (`none` veya exception sınıfı). İş kuralı reddi (`BusinessException`) span hatası sayılmaz.
+
+| Prometheus adı | Kaynak | Etiketler |
+|---|---|---|
+| `flashforge_reservation_create_seconds_count` | `ReservationController`, retry'lar dahil istek başına bir | `outcome` = `created`, `replayed`, `insufficient_stock`, `limit_exceeded`, `campaign_not_active`, `refused`, `busy`, `error` |
+| `flashforge_order_create_seconds_count` | `OrderController` | `outcome` = `created`, `replayed`, `reservation_expired`, `reservation_not_active`, `refused`, `busy`, `error` |
+| `flashforge_inventory_reserve_seconds_count` | `InventoryService.reserve` | `outcome` = `reserved`, `insufficient_stock`, `refused`, `busy`, `error` |
+| `flashforge_reservation_expiry_seconds_count` | `ReservationExpiryWorker`, birim başına | `outcome` = `expired`, `unchanged`, `none_due`, `failed` |
+| `flashforge_reservation_expiry_runs_total` | `ReservationExpiryWorker`, tur başına | `result` = `success`, `failure` (bir rezervasyon bitirilemediyse veya tur hatayla durduysa) |
+| `flashforge_outbox_dispatch_seconds_count` | `OutboxDispatcher`, olay başına | `event_type` (katalog, §6.9), `outcome` = `processed`, `retry_scheduled`, `dead_letter`, `lease_lost`, `not_recorded` |
+| `flashforge_payment_reconciliation_seconds_count` | `PaymentReconciler.reconcile`, attempt başına | `phase` = `query`, `void`; `outcome` = `succeeded`, `failed`, `voided`, `still_unknown`, `lease_lost`, `not_recorded`, `error` |
+| `http_server_requests_seconds_*` | Boot | `method`, `uri` (şablon), `status`, `outcome`, `exception`; sabit kovalar 5 ms – 10 sn (`management.metrics.distribution.slo`) |
+| `hikaricp_connections_{active,idle,pending,max}`, `hikaricp_connections_timeout_total` | Boot | `pool` = `flashforge-http`, `flashforge-worker`, `flashforge-simulator` (ADR-011) |
+| `jvm_*`, `process_*` | Boot | — |
+
+- **`/actuator/**` gözlemlenmez:** Scrape ve health istekleri `http_server_requests` ve trace üretmez (`ObservationPredicate`).
+- **Dashboard:** `infrastructure/observability/grafana/dashboards/flashforge-backend.json` (Grafana'ya dosyadan provision edilir, UI'dan değiştirilmez). İçerik: istek hızı, p50/p95/p99, 4xx/5xx, `503 SERVICE_BUSY`, rezervasyon/sipariş/stok sonuçları, üç havuz (aktif, boşta, bekleyen, timeout), worker'lar (expiry, outbox, mutabakat, lease kaybı), overdue ödeme sayısı ve yaşı, outbox en eski bekleyen yaşı ve dead letter, JVM heap/GC/thread.
+- **Tracing (OPS-004):** Micrometer Tracing + OpenTelemetry bridge + OTLP/HTTP exporter. Propagation yalnızca W3C. İş span'leri `reservation create` → `inventory reserve`, `order create`, `outbox dispatch`, `payment reconciliation`, `reservation expiry`. Worker birimleri kendi trace'ini başlatır; `outcome=none_due` span'leri export edilmez. Spring Security span'leri kapalıdır. JDBC span'i yoktur (ADR-013 §5). Log deseni: `[correlationId] [traceId,spanId]`.
+- **Correlation ID ↔ trace ID:** Correlation ID iş/istek kimliğidir (BE-005); olaylarda ve kayıtlarda saklanır, worker birimine taşınır. Trace ID yalnızca bir trace'in span'lerini bağlar. Bir istek ile ondan doğan worker trace'leri Tempo'da `flashforge.correlation_id` özniteliğiyle bulunur (ör. TraceQL `{span.flashforge.correlation_id="..."}`). Correlation ID baggage olarak yayılmaz.
+- **Yapılandırma:** `FLASHFORGE_TRACING_EXPORT_ENABLED` (varsayılan `false`), `FLASHFORGE_TRACING_OTLP_ENDPOINT` (varsayılan `http://localhost:4318/v1/traces`), `FLASHFORGE_TRACING_SAMPLING_PROBABILITY` (varsayılan `0.1`). Compose'taki app container'ı Tempo'ya `1.0` ile gönderir. Export arka planda batch'lerle yapılır; collector çalışmıyorsa log'a hata yazılır, istek etkilenmez (24.12.2026'da Tempo durdurularak denendi).
 
 ## 14. Kabul edilen değerler ve alternatifleri
 
@@ -925,5 +951,6 @@ Gauge'lar en fazla 15–30 sn eski olduğu için kısa `for` süreleri anlamlı 
 | ADR-010 | Worker sahiplenme ve lease modeli | Accepted (21.12.2026) |
 | ADR-011 | Persistence sınırları ve veritabanı çalışma politikası | Accepted (21.12.2026) |
 | ADR-012 | Kimlik doğrulama: Spring Session JDBC + HttpOnly cookie | Accepted (21.12.2026) |
+| ADR-013 | Gözlemlenebilirlik: ayrı scrape dinleyicisi, Micrometer Tracing, yerel Prometheus/Grafana/Tempo | Accepted (24.12.2026) |
 
 > ADR-001–005'in durumu dosyalarındaki ifadeye göre listelenmiştir. Bu revizyonda bu ADR'lerin durumu değiştirilmemiştir.

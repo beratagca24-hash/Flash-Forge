@@ -14,6 +14,7 @@ import com.flashforge.shared.worker.PeriodicWorker;
 import com.flashforge.shared.worker.WorkerLeaseProperties;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.observation.ObservationRegistry;
 
 /**
  * The outbox dispatcher and its schedule on the worker scheduler ({@code Architecture.md} §9.5: every 500 ms, 2
@@ -32,9 +33,9 @@ class OutboxDispatcherConfiguration {
     OutboxDispatcher outboxDispatcher(OutboxEventRepository events, OutboxEventHandlerRegistry handlers,
             OutboxRetryPolicy retryPolicy, TransientDbRetryExecutor retryExecutor,
             WorkerLeaseProperties leaseProperties, OutboxDispatcherProperties properties,
-            MeterRegistry meterRegistry) {
+            MeterRegistry meterRegistry, ObservationRegistry observations) {
         return new OutboxDispatcher(events, handlers, retryPolicy, retryExecutor, leaseProperties,
-                properties.maxPerPoll(), meterRegistry);
+                properties.maxPerPoll(), meterRegistry, observations);
     }
 
     @Bean

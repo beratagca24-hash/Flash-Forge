@@ -33,6 +33,24 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
+        <!-- Prometheus text format for the scrape endpoint on the management port (OPS-003, ADR-013). -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
+        <!-- Tracing (OPS-004, ADR-013): Micrometer Observation + Micrometer Tracing with the OpenTelemetry bridge and
+             the OTLP span exporter, all Boot-managed. The only instrumentation system; no OpenTelemetry Java agent. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-opentelemetry</artifactId>
+            <exclusions>
+                <!-- Metrics go to Prometheus only (OPS-003); the OTLP metrics push of the starter is not used. -->
+                <exclusion>
+                    <groupId>io.micrometer</groupId>
+                    <artifactId>micrometer-registry-otlp</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
 
         <!-- Persistence: JdbcClient for JDBC-only tables (ADR-011), Flyway migrations, PostgreSQL driver. -->
         <dependency>
@@ -82,6 +100,12 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- @AutoConfigureTracing: span export in the tracing integration test (OPS-004). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-micrometer-tracing-test</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

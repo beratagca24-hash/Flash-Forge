@@ -3,7 +3,9 @@ package com.flashforge.outbox.application;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,11 +16,14 @@ import com.flashforge.outbox.domain.OutboxEventType;
 import com.flashforge.outbox.infrastructure.OutboxEventRepository;
 import com.flashforge.outbox.infrastructure.OutboxEventRepository.ClaimedRow;
 import com.flashforge.shared.correlation.CorrelationId;
+import com.flashforge.shared.observability.Observations;
 import com.flashforge.shared.transaction.TransientDbRetryExecutor;
 import com.flashforge.shared.worker.LeaseTokens;
 import com.flashforge.shared.worker.WorkerLeaseProperties;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 
 /**
  * The outbox worker (OUT-002 – OUT-004, {@code Architecture.md} §6.8, ADR-005, ADR-010): claims events one at a
@@ -45,7 +50,11 @@ import io.micrometer.core.instrument.MeterRegistry;
  * claimed again when its lease expires.
  *
  * <p>Each event is its own unit of work: its stored correlation ID, or a new one if it has none, is in the MDC
- * while it is handled (ADR-010 §5) and removed afterwards.
+ * while it is handled (ADR-010 §5) and removed afterwards. It is also an observation {@value #DISPATCH_OBSERVATION}
+ * that starts a trace of its own (OPS-004; the correlation ID ties it to the request that wrote the event): a span
+ * and the timer {@code flashforge_outbox_dispatch_seconds_count{event_type, outcome}}, {@code outcome} =
+ * {@code processed}, {@code retry_scheduled}, {@code dead_letter}, {@code lease_lost} or {@code not_recorded}
+ * (OPS-003).
  *
  * <p>Call {@link #runOnce()} outside a transaction on a worker scheduler thread, so that it uses the worker
  * connection pool; the schedule is set up in {@link OutboxDispatcherConfiguration}.
@@ -58,6 +67,27 @@ public class OutboxDispatcher {
     /** {@code flashforge_outbox_dead_letter_total} (Architecture.md §13). */
     static final String DEAD_LETTER_METRIC = "flashforge.outbox.dead.letter";
 
+    /** One observation per claimed event. */
+    static final String DISPATCH_OBSERVATION = "flashforge.outbox.dispatch";
+
+    /** What the dispatch of one claimed event ended with; the {@code outcome} of its observation. */
+    enum DispatchOutcome {
+        /** Handled (or without a handler) and {@code PROCESSED}. */
+        PROCESSED,
+        /** Failed; {@code RETRY_SCHEDULED} with backoff. */
+        RETRY_SCHEDULED,
+        /** {@code DEAD_LETTER}. */
+        DEAD_LETTER,
+        /** Another claim owns the event now; nothing was written. */
+        LEASE_LOST,
+        /** The failure could not be written; the event is claimed again after its lease. */
+        NOT_RECORDED;
+
+        String tag() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+
     private static final Logger log = LoggerFactory.getLogger(OutboxDispatcher.class);
 
     private final OutboxEventRepository events;
@@ -67,11 +97,13 @@ public class OutboxDispatcher {
     private final WorkerLeaseProperties leaseProperties;
     private final int maxPerPoll;
     private final MeterRegistry meterRegistry;
+    private final ObservationRegistry observations;
     private final List<String> dispatchableTypes;
 
     public OutboxDispatcher(OutboxEventRepository events, OutboxEventHandlerRegistry handlers,
             OutboxRetryPolicy retryPolicy, TransientDbRetryExecutor retryExecutor,
-            WorkerLeaseProperties leaseProperties, int maxPerPoll, MeterRegistry meterRegistry) {
+            WorkerLeaseProperties leaseProperties, int maxPerPoll, MeterRegistry meterRegistry,
+            ObservationRegistry observations) {
         this.events = Objects.requireNonNull(events, "events");
         this.handlers = Objects.requireNonNull(handlers, "handlers");
         this.retryPolicy = Objects.requireNonNull(retryPolicy, "retryPolicy");
@@ -82,6 +114,7 @@ public class OutboxDispatcher {
         }
         this.maxPerPoll = maxPerPoll;
         this.meterRegistry = Objects.requireNonNull(meterRegistry, "meterRegistry");
+        this.observations = Objects.requireNonNull(observations, "observations");
         // Registered at 0, so both counters are visible before their first event (OPS-002).
         meterRegistry.counter(LEASE_LOST_METRIC, "worker", "outbox");
         meterRegistry.counter(DEAD_LETTER_METRIC);
@@ -119,47 +152,55 @@ public class OutboxDispatcher {
 
     private void dispatch(ClaimedOutboxEvent event) {
         MDC.put(CorrelationId.MDC_KEY, CorrelationId.resolve(event.correlationId()));
-        try {
-            handle(event);
+        // Started on a worker thread with no current observation, so the event is the root of a new trace.
+        Observation observation = Observation.createNotStarted(DISPATCH_OBSERVATION, observations)
+                .contextualName("outbox dispatch")
+                .lowCardinalityKeyValue("event.type", event.type().eventName())
+                .highCardinalityKeyValue("flashforge.outbox.event.id", event.id().toString())
+                .start();
+        try (Observation.Scope scope = observation.openScope()) {
+            observation.lowCardinalityKeyValue(Observations.OUTCOME, handle(event, observation).tag());
         } finally {
+            observation.stop();
             MDC.remove(CorrelationId.MDC_KEY);
         }
     }
 
-    private void handle(ClaimedOutboxEvent event) {
+    private DispatchOutcome handle(ClaimedOutboxEvent event, Observation observation) {
         try {
             if (retryPolicy.attemptsExceeded(event.attemptCount())) {
-                deadLetter(event, "Attempt " + event.attemptCount() + " exceeds the limit of "
+                return deadLetter(event, "Attempt " + event.attemptCount() + " exceeds the limit of "
                         + retryPolicy.maxAttempts() + ": earlier attempts ended without a result (lease expired)");
-                return;
             }
             Optional<OutboxEventHandler> handler = handlers.handlerFor(event.type());
             if (handler.isEmpty()) {
                 if (retryExecutor.call(() -> events.markProcessed(event.id(), event.leaseToken())) == 0) {
-                    leaseLost(event);
-                } else {
-                    log.debug("Outbox event {} has no handler; marked PROCESSED", event);
+                    return leaseLost(event);
                 }
-                return;
+                log.debug("Outbox event {} has no handler; marked PROCESSED", event);
+                return DispatchOutcome.PROCESSED;
             }
             handler.get().handle(event);
             if (!event.isCompleted()) {
                 throw new IllegalStateException("The handler returned without completing the event");
             }
             log.debug("Outbox event {} processed", event);
+            return DispatchOutcome.PROCESSED;
         } catch (OutboxLeaseLostException lost) {
-            leaseLost(event);
+            return leaseLost(event);
         } catch (NonRetryableOutboxEventException permanent) {
             if (completedAnyway(event, permanent)) {
-                return;
+                return DispatchOutcome.PROCESSED;
             }
+            observation.error(permanent);
             log.error("Outbox event {} failed permanently", event, permanent);
-            recordFailure(event, () -> deadLetter(event, OutboxErrors.describe(permanent)));
+            return recordFailure(event, () -> deadLetter(event, OutboxErrors.describe(permanent)));
         } catch (RuntimeException failure) {
             if (completedAnyway(event, failure)) {
-                return;
+                return DispatchOutcome.PROCESSED;
             }
-            recordFailure(event, () -> retryOrDeadLetter(event, failure));
+            observation.error(failure);
+            return recordFailure(event, () -> retryOrDeadLetter(event, failure));
         }
     }
 
@@ -173,43 +214,44 @@ public class OutboxDispatcher {
         return false;
     }
 
-    private void retryOrDeadLetter(ClaimedOutboxEvent event, RuntimeException failure) {
+    private DispatchOutcome retryOrDeadLetter(ClaimedOutboxEvent event, RuntimeException failure) {
         String error = OutboxErrors.describe(failure);
         if (retryPolicy.isLastAttempt(event.attemptCount())) {
             log.error("Outbox event {} failed on its last attempt", event, failure);
-            deadLetter(event, error);
-            return;
+            return deadLetter(event, error);
         }
         Duration delay = retryPolicy.delayAfter(event.attemptCount());
         if (retryExecutor.call(() -> events.scheduleRetry(event.id(), event.leaseToken(), delay, error)) == 0) {
-            leaseLost(event);
-            return;
+            return leaseLost(event);
         }
         log.warn("Outbox event {} failed; next attempt in {}", event, delay, failure);
+        return DispatchOutcome.RETRY_SCHEDULED;
     }
 
-    private void deadLetter(ClaimedOutboxEvent event, String error) {
+    private DispatchOutcome deadLetter(ClaimedOutboxEvent event, String error) {
         if (retryExecutor.call(() -> events.markDeadLetter(event.id(), event.leaseToken(), error)) == 0) {
-            leaseLost(event);
-            return;
+            return leaseLost(event);
         }
         meterRegistry.counter(DEAD_LETTER_METRIC).increment();
         log.error("Outbox event {} moved to DEAD_LETTER: {}", event, error);
+        return DispatchOutcome.DEAD_LETTER;
     }
 
     /** Runs a failure write; if it fails too, the event stays leased and is claimed again after the lease. */
-    private static void recordFailure(ClaimedOutboxEvent event, Runnable write) {
+    private static DispatchOutcome recordFailure(ClaimedOutboxEvent event, Supplier<DispatchOutcome> write) {
         try {
-            write.run();
+            return write.get();
         } catch (RuntimeException failure) {
             log.error("The failure of outbox event {} could not be recorded; it is claimed again after its lease"
                     + " expires", event, failure);
+            return DispatchOutcome.NOT_RECORDED;
         }
     }
 
-    private void leaseLost(ClaimedOutboxEvent event) {
+    private DispatchOutcome leaseLost(ClaimedOutboxEvent event) {
         meterRegistry.counter(LEASE_LOST_METRIC, "worker", "outbox").increment();
         log.warn("Lease of outbox event {} was lost; its result is discarded and its new owner handles it", event);
+        return DispatchOutcome.LEASE_LOST;
     }
 
     private static ClaimedOutboxEvent toEvent(ClaimedRow row) {

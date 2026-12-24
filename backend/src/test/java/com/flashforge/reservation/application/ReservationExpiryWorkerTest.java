@@ -21,6 +21,7 @@ import org.slf4j.MDC;
 import com.flashforge.reservation.application.ReservationTransitions.ExpiryOutcome;
 import com.flashforge.shared.correlation.CorrelationId;
 import com.flashforge.shared.transaction.TransientDbRetryExecutor;
+import com.flashforge.support.ObservedMeters;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
@@ -40,6 +41,7 @@ class ReservationExpiryWorkerTest {
     private final List<UUID> failing = new ArrayList<>();
     private final List<List<UUID>> exclusions = new ArrayList<>();
     private final List<String> correlationIds = new ArrayList<>();
+    private final ObservedMeters observed = new ObservedMeters();
 
     @BeforeEach
     void setUp() {
@@ -55,6 +57,11 @@ class ReservationExpiryWorkerTest {
 
         assertThat(due).isEmpty();
         assertThat(exclusions).hasSize(4);
+        // OPS-003: one observation per unit, the claim that ends the poll included, and a successful run.
+        assertThat(unitCount("expired")).isEqualTo(3);
+        assertThat(unitCount("none_due")).isEqualTo(1);
+        assertThat(runs("success")).isEqualTo(1);
+        assertThat(runs("failure")).isZero();
     }
 
     /** A reservation that fails is passed over for the rest of the poll; the others still expire. */
@@ -67,6 +74,11 @@ class ReservationExpiryWorkerTest {
 
         assertThat(due).containsExactly(A);
         assertThat(exclusions).containsExactly(List.of(), List.of(A), List.of(A), List.of(A));
+        assertThat(observed.count(ReservationExpiryWorker.UNIT_OBSERVATION, "outcome", "failed", "error",
+                "IllegalStateException")).isEqualTo(1);
+        assertThat(unitCount("expired")).isEqualTo(2);
+        assertThat(runs("failure")).isEqualTo(1);
+        assertThat(runs("success")).isZero();
     }
 
     /** A poll claims at most batch-size reservations, failures included. */
@@ -87,6 +99,8 @@ class ReservationExpiryWorkerTest {
         doThrow(new IllegalStateException("no connection")).when(transitions).expireNextDue(any(), any());
 
         assertThat(worker(100).runOnce()).isZero();
+        assertThat(observed.count(ReservationExpiryWorker.UNIT_OBSERVATION, "outcome", "failed")).isEqualTo(1);
+        assertThat(runs("failure")).isEqualTo(1);
     }
 
     /** ADR-010 §5: a new correlation ID per unit of work, in the MDC only while it runs. */
@@ -103,7 +117,17 @@ class ReservationExpiryWorkerTest {
 
     private ReservationExpiryWorker worker(int batchSize) {
         return new ReservationExpiryWorker(transitions, new TransientDbRetryExecutor(new SimpleMeterRegistry()),
-                new ReservationExpiryProperties(true, Duration.ofSeconds(1), batchSize), new SimpleMeterRegistry());
+                new ReservationExpiryProperties(true, Duration.ofSeconds(1), batchSize), observed.meters(),
+                observed.observations());
+    }
+
+    /** Units observed with this outcome and no error. */
+    private long unitCount(String outcome) {
+        return observed.count(ReservationExpiryWorker.UNIT_OBSERVATION, "outcome", outcome, "error", "none");
+    }
+
+    private double runs(String result) {
+        return observed.meters().get(ReservationExpiryWorker.RUNS_METRIC).tag("result", result).counter().count();
     }
 
     /** Claims the first due reservation that is not excluded, like the SQL scan, then expires or fails it. */

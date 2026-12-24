@@ -20,6 +20,7 @@ import com.flashforge.paymentsimulator.PaymentSimulator.Scenario;
 import com.flashforge.support.WorkerThread;
 
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Timer;
 
 /**
  * Shared fixtures of the recovery tests (PAY-003, PAY-004, OUT-005). Besides the pending order of
@@ -137,7 +138,8 @@ public abstract class ReconciliationTestSupport extends PaymentTestSupport {
 
     protected PaymentReconciler reconcilerWith(PaymentGateway paymentGateway) {
         return new PaymentReconciler(attemptRepository, transitions, paymentGateway, reconciliationSchedule,
-                retryExecutor, transactionManager, leaseProperties, paymentProperties, meterRegistry);
+                retryExecutor, transactionManager, leaseProperties, paymentProperties, meterRegistry,
+                observationRegistry);
     }
 
     protected int runReconciliation(PaymentReconciler reconciler) {
@@ -171,6 +173,13 @@ public abstract class ReconciliationTestSupport extends PaymentTestSupport {
         Counter counter = meterRegistry.find("flashforge.worker.lease.lost").tag("worker", "reconciliation")
                 .counter();
         return counter == null ? 0 : counter.count();
+    }
+
+    /** How many reconciliations the {@code flashforge.payment.reconciliation} observation recorded (OPS-003). */
+    protected double reconciliationObservations(String phase, String outcome) {
+        Timer timer = meterRegistry.find("flashforge.payment.reconciliation").tag("phase", phase)
+                .tag("outcome", outcome).tag("error", "none").timer();
+        return timer == null ? 0 : timer.count();
     }
 
     protected double reauthorizeCount() {

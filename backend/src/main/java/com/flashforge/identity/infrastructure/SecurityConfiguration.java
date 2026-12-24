@@ -5,12 +5,14 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.logout.CompositeLogoutHandler;
@@ -20,6 +22,7 @@ import org.springframework.security.web.authentication.session.ChangeSessionIdAu
 import org.springframework.security.web.authentication.session.CompositeSessionAuthenticationStrategy;
 import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
@@ -27,12 +30,17 @@ import org.springframework.security.web.csrf.CsrfLogoutHandler;
 import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
+import com.flashforge.shared.observability.MetricsScrapeListener;
+
 /**
  * The security filter chain (ADR-012, SEC-002). Inside {@code /api} everything needs a session unless listed
  * here; every controller of the application therefore belongs under {@code /api/v1}. Outside it only the
  * actuator and the error page exist. On the actuator only health (without details) is public; every other path,
  * {@code /actuator/metrics} included (OPS-002), needs an {@code ADMIN} session, so an endpoint exposed later is
- * never public by accident, and an anonymous caller cannot tell which endpoints exist.
+ * never public by accident, and an anonymous caller cannot tell which endpoints exist. The one exception is the
+ * Prometheus scrape (OPS-003, ADR-013): {@code GET /actuator/prometheus} without a session, but only when it arrives
+ * on the separate scrape listener, which is not reachable from outside; on the application's port it needs an
+ * {@code ADMIN} session like the rest of the actuator.
  *
  * <p>Login and logout are endpoints of their own (SEC-003), not the filters of Spring Security.
  */
@@ -70,7 +78,29 @@ class SecurityConfiguration {
                 new SecurityContextLogoutHandler(), new CsrfLogoutHandler(csrfTokenRepository));
     }
 
+    /**
+     * The Prometheus scrape (OPS-003, ADR-013), ahead of the application's chain: {@code GET /actuator/prometheus} on
+     * the scrape listener, decided by the socket the request arrived on, not by anything the client sends. No
+     * session, no CSRF cookie, nothing remembered.
+     */
     @Bean
+    @Order(0)
+    SecurityFilterChain metricsScrapeFilterChain(HttpSecurity http, MetricsScrapeListener scrapeListener)
+            throws Exception {
+        return http
+                .securityMatcher(scrapeListener::isScrape)
+                .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
+                .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .requestCache(AbstractHttpConfigurer::disable)
+                .securityContext(context -> context.securityContextRepository(
+                        new RequestAttributeSecurityContextRepository()))
+                .logout(AbstractHttpConfigurer::disable)
+                .build();
+    }
+
+    @Bean
+    @Order(1)
     SecurityFilterChain securityFilterChain(HttpSecurity http,
             CookieCsrfTokenRepository csrfTokenRepository, SecurityContextRepository contextRepository,
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver) throws Exception {

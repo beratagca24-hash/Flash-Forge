@@ -1,6 +1,7 @@
 package com.flashforge.order.api;
 
 import java.net.URI;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.http.ResponseEntity;
@@ -19,10 +20,13 @@ import com.flashforge.order.application.OrderView;
 import com.flashforge.shared.error.ErrorCode;
 import com.flashforge.shared.idempotency.IdempotencyKey;
 import com.flashforge.shared.idempotency.IdempotentResult;
+import com.flashforge.shared.observability.Observations;
 import com.flashforge.shared.openapi.ApiCreated;
 import com.flashforge.shared.openapi.ApiErrors;
 import com.flashforge.shared.transaction.TransientDbRetryExecutor;
 
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -31,19 +35,34 @@ import io.swagger.v3.oas.annotations.media.Schema;
  *
  * <p>No role rule: the reservation must belong to the logged-in user, and only customers can reserve, so any
  * other session gets {@code 404 RESERVATION_NOT_FOUND}.
+ *
+ * <p>Every creation request, its retries included, is one observation {@value #CREATE_OBSERVATION} (OPS-003,
+ * OPS-004): a span and the timer {@code flashforge_order_create_seconds_count{outcome}}, where {@code outcome} is
+ * one of {@code created}, {@code replayed}, {@code reservation_expired}, {@code reservation_not_active},
+ * {@code refused} (any other business rule), {@code busy} or {@code error}.
  */
 @RestController
 @RequestMapping("/api/v1/orders")
 class OrderController {
 
+    static final String CREATE_OBSERVATION = "flashforge.order.create";
+
+    /** The refusals that get an outcome of their own; every other business rule is {@code refused}. */
+    private static final Map<ErrorCode, String> REFUSALS = Map.of(
+            ErrorCode.RESERVATION_EXPIRED, "reservation_expired",
+            ErrorCode.RESERVATION_NOT_ACTIVE, "reservation_not_active");
+
     private final OrderCreation creation;
     private final OrderQueries queries;
     private final TransientDbRetryExecutor retryExecutor;
+    private final ObservationRegistry observations;
 
-    OrderController(OrderCreation creation, OrderQueries queries, TransientDbRetryExecutor retryExecutor) {
+    OrderController(OrderCreation creation, OrderQueries queries, TransientDbRetryExecutor retryExecutor,
+            ObservationRegistry observations) {
         this.creation = creation;
         this.queries = queries;
         this.retryExecutor = retryExecutor;
+        this.observations = observations;
     }
 
     /**
@@ -57,7 +76,10 @@ class OrderController {
             @RequestHeader(name = IdempotencyKey.HEADER, required = false) String idempotencyKey,
             @RequestBody CreateOrderRequest request) {
         IdempotencyKey key = IdempotencyKey.parse(idempotencyKey);
-        IdempotentResult<OrderView> result = retryExecutor.call(() -> creation.create(key, request.reservationId()));
+        IdempotentResult<OrderView> result = Observations.observe(
+                Observation.createNotStarted(CREATE_OBSERVATION, observations).contextualName("order create"),
+                () -> retryExecutor.call(() -> creation.create(key, request.reservationId())),
+                created -> created.replayed() ? "replayed" : "created", REFUSALS);
         OrderView order = result.body();
         ResponseEntity.BodyBuilder response = ResponseEntity.status(result.status())
                 .location(URI.create("/api/v1/orders/" + order.orderId()));

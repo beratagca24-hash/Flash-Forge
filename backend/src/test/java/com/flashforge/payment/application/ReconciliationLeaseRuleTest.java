@@ -14,6 +14,7 @@ import com.flashforge.shared.transaction.TransientDbRetryExecutor;
 import com.flashforge.shared.worker.WorkerLeaseProperties;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.observation.ObservationRegistry;
 
 /**
  * O-17 for the reconciliation worker (ADR-010 §3): every claim of an attempt covers one gateway call, so the
@@ -47,6 +48,6 @@ class ReconciliationLeaseRuleTest {
         return new PaymentReconciler(mock(PaymentAttemptRepository.class), mock(PaymentAttemptTransitions.class),
                 mock(PaymentGateway.class), new ReconciliationSchedule(properties.reconciliation(), () -> 0.5),
                 mock(TransientDbRetryExecutor.class), mock(PlatformTransactionManager.class), lease, properties,
-                new SimpleMeterRegistry());
+                new SimpleMeterRegistry(), ObservationRegistry.NOOP);
     }
 }

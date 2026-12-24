@@ -32,6 +32,7 @@ import com.flashforge.support.WorkerThread;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.observation.ObservationRegistry;
 
 /**
  * Shared fixtures of the dispatcher tests (OUT-002 – OUT-004). Rounds run on a worker scheduler thread, as the
@@ -71,6 +72,9 @@ abstract class OutboxDispatcherTestSupport extends PostgresIntegrationTest {
     MeterRegistry meterRegistry;
 
     @Autowired
+    ObservationRegistry observationRegistry;
+
+    @Autowired
     PlatformTransactionManager transactionManager;
 
     @AfterEach
@@ -81,7 +85,7 @@ abstract class OutboxDispatcherTestSupport extends PostgresIntegrationTest {
     /** A dispatcher with exactly these handlers (types without one are marked PROCESSED if the catalog allows). */
     OutboxDispatcher dispatcher(int maxPerPoll, OutboxEventHandler... handlers) {
         return new OutboxDispatcher(repository, new OutboxEventHandlerRegistry(List.of(handlers)), retryPolicy,
-                retryExecutor, leaseProperties, maxPerPoll, meterRegistry);
+                retryExecutor, leaseProperties, maxPerPoll, meterRegistry, observationRegistry);
     }
 
     OutboxDispatcher dispatcher(OutboxEventHandler... handlers) {

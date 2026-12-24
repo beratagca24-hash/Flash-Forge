@@ -1,0 +1,16 @@
+# Prometheus for the "observability" Compose profile (OPS-003, ADR-013).
+# The application is scraped over the Compose network on its scrape listener (app:8081), which serves only
+# GET /actuator/prometheus without a session and is not published to the host. The application's own port keeps
+# /actuator/prometheus behind an ADMIN session.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  - job_name: flashforge
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["app:8081"]

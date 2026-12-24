@@ -1,0 +1,65 @@
+# Alert rules of Architecture.md §13 (OPS-001, OPS-002, OPS-005), moved into a rule file by OPS-003.
+# Thresholds are PROPOSED and reviewed after the first benchmark. The gauges are at most 15-30 s old, so short
+# "for" durations are not meaningful. No Alertmanager is configured: the alerts are visible in Prometheus
+# (Status > Alerts / /api/v1/alerts).
+groups:
+  - name: flashforge
+    rules:
+      - alert: FlashForgePaymentOverdue
+        expr: flashforge_payment_reconciliation_overdue > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "UNKNOWN payments are past their reconciliation deadline"
+      - alert: FlashForgePaymentOverdueVeryOld
+        expr: flashforge_payment_reconciliation_overdue_oldest_age_seconds > 3600
+        labels:
+          severity: critical
+        annotations:
+          summary: "The oldest overdue payment passed its deadline more than an hour ago"
+      - alert: FlashForgeStalePendingRecovered
+        expr: increase(flashforge_payment_stale_pending_recovered_total[15m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Stale PENDING payments were recovered (outbox or handler problem)"
+      - alert: FlashForgeOutboxLagWarning
+        expr: flashforge_outbox_oldest_pending_age_seconds > 120
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The oldest due outbox event has waited more than 2 minutes"
+      - alert: FlashForgeOutboxLagCritical
+        expr: flashforge_outbox_oldest_pending_age_seconds > 240
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The oldest due outbox event has waited more than 4 minutes"
+      - alert: FlashForgePaymentNotDispatchedWarning
+        expr: flashforge_payment_not_dispatched_oldest_age_seconds > 120
+        labels:
+          severity: warning
+        annotations:
+          summary: "A payment attempt has not been sent to the provider for more than 2 minutes"
+      - alert: FlashForgePaymentNotDispatchedCritical
+        expr: flashforge_payment_not_dispatched_oldest_age_seconds > 300
+        labels:
+          severity: critical
+        annotations:
+          summary: "A payment attempt has not been sent to the provider for more than 5 minutes (manual replay)"
+      - alert: FlashForgeOutboxDeadLetter
+        expr: increase(flashforge_outbox_dead_letter_total[5m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Outbox events moved to DEAD_LETTER"
+      - alert: FlashForgeWorkerLeaseLost
+        expr: increase(flashforge_worker_lease_lost_total[15m]) > 5
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Workers keep losing leases; review the lease and timeout settings"

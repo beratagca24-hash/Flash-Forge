@@ -136,11 +136,12 @@ Redis ve Kafka ilk MVP'nin ön koşulu değildir. Önce PostgreSQL üzerinde do�
 
 | Teknoloji | Kullanım amacı | Durum |
 |---|---|---|
-| Spring Boot Actuator | Uygulama health ve temel operational endpoint'leri; `health` herkese açık, detaylar gizli; `metrics` (23.12.2026, OPS-002) yalnızca `ADMIN` oturumuyla | ACCEPTED (21.12.2026 — kullanıcı onayı) |
-| Micrometer | Uygulama metrikleri (`Architecture.md` §13); Actuator ile gelir, ayrı bağımlılık eklenmedi. OUT-002'den beri sayaçlar, OPS-002'den beri `/actuator/metrics` ile okunur | PROPOSED — kullanımda; durum değişikliği kullanıcı onayına bağlı |
-| Prometheus | Metrics scraping ve saklama. `micrometer-registry-prometheus` ve `/actuator/prometheus` eklenmedi (OPS-002); OPS-003'te onayla eklenir | DEFERRED |
-| Grafana | Teknik/iş metrikleri dashboard'u | DEFERRED |
-| OpenTelemetry | Trace ve context propagation | DEFERRED |
+| Spring Boot Actuator | Uygulama health ve temel operational endpoint'leri; `health` herkese açık, detaylar gizli; `metrics` (23.12.2026, OPS-002) ve `prometheus` (24.12.2026, OPS-003) ana portta yalnızca `ADMIN` oturumuyla; Prometheus scrape'i ayrı dinleyicide (ADR-013) | ACCEPTED (21.12.2026 — kullanıcı onayı) |
+| Micrometer | Uygulama metrikleri (`Architecture.md` §13); Actuator ile gelir. OUT-002'den beri sayaçlar, OPS-002'den beri `/actuator/metrics`, OPS-003'ten beri Observation timer'ları ve Prometheus formatı (`micrometer-registry-prometheus`, Boot BOM) | ACCEPTED (24.12.2026 — OPS-003 onayı) — kullanımda |
+| Prometheus | Metrics scraping, saklama (7 gün) ve alarm kuralları (`infrastructure/observability/prometheus/`); Compose `observability` profili, `prom/prometheus:v3.17.0`; uygulama tarafında `micrometer-registry-prometheus` ve scrape dinleyicisi (ADR-013) | ACCEPTED (24.12.2026 — proje sahibi onayı, OPS-003) — kullanımda |
+| Grafana | Teknik/iş metrikleri dashboard'u; veri kaynakları ve dashboard dosyadan provision edilir (`infrastructure/observability/grafana/`); `grafana/grafana:13.4.1`; admin `.env`'den, anonim erişim kapalı | ACCEPTED (24.12.2026 — proje sahibi onayı, OPS-003) — kullanımda |
+| OpenTelemetry | Trace ve context propagation: Micrometer Tracing + OpenTelemetry bridge + OTLP exporter (`spring-boot-starter-opentelemetry`, Boot BOM; `micrometer-registry-otlp` dışlandı); W3C `traceparent`; Java agent yok (ADR-013) | ACCEPTED (24.12.2026 — proje sahibi onayı, OPS-004) — kullanımda |
+| Grafana Tempo | Yerel trace backend'i (OTLP/HTTP), Grafana veri kaynağı; `grafana/tempo:2.10.11`, Compose `observability` profili, yalnızca geliştirme | ACCEPTED (24.12.2026 — OPS-004 kapsamında) — yalnızca yerel |
 | k6 | HTTP yük ve performans testleri | ACCEPTED — performans aşamasında |
 
 **Ölçülecek temel metrikler:**
@@ -195,6 +196,7 @@ Redis ve Kafka ilk MVP'nin ön koşulu değildir. Önce PostgreSQL üzerinde do�
 
 - Spring Boot Actuator yalnızca `health` endpoint'ini açmak için eklendi (BE-001 kabul kriteri). Kullanıcı onayıyla `ACCEPTED`. Ek monitoring endpoint'i açılmadı.
   - **Güncelleme (OPS-002, 23.12.2026):** `metrics` endpoint'i açıldı (`management.endpoints.web.exposure.include: health,metrics`); `/actuator` altında `health` dışındaki her yol `ADMIN` oturumu ister (`Architecture.md` §12, §13). **Yeni bağımlılık eklenmedi:** Micrometer `spring-boot-starter-actuator` ile gelir (sürümü Boot BOM'dan). Prometheus formatı için gereken `micrometer-registry-prometheus` (Boot BOM'da yönetilir) Prometheus DEFERRED olduğu için eklenmedi.
+  - **Güncelleme (OPS-003, OPS-004, 24.12.2026):** `micrometer-registry-prometheus` 1.18.1 (Micrometer BOM üzerinden Boot BOM; Prometheus client 1.10.0) ve `spring-boot-starter-opentelemetry` 4.2.1 eklendi. Starter'ın getirdikleri: Micrometer Tracing 1.8.1, `micrometer-tracing-bridge-otel`, OpenTelemetry SDK ve `opentelemetry-exporter-otlp` 1.68.0. `micrometer-registry-otlp` dışlandı (metrikler yalnızca Prometheus'a). Test için `spring-boot-micrometer-tracing-test` (`@AutoConfigureTracing`). Hiçbir sürüm elle yazılmadı. Compose imajları: `prom/prometheus:v3.17.0`, `grafana/grafana:13.4.1`, `grafana/tempo:2.10.11` (24.12.2026'da güncel kararlı sürümler; Tempo için 2.x bakım serisi, ADR-013). Kararlar ADR-013'te.
 - Spring Data JPA ve Hibernate CAT-001 ile eklendi (`spring-boot-starter-data-jpa`): `ddl-auto: validate`, `open-in-view: false`. JPA transaction manager yönlendirici `DataSource` üzerindedir; JDBC ve JPA aynı transaction'da aynı bağlantıyı kullanır.
 - Lombok kullanılmıyor.
 

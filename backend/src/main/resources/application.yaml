@@ -116,6 +116,12 @@ flashforge:
     gauge-refresh:
       enabled: true
       interval: 15s
+    # Prometheus scrape listener (OPS-003, ADR-013): a second port that serves only GET /actuator/prometheus without
+    # a session. Bound to loopback by default; the container binds 0.0.0.0 and Docker Compose does not publish it.
+    scrape:
+      enabled: true
+      port: ${FLASHFORGE_METRICS_SCRAPE_PORT:8081}
+      address: ${FLASHFORGE_METRICS_SCRAPE_ADDRESS:127.0.0.1}
   payment:
     gateway:
       timeout: 3s
@@ -149,8 +155,9 @@ flashforge:
 
 logging:
   pattern:
-    # Puts the correlation ID from the MDC on every log line; empty outside a request (BE-005).
-    correlation: "[%X{correlationId:-}] "
+    # The correlation ID (BE-005, the business/request ID) and the trace and span IDs of the current span (OPS-004)
+    # on every log line; each part is empty when there is none. The correlation ID is not replaced by the trace ID.
+    correlation: "[%X{correlationId:-}] [%X{traceId:-},%X{spanId:-}] "
 
 # OpenAPI document (/v3/api-docs) and Swagger UI (/swagger-ui.html), generated from the controllers and DTOs
 # (BE-004, ApiSpecification.md §9). Off by default and in production: only the "api-docs" profile (local work) and
@@ -171,12 +178,40 @@ management:
   endpoints:
     web:
       exposure:
-        # health is public without details; metrics (OPS-002, Architecture.md §13) needs an ADMIN session
-        # (SecurityConfiguration). No other endpoint is exposed.
-        include: health,metrics
+        # health is public without details; metrics (OPS-002, Architecture.md §13) and prometheus need an ADMIN
+        # session on the application's port; prometheus is also served without a session on the scrape listener only
+        # (OPS-003, ADR-013, SecurityConfiguration). No other endpoint is exposed.
+        include: health,metrics,prometheus
   endpoint:
     health:
       show-details: never
+  metrics:
+    distribution:
+      # Fixed latency buckets for http.server.requests, so Prometheus computes p50/p95/p99 with histogram_quantile
+      # (OPS-003); a fixed list keeps the number of series small.
+      slo:
+        http.server.requests: 5ms,10ms,25ms,50ms,100ms,250ms,500ms,1s,2500ms,5s,10s
+  observations:
+    enable:
+      # Spring Security would add several spans to every request; the HTTP server span and the business spans are
+      # the useful ones (OPS-004).
+      spring.security: false
+  tracing:
+    # Micrometer Tracing with the OpenTelemetry bridge (OPS-004, ADR-013). W3C trace context in and out.
+    propagation:
+      consume: W3C
+      produce: W3C
+    sampling:
+      probability: ${FLASHFORGE_TRACING_SAMPLING_PROBABILITY:0.1}
+    export:
+      # Off by default: no outbound connection unless asked for. Spans are sent in batches by a background thread,
+      # so an unreachable collector costs a warning in the log, never a request.
+      enabled: ${FLASHFORGE_TRACING_EXPORT_ENABLED:false}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${FLASHFORGE_TRACING_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
   health:
     db:
       # Check each pool once, not again through the routing DataSource in front of them.

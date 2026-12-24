@@ -1067,6 +1067,31 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 ### Sınırlar
 - ENV-001 açık: `infrastructure/` (OPS-003) ve `tests/` (TEST-008) gerçek içerikle eklenecek; `frontend/` ENV-003 ile gelir. Boş klasör açılmadı.
 
+---
+
+## 2026-12-24 — OPS-003 ve OPS-004: Prometheus/Grafana ve OpenTelemetry tracing
+
+### Görevler
+- `OPS-003` — Status: TODO → DONE (proje sahibinin onayıyla; Prometheus ve Grafana DEFERRED → ACCEPTED)
+  - Yapılan: `micrometer-registry-prometheus`. Ayrı scrape dinleyicisi (`shared.observability.MetricsScrapeListener`, varsayılan `127.0.0.1:8081`) yalnızca `GET /actuator/prometheus` yanıtlar ve kendi security chain'ine sahiptir; ana porttaki actuator kuralları değişmedi. Observation timer'ları: rezervasyon, sipariş, stok ayırma, expiry birimi, outbox olayı, mutabakat; expiry turları için sayaç; `http.server.requests` için sabit gecikme kovaları. `infrastructure/observability/` altında Prometheus yapılandırması ve alarm kuralları, Grafana provisioning ve dashboard JSON'u. Compose `observability` profili, `.env.example`'a Grafana değişkenleri.
+  - Doğrulama: `docker compose --profile app --profile observability up -d --build --wait`; Prometheus hedefi `up`, PromQL ile üç havuz ve iş metrikleri; Grafana veri kaynakları sağlıklı, 21 panel sorgusu `200`; varsayılan `docker compose up` yalnızca PostgreSQL. `MetricsScrapeIT`.
+- `OPS-004` — Status: TODO → DONE (OpenTelemetry DEFERRED → ACCEPTED)
+  - Yapılan: `spring-boot-starter-opentelemetry` (`micrometer-registry-otlp` dışlandı), W3C propagation, iş span'leri, worker birimi başına yeni trace, `none_due` span'lerinin export edilmemesi, log desenine `[traceId,spanId]`, `FLASHFORGE_TRACING_*` ayarları, Compose'ta Tempo.
+  - Doğrulama: Tempo'da gönderilen `traceparent` ile istek trace'i ve kök worker trace'leri; Tempo durdurulunca uygulama çalışmaya devam etti. `TracingIT`. `./mvnw -q clean verify`: 993 integration + 313 unit test, 0 hata (başlangıç: 976 + 313).
+
+### Kararlar
+- **Scrape güvenliği (ADR-013):** Boot'un `management.server.port`'u bütün actuator'ı taşıyıp ana porttaki herkese açık health'i ve Admin'in `/actuator/metrics` erişimini kaldıracağı için kullanılmadı. Kimlik doğrulamalı scrape, sır dağıtımı gerektirdiği için seçilmedi. Seçilen: soket portuna göre eşlenen ikinci connector; kontrol ağ seviyesinde (loopback varsayılanı, Compose'ta yayınlanmaz).
+- **Tek enstrümantasyon sistemi:** Micrometer Observation hem metrik hem span üretir; OpenTelemetry agent yok. JDBC span'leri eklenmedi (Boot BOM'da yönetilen modül yok).
+- **Correlation ID iş kimliği olarak kaldı:** Span özniteliği `flashforge.correlation_id`; baggage olarak yayılmaz. Worker trace'leri istek trace'ine correlation ID ile bağlanır.
+- **Tempo 2.10.11:** Tempo 3.x yerine 2.x bakım serisi seçildi; yerel tek-binary yapılandırması belgelidir. Grafana ile doğal entegre olduğu için Jaeger yerine Tempo seçildi.
+- **Grafana parolası:** `${...:?}` Compose'ta profilden bağımsız uygulandığı için varsayılan `docker compose up`'ı bozuyordu; kontrol Grafana'nın entrypoint'ine taşındı.
+
+### Sınırlar
+- Production'da scrape portunun ağ kuralı ve sampling oranı dağıtımı yapanın sorumluluğundadır. Alertmanager kurulmadı; alarm eşikleri hâlâ PROPOSED.
+- Yalnızca `--profile app` ile çalışırken trace export'u her batch'te log'a hata yazar (`FLASHFORGE_TRACING_EXPORT_ENABLED=false` ile kapatılır).
+- Gerçek ortamda mutabakat span'i üretilmedi (`UNKNOWN` ödeme oluşmadı); `ReconciliationIT` ve birim testleri kapsıyor.
+- **Açık iş:** Doğrulama mevcut `flashforge-postgres-data` volume'üne demo profiliyle yazdı: iki demo hesabı (parolaları geçici, bilinmiyor), bir ürün, bir kampanya, iki rezervasyon, bir sipariş ve ilgili olay/audit/idempotency satırları (hepsi 24.12.2026 18:26–18:29 UTC). Temizlik komutu auto mode tarafından engellendi; proje sahibinin onayı bekleniyor. Temizlenmezse `demo` profili bu hesapları olduğu gibi bırakır (`ON CONFLICT DO NOTHING`) ve `.env`'deki demo parolalarıyla giriş yapılamaz.
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

@@ -26,6 +26,9 @@ flashforge:
   metrics:
     gauge-refresh:
       enabled: false
+    # A free port, so test contexts never collide on 8081; tests ask MetricsScrapeListener for it (OPS-003).
+    scrape:
+      port: 0
 # The generated OpenAPI document and Swagger UI are checked by OpenApiDocumentIT (BE-004); the prod profile turns
 # them off again (ProductionApiDocsIT).
 springdoc:

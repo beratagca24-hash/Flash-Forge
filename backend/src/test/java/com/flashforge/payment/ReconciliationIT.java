@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -72,9 +73,13 @@ class ReconciliationIT extends ReconciliationTestSupport {
             providerDecides(order, Scenario.valueOf(provider));
         }
         SpyGateway spy = new SpyGateway(gateway);
+        String outcome = attemptStatus.toLowerCase(Locale.ROOT);
+        double observedBefore = reconciliationObservations("query", outcome);
 
         assertThat(runReconciliation(reconcilerWith(spy))).isEqualTo(1);
 
+        // OPS-003, OPS-004: one observation (span and timer) per reconciled attempt, tagged with its result.
+        assertThat(reconciliationObservations("query", outcome)).isEqualTo(observedBefore + 1);
         assertThat(spy.queries()).isEqualTo(1);
         assertThat(spy.authorizes()).isZero();
         assertThat(spy.voids()).isZero();
@@ -84,12 +89,12 @@ class ReconciliationIT extends ReconciliationTestSupport {
         assertThat(orderStatus(order.orderId())).isEqualTo(orderStatus);
         assertThat(reservationStatus(order.reservationId())).isEqualTo(reservationStatus);
         assertThat(stock(order.productId())).isEqualTo(new StockSnapshot(onHand, reserved));
-        OutboxEventType outcome = switch (attemptStatus) {
+        OutboxEventType outcomeEvent = switch (attemptStatus) {
             case "SUCCEEDED" -> OutboxEventType.PAYMENT_SUCCEEDED;
             case "FAILED" -> OutboxEventType.PAYMENT_FAILED;
             default -> OutboxEventType.PAYMENT_VOIDED;
         };
-        assertThat(paymentEvents(order.attemptId(), outcome)).isEqualTo(1);
+        assertThat(paymentEvents(order.attemptId(), outcomeEvent)).isEqualTo(1);
         invariantAssertions.assertAllStateInvariants();
 
         assertThat(runReconciliation(reconcilerWith(spy))).as("a terminal attempt is never claimed").isZero();
@@ -105,8 +110,11 @@ class ReconciliationIT extends ReconciliationTestSupport {
     void r03AQueryAnsweredPendingIsRescheduled() {
         PendingOrder order = unknownOrder(1, false);
         providerDecides(order, Scenario.HOLD);
+        double observedBefore = reconciliationObservations("query", "still_unknown");
 
         assertThat(runReconciliation(applicationReconciler)).isEqualTo(1);
+
+        assertThat(reconciliationObservations("query", "still_unknown")).isEqualTo(observedBefore + 1);
 
         Map<String, Object> row = reconcileRow(order.attemptId());
         assertThat(row).containsEntry("status", "UNKNOWN").containsEntry("reconcile_attempts", 1)

@@ -2,6 +2,7 @@ package com.flashforge.payment.application;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
@@ -21,11 +22,14 @@ import com.flashforge.payment.infrastructure.PaymentAttemptRepository;
 import com.flashforge.payment.infrastructure.PaymentAttemptRepository.ClaimedAttemptRow;
 import com.flashforge.shared.correlation.CorrelationId;
 import com.flashforge.shared.error.FailureDescriptions;
+import com.flashforge.shared.observability.Observations;
 import com.flashforge.shared.transaction.TransientDbRetryExecutor;
 import com.flashforge.shared.worker.LeaseTokens;
 import com.flashforge.shared.worker.WorkerLeaseProperties;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 
 /**
  * The reconciliation worker (PAY-003, {@code Architecture.md} §6.6, ADR-006 §6a/§7, ADR-010): finds the definite
@@ -58,6 +62,12 @@ import io.micrometer.core.instrument.MeterRegistry;
  * {@code flashforge_worker_lease_lost_total{worker="reconciliation"}} and
  * {@code flashforge_payment_reauthorize_total} (§13; read through {@code /actuator/metrics}, OPS-002).
  *
+ * <p>Each reconciliation of an attempt is an observation {@value #RECONCILE_OBSERVATION} (OPS-003, OPS-004): a span
+ * and the timer {@code flashforge_payment_reconciliation_seconds_count{phase, outcome}}, {@code phase} =
+ * {@code query} (before the deadline) or {@code void} (after it), {@code outcome} = the {@link ReconciliationResult}
+ * in lower case, or {@code error}. From the worker it is the root of a new trace; from the manual trigger (OPS-005)
+ * it is a child of the Admin's request.
+ *
  * <p>The lease must cover one provider call (ADR-010 §3): the constructor checks {@code flashforge.worker.lease ≥
  * flashforge.payment.gateway.timeout + worker statement_timeout + 5 s}, so the application does not start
  * otherwise. Call {@link #runOnce()} outside a transaction on a worker scheduler thread, so that it uses the worker
@@ -70,6 +80,9 @@ public class PaymentReconciler {
 
     /** {@code flashforge_payment_reauthorize_total} (Architecture.md §13). */
     static final String REAUTHORIZE_METRIC = "flashforge.payment.reauthorize";
+
+    /** One observation per reconciliation of an attempt. */
+    static final String RECONCILE_OBSERVATION = "flashforge.payment.reconciliation";
 
     /** {@code payment_attempts.last_reconcile_error} is VARCHAR(500). */
     static final int MAX_ERROR_LENGTH = 500;
@@ -85,11 +98,12 @@ public class PaymentReconciler {
     private final Duration lease;
     private final int maxPerPoll;
     private final MeterRegistry meterRegistry;
+    private final ObservationRegistry observations;
 
     public PaymentReconciler(PaymentAttemptRepository attempts, PaymentAttemptTransitions transitions,
             PaymentGateway gateway, ReconciliationSchedule schedule, TransientDbRetryExecutor retryExecutor,
             PlatformTransactionManager transactionManager, WorkerLeaseProperties leaseProperties,
-            PaymentProperties properties, MeterRegistry meterRegistry) {
+            PaymentProperties properties, MeterRegistry meterRegistry, ObservationRegistry observations) {
         this.attempts = Objects.requireNonNull(attempts, "attempts");
         this.transitions = Objects.requireNonNull(transitions, "transitions");
         this.gateway = Objects.requireNonNull(gateway, "gateway");
@@ -101,6 +115,7 @@ public class PaymentReconciler {
         this.lease = leaseProperties.lease();
         this.maxPerPoll = properties.reconciliation().maxPerPoll();
         this.meterRegistry = Objects.requireNonNull(meterRegistry, "meterRegistry");
+        this.observations = Objects.requireNonNull(observations, "observations");
         // Registered at 0, so both counters are visible before their first event (OPS-002).
         meterRegistry.counter(LEASE_LOST_METRIC, "worker", "reconciliation");
         meterRegistry.counter(REAUTHORIZE_METRIC);
@@ -161,7 +176,23 @@ public class PaymentReconciler {
      */
     public ReconciliationResult reconcile(ClaimedAttempt attempt) {
         requireNoTransaction();
-        return attempt.deadlinePassed() ? voidAfterDeadline(attempt) : queryBeforeDeadline(attempt);
+        Observation observation = Observation.createNotStarted(RECONCILE_OBSERVATION, observations)
+                .contextualName("payment reconciliation")
+                .lowCardinalityKeyValue("phase", attempt.deadlinePassed() ? "void" : "query")
+                .highCardinalityKeyValue("flashforge.payment.attempt.id", attempt.id().toString())
+                .start();
+        try (Observation.Scope scope = observation.openScope()) {
+            ReconciliationResult result =
+                    attempt.deadlinePassed() ? voidAfterDeadline(attempt) : queryBeforeDeadline(attempt);
+            observation.lowCardinalityKeyValue(Observations.OUTCOME, result.name().toLowerCase(Locale.ROOT));
+            return result;
+        } catch (RuntimeException | Error failure) {
+            observation.lowCardinalityKeyValue(Observations.OUTCOME, Observations.ERROR);
+            observation.error(failure);
+            throw failure;
+        } finally {
+            observation.stop();
+        }
     }
 
     private ReconciliationResult queryBeforeDeadline(ClaimedAttempt attempt) {

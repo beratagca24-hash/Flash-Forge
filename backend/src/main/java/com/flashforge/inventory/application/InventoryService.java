@@ -1,5 +1,6 @@
 package com.flashforge.inventory.application;
 
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -8,7 +9,12 @@ import org.springframework.stereotype.Service;
 import com.flashforge.inventory.domain.InsufficientStockException;
 import com.flashforge.inventory.domain.ProductInventoryNotFoundException;
 import com.flashforge.inventory.infrastructure.InventoryRepository;
+import com.flashforge.shared.error.ErrorCode;
+import com.flashforge.shared.observability.Observations;
 import com.flashforge.shared.transaction.CommandTransaction;
+
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 
 /**
  * Inventory use cases exposed to other modules (ProjectRules §2: modules talk through application
@@ -17,10 +23,21 @@ import com.flashforge.shared.transaction.CommandTransaction;
 @Service
 public class InventoryService {
 
-    private final InventoryRepository inventoryRepository;
+    /**
+     * One observation per {@link #reserve} (OPS-003, OPS-004): a span and the timer
+     * {@code flashforge_inventory_reserve_seconds_count{outcome}}, {@code outcome} = {@code reserved},
+     * {@code insufficient_stock}, {@code refused} (no inventory row), {@code busy} or {@code error}.
+     */
+    static final String RESERVE_OBSERVATION = "flashforge.inventory.reserve";
 
-    public InventoryService(InventoryRepository inventoryRepository) {
+    private static final Map<ErrorCode, String> REFUSALS = Map.of(ErrorCode.INSUFFICIENT_STOCK, "insufficient_stock");
+
+    private final InventoryRepository inventoryRepository;
+    private final ObservationRegistry observations;
+
+    public InventoryService(InventoryRepository inventoryRepository, ObservationRegistry observations) {
         this.inventoryRepository = inventoryRepository;
+        this.observations = observations;
     }
 
     /**
@@ -50,6 +67,16 @@ public class InventoryService {
         if (quantity <= 0) {
             throw new IllegalArgumentException("quantity must be positive, was " + quantity);
         }
+        Observations.observe(
+                Observation.createNotStarted(RESERVE_OBSERVATION, observations).contextualName("inventory reserve"),
+                () -> {
+                    tryReserve(productId, quantity);
+                    return null;
+                },
+                reserved -> "reserved", REFUSALS);
+    }
+
+    private void tryReserve(UUID productId, int quantity) {
         if (inventoryRepository.tryReserve(productId, quantity)) {
             return;
         }

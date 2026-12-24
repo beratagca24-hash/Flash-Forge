@@ -171,7 +171,7 @@ Flash-Forge/
 │   ├── mvnw, mvnw.cmd                        # Maven Wrapper (Unix / Windows)
 │   └── pom.xml                               # Bağımlılıklar ve build tanımı
 ├── documents/                                # Proje dokümantasyonu (Türkçe)
-│   ├── ADR/                                  # Mimari karar kayıtları (ADR-001 – ADR-012)
+│   ├── ADR/                                  # Mimari karar kayıtları (ADR-001 – ADR-013)
 │   ├── Design/                               # Gelecekteki frontend için tasarım referansı ve token'lar
 │   ├── README.md                             # Dokümantasyon dizini
 │   ├── ProjectInfo.md                        # Kapsam ve hedefler
@@ -184,11 +184,12 @@ Flash-Forge/
 │   ├── ApiSpecification.md                   # Planlanan API sözleşmesi
 │   ├── FrontendArchitecture.md               # Planlanan frontend mimarisi
 │   └── TestingStrategy.md                    # Test stratejisi
+├── infrastructure/observability/            # Prometheus (kurallar), Grafana (provisioning, dashboard), Tempo
 ├── .dockerignore                             # İmaj build bağlamına girecek dosyalar
 ├── .env.example                              # Ortam değişkeni şablonu
 ├── .gitattributes                            # Satır sonu kuralları
 ├── .gitignore                                # Git dışında tutulanlar
-├── compose.yaml                              # PostgreSQL ve isteğe bağlı backend servisi
+├── compose.yaml                              # PostgreSQL; isteğe bağlı backend ve gözlemlenebilirlik profilleri
 ├── Dockerfile                                # Backend imajı (çok aşamalı build)
 ├── LICENSE                                   # MIT lisansı
 └── README.md                                 # Bu dosya
@@ -262,6 +263,23 @@ Unit testler (`*Test`) Surefire, entegrasyon testleri (`*IT`) Failsafe ile çal�
 cd ..
 docker compose down           # veriyi de silmek için: docker compose down -v
 ```
+
+### 8. Gözlemlenebilirlik (isteğe bağlı)
+
+Prometheus, Grafana ve Tempo `observability` profiliyle başlar; backend container'ıyla birlikte kullanılır. Önce `.env` dosyasına Grafana admin bilgilerini yazın: `FLASHFORGE_GRAFANA_ADMIN_USER` (varsayılan `admin`) ve `FLASHFORGE_GRAFANA_ADMIN_PASSWORD` (zorunlu; boşsa Grafana başlamaz).
+
+```bash
+docker compose --profile app --profile observability up -d --build --wait
+docker compose --profile app --profile observability down
+```
+
+| Servis | Adres | Not |
+|---|---|---|
+| Grafana | http://localhost:3000 | `.env`'deki admin bilgileriyle giriş; anonim erişim kapalı. *FlashForge* klasöründe *FlashForge backend* dashboard'u |
+| Prometheus | http://localhost:9090 | Hedef: `app:8081/actuator/prometheus`; alarm kuralları *Alerts* sayfasında |
+| Tempo | http://localhost:3200 | Trace'ler Grafana'da *Explore → Tempo* ile aranır |
+
+Bütün portlar yalnızca `127.0.0.1`'e bağlıdır. Prometheus uygulamayı Compose ağı üzerinden ayrı bir scrape portundan (`8081`) okur; bu port host'a açılmaz. `8080` üzerindeki `/actuator/prometheus` yalnızca Admin oturumuyla açılır. Backend'i container dışında çalıştırırken trace göndermek için `.env`'e `FLASHFORGE_TRACING_EXPORT_ENABLED=true` ekleyin (Tempo'nun `127.0.0.1:4318` portu açıktır). Log satırları correlation ID'nin yanında `[traceId,spanId]` taşır. Yalnızca `--profile app` ile çalışırken trace export'u başarısız olur ve log'a hata yazılır; uygulama çalışmaya devam eder. Bunu kapatmak için `.env`'e `FLASHFORGE_TRACING_EXPORT_ENABLED=false` ekleyin. Tasarım: [ADR-013](documents/ADR/ADR-013-observability-scrape-listener-and-tracing.md).
 
 ---
 

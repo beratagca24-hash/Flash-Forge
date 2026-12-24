@@ -42,6 +42,7 @@ import com.flashforge.support.WorkerThread;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.observation.ObservationRegistry;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -108,6 +109,9 @@ public abstract class PaymentTestSupport extends PostgresIntegrationTest {
 
     @Autowired
     protected MeterRegistry meterRegistry;
+
+    @Autowired
+    protected ObservationRegistry observationRegistry;
 
     @AfterEach
     void resetPaymentProvider() {
@@ -208,7 +212,7 @@ public abstract class PaymentTestSupport extends PostgresIntegrationTest {
     /** A dispatcher with exactly this handler (types without one are marked PROCESSED, as the catalog allows). */
     protected OutboxDispatcher dispatcherWith(OutboxEventHandler handler) {
         return new OutboxDispatcher(outboxEvents, new OutboxEventHandlerRegistry(List.of(handler)), retryPolicy,
-                retryExecutor, leaseProperties, 50, meterRegistry);
+                retryExecutor, leaseProperties, 50, meterRegistry, observationRegistry);
     }
 
     /** Claims the next due {@code OrderCreated} event as a worker would (a new token), and nothing else. */

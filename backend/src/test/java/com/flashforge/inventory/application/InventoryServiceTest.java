@@ -19,6 +19,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import com.flashforge.inventory.domain.InsufficientStockException;
 import com.flashforge.inventory.domain.ProductInventoryNotFoundException;
 import com.flashforge.inventory.infrastructure.InventoryRepository;
+import com.flashforge.support.ObservedMeters;
 
 /**
  * Unit tests for the decision logic around the atomic UPDATE: input validation and how a zero-row
@@ -30,12 +31,14 @@ class InventoryServiceTest {
     private static final UUID PRODUCT_ID = UUID.fromString("7d1f2c3a-0000-4000-8000-000000000001");
 
     private InventoryRepository repository;
+    private ObservedMeters observed;
     private InventoryService service;
 
     @BeforeEach
     void setUp() {
         repository = mock(InventoryRepository.class);
-        service = new InventoryService(repository);
+        observed = new ObservedMeters();
+        service = new InventoryService(repository, observed.observations());
     }
 
     @ParameterizedTest
@@ -59,6 +62,8 @@ class InventoryServiceTest {
 
         assertThatCode(() -> service.reserve(PRODUCT_ID, 2)).doesNotThrowAnyException();
         verify(repository, never()).exists(PRODUCT_ID);
+        assertThat(observed.count(InventoryService.RESERVE_OBSERVATION, "outcome", "reserved", "error", "none"))
+                .isEqualTo(1);
     }
 
     @Test
@@ -72,6 +77,10 @@ class InventoryServiceTest {
                     assertThat(e.productId()).isEqualTo(PRODUCT_ID);
                     assertThat(e.requestedQuantity()).isEqualTo(3);
                 });
+        // An expected refusal: counted under its own outcome, not as an error of the span.
+        assertThat(observed.count(InventoryService.RESERVE_OBSERVATION, "outcome", "insufficient_stock", "error",
+                "none")).isEqualTo(1);
+        assertThat(observed.count(InventoryService.RESERVE_OBSERVATION, "outcome", "reserved")).isZero();
     }
 
     @ParameterizedTest

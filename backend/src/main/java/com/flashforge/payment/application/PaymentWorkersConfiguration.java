@@ -12,6 +12,7 @@ import com.flashforge.shared.worker.PeriodicWorker;
 import com.flashforge.shared.worker.WorkerLeaseProperties;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.observation.ObservationRegistry;
 
 /**
  * The payment recovery workers and their schedules on the worker scheduler ({@code Architecture.md} §9.5):
@@ -26,9 +27,9 @@ class PaymentWorkersConfiguration {
     PaymentReconciler paymentReconciler(PaymentAttemptRepository attempts, PaymentAttemptTransitions transitions,
             PaymentGateway gateway, ReconciliationSchedule schedule, TransientDbRetryExecutor retryExecutor,
             PlatformTransactionManager transactionManager, WorkerLeaseProperties leaseProperties,
-            PaymentProperties properties, MeterRegistry meterRegistry) {
+            PaymentProperties properties, MeterRegistry meterRegistry, ObservationRegistry observations) {
         return new PaymentReconciler(attempts, transitions, gateway, schedule, retryExecutor, transactionManager,
-                leaseProperties, properties, meterRegistry);
+                leaseProperties, properties, meterRegistry, observations);
     }
 
     @Bean

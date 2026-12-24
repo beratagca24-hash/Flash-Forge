@@ -1,5 +1,6 @@
 # Local development environment (ENV-002).
 # Start: docker compose up -d --wait   (values come from .env; copy .env.example first)
+# Backend container: --profile app. Prometheus, Grafana and Tempo: --profile observability (OPS-003, OPS-004).
 name: flashforge
 
 services:
@@ -41,8 +42,88 @@ services:
       FLASHFORGE_DB_NAME: ${FLASHFORGE_DB_NAME:-flashforge}
       FLASHFORGE_DB_USERNAME: ${FLASHFORGE_DB_USERNAME:-flashforge}
       FLASHFORGE_DB_PASSWORD: ${FLASHFORGE_DB_PASSWORD:?FLASHFORGE_DB_PASSWORD must be set in .env}
+      # Prometheus scrape listener (OPS-003, ADR-013): reachable on the Compose network only, never published.
+      FLASHFORGE_METRICS_SCRAPE_ADDRESS: 0.0.0.0
+      # Traces to Tempo of the "observability" profile (OPS-004). Without that profile the export fails in the
+      # background with a log warning and the application keeps working; set it to false in .env to stop trying.
+      FLASHFORGE_TRACING_EXPORT_ENABLED: ${FLASHFORGE_TRACING_EXPORT_ENABLED:-true}
+      FLASHFORGE_TRACING_OTLP_ENDPOINT: http://tempo:4318/v1/traces
+      FLASHFORGE_TRACING_SAMPLING_PROBABILITY: ${FLASHFORGE_TRACING_SAMPLING_PROBABILITY:-1.0}
     ports:
       - "8080:8080"
+    expose:
+      - "8081"
+
+  # Observability (OPS-003, OPS-004): only with `--profile observability`, usually together with `--profile app`.
+  # Every port is bound to 127.0.0.1. Grafana's admin user comes from .env; anonymous access is off.
+  prometheus:
+    profiles: ["observability"]
+    image: prom/prometheus:v3.17.0
+    container_name: flashforge-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./infrastructure/observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infrastructure/observability/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - flashforge-prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9090/-/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  tempo:
+    profiles: ["observability"]
+    image: grafana/tempo:2.10.11
+    container_name: flashforge-tempo
+    command: ["-config.file=/etc/tempo/tempo.yaml"]
+    volumes:
+      - ./infrastructure/observability/tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
+    ports:
+      - "127.0.0.1:3200:3200"
+      # OTLP/HTTP, so that an application started outside Docker can send traces too.
+      - "127.0.0.1:4318:4318"
+
+  grafana:
+    profiles: ["observability"]
+    image: grafana/grafana:13.4.1
+    container_name: flashforge-grafana
+    depends_on:
+      prometheus:
+        condition: service_healthy
+      tempo:
+        condition: service_started
+    # No default password on purpose: Grafana refuses to start without FLASHFORGE_GRAFANA_ADMIN_PASSWORD in .env.
+    # Checked here rather than with ${...:?}, which Compose would also enforce for `docker compose up` without the
+    # profile.
+    entrypoint:
+      - sh
+      - -c
+      - 'if [ -z "$$GF_SECURITY_ADMIN_PASSWORD" ]; then echo "FLASHFORGE_GRAFANA_ADMIN_PASSWORD must be set in .env" >&2; exit 1; fi; exec /run.sh'
+    environment:
+      GF_SECURITY_ADMIN_USER: ${FLASHFORGE_GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${FLASHFORGE_GRAFANA_ADMIN_PASSWORD:-}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+    volumes:
+      - ./infrastructure/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infrastructure/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - flashforge-grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:3000/api/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
 
 volumes:
   flashforge-postgres-data:
+  flashforge-prometheus-data:
+  flashforge-grafana-data:
