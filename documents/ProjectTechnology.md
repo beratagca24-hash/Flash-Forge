@@ -2,7 +2,7 @@
 
 **Doküman durumu:** Taslak / Planlama  
 **Sürüm:** 0.4 (21.12.2026: worker lease modeli ve DLQ kurtarma kuralı güncellendi)  
-**Son güncelleme:** 23.12.2026 (OPS-002: Actuator `metrics` endpoint'i ve Micrometer kullanımı)  
+**Son güncelleme:** 24.12.2026 (BE-004: springdoc-openapi 3.3.1)  
 **Dokümantasyon dili:** Türkçe  
 **Ürün:** FlashForge — High-Concurrency Commerce Engine
 
@@ -45,6 +45,7 @@
 | Flyway | Spring Boot 4 uyumlu kararlı sürüm | Şema migration'ları; Spring Session şeması dahil | ACCEPTED |
 | Spring Security | Spring Boot 4 uyumlu kararlı sürüm | Authentication, CSRF, rol bazlı yetkilendirme | ACCEPTED (ADR-012) |
 | Spring Session JDBC | Spring Boot BOM tarafından yönetilen uyumlu sürüm | Oturumların PostgreSQL'de saklanması (çok instance'ta çalışır) | ACCEPTED (ADR-012) |
+| springdoc-openapi (`springdoc-openapi-starter-webmvc-ui`) | 3.3.1 (Spring Boot BOM'unda yok; `pom.xml`'de `springdoc-openapi.version` ile sabit) | OpenAPI 3.1 dokümanının controller ve DTO'lardan üretilmesi ve Swagger UI (BE-004). swagger-core 3.0.0 ve swagger-ui 5.36.0'ı getirir | ACCEPTED (24.12.2026, BE-004 proje sahibi onayıyla) |
 
 ### Backend uygulama kuralları
 
@@ -106,6 +107,11 @@
 - Backend API biçimi REST + JSON olacaktır.
 - API adresleri `/api/v1` altında versiyonlanacaktır.
 - API sözleşmesi OpenAPI ile dokümante edilecektir.
+- **springdoc-openapi (BE-004, 24.12.2026):**
+  - **Gerekçe:** `ApiSpecification.md` §9 OpenAPI 3 dokümanını ve CI'da drift kontrolünü ister. Elle yazılan bir şema koddan kayar; springdoc dokümanı çalışan `RequestMappingHandlerMapping`'den ve DTO'lardan üretir.
+  - **Uyumluluk kanıtı (24.12.2026'da kontrol edildi):** Maven Central'daki `org.springdoc:springdoc-openapi:3.3.1` POM'unun parent'ı `spring-boot-starter-parent:4.2.0`'dır; 3.3.1 sürüm notları (GitHub, 23.12.2026) "Spring Boot 4.2.x line (built on Spring Boot 4.2.0)" der. Bağımlılık ağacı swagger-core 3.0.0'ı getirir; Jackson 2 `jackson-databind` eklenmez (yalnızca Jackson 3'ün de kullandığı `jackson-annotations`). Projedeki Spring Boot 4.2.1 ile testler geçti.
+  - **Sürüm kuralı:** Spring Boot'un minor sürümü değişirse springdoc'un aynı minor hattı için yayımlanmış sürümüne geçilir; uyumsuz sürüm eklenmez.
+  - **Kapsam:** Varsayılan ve production yapılandırmasında kapalıdır; yalnızca `api-docs` (yerel) ve `test` profilleri açar (`ApiSpecification.md` §9).
 - Frontend, backend entity sınıflarını bilmeyecek; yalnızca API DTO/sözleşmelerini kullanacaktır.
 - Frontend API istemcisi `src/shared/api/` altında merkezi olarak tutulacaktır.
 - API tiplerinin otomatik üretilmesi, OpenAPI sözleşmesi istikrara kavuşana kadar zorunlu değildir. Kod üretim aracı ayrıca değerlendirilecektir.

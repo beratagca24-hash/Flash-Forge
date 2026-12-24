@@ -26,3 +26,10 @@ flashforge:
   metrics:
     gauge-refresh:
       enabled: false
+# The generated OpenAPI document and Swagger UI are checked by OpenApiDocumentIT (BE-004); the prod profile turns
+# them off again (ProductionApiDocsIT).
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

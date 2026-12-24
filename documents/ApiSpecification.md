@@ -1,8 +1,8 @@
 # FlashForge — API Specification
 
 **Doküman durumu:** Taslak / Sözleşme başlangıcı
-**Sürüm:** 0.5
-**Son güncelleme:** 23.12.2026
+**Sürüm:** 0.6
+**Son güncelleme:** 24.12.2026 (CAT-002, CAM-004, BE-004)
 **API tipi:** REST + JSON
 **Base path:** `/api/v1`
 
@@ -86,12 +86,22 @@
 }
 ```
 
+**Uygulama (CAT-002; varsayımlar 24.12.2026, belge görünürlüğü, filtre ve sıralama alanlarını tanımlamıyordu):**
+
+- Oturum gerekmez (SEC-002: `GET /products/**` herkese açık); oturumlu istek de aynı yanıtı alır.
+- **Görünürlük:** Yalnızca `ACTIVE` ürünler listelenir. `INACTIVE` ve `ARCHIVED` ürünler rezerve edilemediği için (`Architecture.md` §6.11) storefront'ta hiç görünmez; durumu değişen ürün bir sonraki istekte listeden çıkar veya listeye döner. `status` alanı sözleşme gereği yanıtta kalır ve her zaman `ACTIVE`'dir.
+- **Satır gövdesi:** `{ id, sku, name, unitPrice, currency, status }`; `unitPrice` string'dir. Stok, oluşturma/güncelleme zamanı gibi iç alanlar yoktur.
+- **Sayfalama ve allowlist:** §5.5'teki ortak liste kuralları (`page`, `size` 1–100, tekrar eden/bilinmeyen/boş parametre `400 VALIDATION_FAILED`). `sort`: `name` (varsayılan, `asc`), `unitPrice`, `createdAt`; eşitlikte `id`. Sayfa ve toplam salt okunur REPEATABLE READ snapshot'ından okunur.
+- **`q`:** Baştaki ve sondaki boşluk atılır, en fazla 100 karakterdir; ürün adında veya SKU'da büyük/küçük harf duyarsız alt dize araması yapar. `%` ve `_` joker değildir, yalnızca kendileriyle eşleşir. `q` için index yoktur (ölçüm yok; katalog küçük); ihtiyaç ölçülürse `pg_trgm` ayrıca değerlendirilir.
+- Durum filtresi yoktur: müşteri pasif ürünleri göremez.
+
 ### 4.2 Ürün detayı
 
 `GET /products/{productId}`
 
 - Bulunamazsa `404 PRODUCT_NOT_FOUND`.
 - İç stok alanları expose edilmez.
+- **Uygulama (CAT-002, 24.12.2026):** Gövde `{ id, sku, name, description, unitPrice, currency, status }`; açıklaması olmayan üründe `description` `null`'dır. `INACTIVE` veya `ARCHIVED` ürün, bilinmeyen ürün gibi `404 PRODUCT_NOT_FOUND` döner (varlığı sızmaz). UUID olmayan ID `400 VALIDATION_FAILED`.
 
 ### 4.3 Aktif kampanyalar
 
@@ -99,6 +109,10 @@
 
 - `effectiveStatus = ACTIVE` olan kampanyaları ve ürün tekliflerini döndürür.
 - Etkin durum backend'de DB saatine göre hesaplanır (`Architecture.md` §6.11).
+- **Uygulama (CAM-004; varsayımlar 24.12.2026, belge yanıt gövdesini ve sayfalamayı tanımlamıyordu):**
+  - Oturum gerekmez. Liste olduğu için §6 sayfalamasını kullanır: `200 { items, page, size, totalElements, totalPages }`; filtre yoktur; `sort`: `endsAt` (varsayılan, `asc`: en yakın biten önce), `startsAt`, `name`; eşitlikte `id`. Bilinmeyen parametre `400 VALIDATION_FAILED`.
+  - Koşul `status = 'PUBLISHED' AND starts_at <= :now AND :now < ends_at`'tir. `:now`, salt okunur REPEATABLE READ transaction'ının başında bir kez okunan DB saatidir (`clock_timestamp()`); sayfa, toplam ve yanıttaki `effectiveStatus` aynı anla hesaplanır (OPS-005 overdue listesiyle aynı yöntem). `DRAFT`, `SCHEDULED` ve bitmiş (`ENDED` veya `ends_at` geçmiş) kampanyalar listede yoktur.
+  - Satır gövdesi §4.4'teki kampanya gövdesidir; her kampanya bütün görünür tekliflerini taşır. Bir sayfa için kampanya, teklif ve ürün bilgisi toplam üç sorguyla okunur (kampanya başına sorgu yok).
 
 ### 4.4 Kampanya detayı
 
@@ -106,6 +120,29 @@
 
 - Yanıt: `effectiveStatus` (`SCHEDULED`, `ACTIVE`, `ENDED`), `startsAt`, `endsAt` ve ürün teklifleri.
 - `DRAFT` kampanyalar storefront'ta görünmez; bu durumda `404 CAMPAIGN_NOT_FOUND` döner.
+- **Uygulama (CAM-004; varsayımlar 24.12.2026):**
+  - Gövde:
+
+```json
+{
+  "id": "5d1c0f8e-2b4a-4c55-9a77-0c1f6e2d9b10",
+  "name": "Winter sale",
+  "startsAt": "2026-12-24T09:00:00Z",
+  "endsAt": "2026-12-24T21:00:00Z",
+  "effectiveStatus": "ACTIVE",
+  "offers": [
+    { "productId": "7b84b7a2-8f17-4d93-ae3c-9cf7a1d128d1", "sku": "FF-1001", "name": "Demo Product",
+      "unitPrice": "1299.90", "salePrice": "999.90", "currency": "TRY", "maxQuantityPerCustomer": 2 }
+  ]
+}
+```
+
+  - Saklanan `status` ve diğer Admin alanları gösterilmez; durum yalnızca `effectiveStatus`'tur ve hiçbir zaman `DRAFT` değildir. DRAFT kampanya Admin oturumuyla da storefront'ta `404`'tür (C-05).
+  - **Fiyatlar:** `unitPrice` ürünün normal fiyatı, `salePrice` kampanya fiyatıdır; iki ayrı string alandır, para birimi ürününkidir. Rezervasyon `salePrice`'ı rezervasyon anında snapshot'lar (C-13); sonradan değişen fiyat mevcut rezervasyonu etkilemez.
+  - `maxQuantityPerCustomer` müşteriye gösterilen kampanya kuralıdır (`null` = limit yok).
+  - **Teklifler:** Yalnızca müşterinin gördüğü (`ACTIVE`) ürünlerin teklifleri listelenir; pasif veya arşivlenmiş ürünün teklifi yanıtta yoktur (rezerve edilemez, `409 PRODUCT_NOT_IN_CAMPAIGN`). Sıra: ürün adı, sonra `productId`. Ürünleri görünmeyen yayındaki bir kampanya boş `offers` ile döner.
+  - **Bitmiş kampanya:** `ENDED` (erken bitirilmiş veya `ends_at` geçmiş) kampanya `200` ve `effectiveStatus = ENDED` ile tekliflerini göstermeye devam eder; böylece TTL'i süren `ACTIVE` rezervasyonu olan müşteri kampanya koşullarını görebilir (`Architecture.md` §6.11). Rezervasyon kuralları değişmedi.
+  - Kampanya, teklifler ve ürün bilgileri tek bir salt okunur REPEATABLE READ snapshot'ından okunur. UUID olmayan ID `400 VALIDATION_FAILED`.
 
 ### 4.5 Rezervasyon oluşturma (T1)
 
@@ -455,6 +492,12 @@ Problem Details (RFC 9457) biçimi kullanılır. Gövdede `code` ve `correlation
 - Spring Boot API sözleşmesi OpenAPI 3 biçiminde yayımlanır.
 - DTO'lar, validation kuralları, hata yanıtları ve auth gereksinimleri şemada gösterilir.
 - OpenAPI dokümanı ile bu belge birlikte güncel tutulur. Mümkün olduğunda CI'da drift kontrolü yapılır.
+- **Uygulama (BE-004, 24.12.2026):**
+  - Doküman springdoc-openapi (`ProjectTechnology.md` §3) ile gerçek controller ve DTO'lardan üretilir; elle yazılmış ikinci bir şema dosyası yoktur. Adresler: `GET /v3/api-docs` (JSON, OpenAPI 3.1), `/v3/api-docs.yaml`, Swagger UI `/swagger-ui.html`. Yalnızca `/api/**` belgelenir (actuator ve hata sayfası sözleşme dışıdır).
+  - **Güvenlik sınırı:** `application.yaml`'da kapalıdır; production'da yoktur (`404`). Yalnızca `api-docs` profili (yerel çalışma, ör. `SPRING_PROFILES_ACTIVE=demo,api-docs`) ve `test` profili açar. `api-docs` profili açıkken doküman ve Swagger UI oturumsuz okunabilir; bu yüzden profil yalnızca yerelde kullanılır. `prod` profiliyle birlikte etkinleşirse uygulama başlamaz (profil sırasından bağımsız). Actuator kuralları değişmedi.
+  - **Belgelenenler:** `session` (cookie `SESSION`) ve `csrf` (header `X-XSRF-TOKEN`) security scheme'leri; her operasyonun erişim kuralı `x-access` (`PUBLIC`, `AUTHENTICATED`, `CUSTOMER`, `ADMIN`) ve `security` alanında. Kural ikinci kez yazılmaz, gerçek Spring Security zincirine anonim, `CUSTOMER` ve `ADMIN` için sorulur. Durum değiştiren her metotta CSRF; `POST /reservations`, `POST /orders` ve `POST /admin/inventory/{productId}/adjustments`'ta zorunlu `Idempotency-Key` (desen `^[A-Za-z0-9_-]{1,255}$`) ve `Idempotent-Replayed` yanıt header'ı; `201` dönen dört oluşturmada `Location`; bütün tutarlar `string` (`format: decimal`); hatalar ortak `Problem` şemasıyla (`code` §7 kataloğunun tamamı), her yanıtta olası kodlar açıklamada ve `x-error-codes`'ta; istek gövdelerinin doğrulama kuralları (zorunlu alanlar, uzunluk, desen, alt sınır); liste endpoint'lerinde `page`, `size` (≤ 100), `sort` (izinli değerler kodun `ListDefinition`'ından) ve filtreler.
+  - **Drift kontrolü:** `OpenApiDocumentIT` CI'da (`./mvnw verify`) dokümanı çeker; Spring MVC'nin sunduğu her `/api` endpoint'inin belgede olduğunu (iki yönlü), erişim kurallarını, header'ları, şemaları ve liste parametrelerini doğrular.
+  - Bu belge (ApiSpecification) yazılı sözleşme olarak kalır; iş kuralı açıklamaları ve varsayımlar burada tutulur.
 
 ## 10. API kararları
 

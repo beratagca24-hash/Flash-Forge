@@ -115,6 +115,19 @@ public final class ListParameters {
         });
     }
 
+    /**
+     * Free text with the surrounding whitespace removed, at most {@code maxLength} characters (an empty value was
+     * already refused). @throws InvalidRequestException if it is longer
+     */
+    public Optional<String> text(String filter, int maxLength) {
+        return value(filter).map(value -> {
+            if (value.length() > maxLength) {
+                throw new InvalidRequestException(filter + " must be at most " + maxLength + " characters");
+            }
+            return value;
+        });
+    }
+
     /** One of the enum's constant names, case-sensitive. @throws InvalidRequestException if it is none of them */
     public <E extends Enum<E>> Optional<E> enumValue(String filter, Class<E> type) {
         return value(filter).map(value -> {

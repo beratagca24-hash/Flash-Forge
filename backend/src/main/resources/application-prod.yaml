@@ -4,3 +4,9 @@ server:
     session:
       cookie:
         secure: true
+# No API documentation in production (BE-004); OpenApiConfiguration also refuses to start with it.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * The {@code WHERE} and {@code ORDER BY} clauses of an admin list query, built only from SQL fragments written in
+ * The {@code WHERE} and {@code ORDER BY} clauses of a list query, built only from SQL fragments written in
  * code: a condition is a constant such as {@code "r.status = :status"} and its value is bound as a parameter, and a
  * sort field is mapped to a column through the repository's own allowlist. Client input never becomes SQL text
  * (ProjectRules §3).

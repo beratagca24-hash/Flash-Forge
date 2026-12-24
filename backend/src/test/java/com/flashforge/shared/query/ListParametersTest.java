@@ -127,6 +127,14 @@ class ListParametersTest {
     }
 
     @Test
+    void readsFreeTextUpToItsMaximumLength() {
+        assertThat(parse(query("status", "  red shoes ")).text("status", 9)).contains("red shoes");
+        assertThat(parse(Map.of()).text("status", 9)).isEmpty();
+        assertThatThrownBy(() -> parse(query("status", "0123456789")).text("status", 9))
+                .isInstanceOf(InvalidRequestException.class).hasMessage("status must be at most 9 characters");
+    }
+
+    @Test
     void readingAFilterOutsideTheDefinitionIsAProgrammingError() {
         assertThatThrownBy(() -> parse(Map.of()).uuid("customerId")).isInstanceOf(IllegalArgumentException.class);
     }

@@ -19,7 +19,12 @@ import com.flashforge.campaign.application.CampaignAdministration;
 import com.flashforge.campaign.application.CampaignAdministration.CampaignView;
 import com.flashforge.campaign.application.CampaignOfferAdministration;
 import com.flashforge.campaign.domain.CampaignOffer;
+import com.flashforge.shared.error.ErrorCode;
+import com.flashforge.shared.openapi.ApiCreated;
+import com.flashforge.shared.openapi.ApiErrors;
 import com.flashforge.shared.transaction.TransientDbRetryExecutor;
+
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /** Campaign endpoints of the admin API ({@code ApiSpecification.md} §5): lifecycle and product terms. */
 @RestController
@@ -38,6 +43,7 @@ class AdminCampaignController {
     }
 
     @PostMapping
+    @ApiCreated(location = "/api/v1/admin/campaigns/{campaignId}")
     ResponseEntity<CampaignView> create(@RequestBody CampaignRequest request) {
         CampaignView campaign = retryExecutor.call(
                 () -> administration.create(request.name(), request.startsAt(), request.endsAt()));
@@ -45,23 +51,27 @@ class AdminCampaignController {
     }
 
     @PatchMapping("/{campaignId}")
+    @ApiErrors({ErrorCode.CAMPAIGN_NOT_FOUND, ErrorCode.CAMPAIGN_INVALID_TRANSITION})
     CampaignView edit(@PathVariable UUID campaignId, @RequestBody CampaignRequest request) {
         return retryExecutor.call(
                 () -> administration.edit(campaignId, request.name(), request.startsAt(), request.endsAt()));
     }
 
     @PostMapping("/{campaignId}/publish")
+    @ApiErrors({ErrorCode.CAMPAIGN_NOT_FOUND, ErrorCode.CAMPAIGN_INVALID_TRANSITION})
     CampaignView publish(@PathVariable UUID campaignId) {
         return retryExecutor.call(() -> administration.publish(campaignId));
     }
 
     @PostMapping("/{campaignId}/end")
+    @ApiErrors({ErrorCode.CAMPAIGN_NOT_FOUND, ErrorCode.CAMPAIGN_INVALID_TRANSITION})
     CampaignView end(@PathVariable UUID campaignId) {
         return retryExecutor.call(() -> administration.end(campaignId));
     }
 
     /** Adds the product to the campaign or replaces its price and limit (CAM-002). */
     @PutMapping("/{campaignId}/products/{productId}")
+    @ApiErrors({ErrorCode.CAMPAIGN_NOT_FOUND, ErrorCode.PRODUCT_NOT_FOUND, ErrorCode.CAMPAIGN_INVALID_TRANSITION})
     OfferResponse putProduct(@PathVariable UUID campaignId, @PathVariable UUID productId,
             @RequestBody OfferRequest request) {
         CampaignOffer offer = retryExecutor.call(() -> offerAdministration.put(campaignId, productId,
@@ -70,7 +80,13 @@ class AdminCampaignController {
                 offer.maxQuantityPerCustomer());
     }
 
-    record OfferRequest(BigDecimal salePrice, Integer maxQuantityPerCustomer) {
+    /** {@code ApiSpecification.md} §5.3. */
+    record OfferRequest(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "0 < salePrice <= the product's "
+                    + "unitPrice, at most 2 decimal places and 10 integer digits; in the product's currency.")
+            BigDecimal salePrice,
+            @Schema(minimum = "1", description = "Per-customer limit; null: no limit. Refused while "
+                    + "flashforge.campaign.customer-limit.enabled is false.") Integer maxQuantityPerCustomer) {
     }
 
     /** {@code salePrice} is a string, as all money amounts are ({@code "899.90"}). */
@@ -79,6 +95,11 @@ class AdminCampaignController {
     }
 
     /** Times are ISO-8601 instants, such as {@code 2026-12-24T09:00:00Z}. */
-    record CampaignRequest(String name, Instant startsAt, Instant endsAt) {
+    record CampaignRequest(
+            @Schema(minLength = 1, maxLength = 200, description = "Required on POST; optional on PATCH.") String name,
+            @Schema(description = "Required on POST; optional on PATCH. endsAt must be after startsAt.")
+            Instant startsAt,
+            @Schema(description = "Required on POST; optional on PATCH. endsAt must be after startsAt.")
+            Instant endsAt) {
     }
 }

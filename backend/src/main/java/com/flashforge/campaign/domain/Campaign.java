@@ -101,12 +101,7 @@ public class Campaign {
 
     /** @param now the database clock */
     public EffectiveStatus effectiveStatus(Instant now) {
-        return switch (status) {
-            case DRAFT -> EffectiveStatus.DRAFT;
-            case ENDED -> EffectiveStatus.ENDED;
-            case PUBLISHED -> now.isBefore(startsAt) ? EffectiveStatus.SCHEDULED
-                    : now.isBefore(endsAt) ? EffectiveStatus.ACTIVE : EffectiveStatus.ENDED;
-        };
+        return EffectiveStatus.of(status, startsAt, endsAt, now);
     }
 
     public UUID id() {

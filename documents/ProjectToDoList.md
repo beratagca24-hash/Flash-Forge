@@ -70,8 +70,8 @@
 - [x] **BE-003 — Ortak API hata formatını kur**
   - Priority: P1 | Status: DONE (21.12.2026): `ErrorCode` kataloğu, `ApiExceptionHandler`, `ApiErrorController`; `./mvnw clean verify` başarılı | Dependencies: BE-001, BE-005
   - Kabul kriterleri: Problem Details + `code` + `correlationId`; `ApiSpecification.md` §7 hata kataloğu tek bir yerde tanımlı.
-- [ ] **BE-004 — OpenAPI/Swagger dokümantasyonunu ekle**
-  - Priority: P1 | Status: TODO | Dependencies: BE-001
+- [x] **BE-004 — OpenAPI/Swagger dokümantasyonunu ekle**
+  - Priority: P1 | Status: DONE (24.12.2026): springdoc-openapi 3.3.1 (Spring Boot 4.2.0 üzerine kurulu hat; kanıt `ProjectTechnology.md` §5). Doküman gerçek controller ve DTO'lardan `GET /v3/api-docs` (OpenAPI 3.1) ve Swagger UI `/swagger-ui.html`'de; elle yazılmış ikinci şema yok. `shared.openapi`: `session`/`csrf` security scheme'leri, her operasyonun erişim kuralı (`x-access`, gerçek security chain'den), unsafe metotlarda CSRF, zorunlu `Idempotency-Key` + `Idempotent-Replayed`, `201` + `Location`, para alanları string, ortak `Problem` şeması ve endpoint başına hata kodları (`x-error-codes`), istek gövdesi doğrulama kuralları, liste parametreleri `ListDefinition`'dan. Güvenlik sınırı: varsayılan ve `prod`'da kapalı (`404`), yalnızca `api-docs` (yerel) ve `test` profilleri açar, `prod` ile birlikte başlamaz (`ApiSpecification.md` §9). `OpenApiDocumentIT` (15 test; `RequestMappingHandlerMapping` ile iki yönlü endpoint karşılaştırması), `ProductionApiDocsIT` (5), `OpenApiConfigurationTest` (3) geçti; `./mvnw clean verify`: 313 unit + 976 integration testi, 0 hata, 0 atlanan (başlangıç: 309 + 912) | Dependencies: BE-001
   - Kabul kriterleri: API şeması yerel ortamda açılır ve endpoint DTO'ları belgelenir.
 - [x] **BE-005 — Logging ve correlation ID altyapısını kur**
   - Priority: P1 | Status: DONE (21.12.2026): `CorrelationIdFilter`, `CorrelationId` ve log deseni; `./mvnw clean verify` başarılı. Worker MDC maddesi kullanıcı onayıyla `OUT-002`, `RES-004`, `PAY-003`, `PAY-004` ve `OPS-006`'ya taşındı | Dependencies: BE-001
@@ -152,8 +152,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
     - Ürün (JPA) + inventory satırı (JDBC) aynı transaction'da ve JDBC'den önce `flush()` yapılıyor; JDBC hatasında ikisi de geri alınıyor.
     - JPA ilk kez bu görevde eklenir: `ddl-auto=validate`, `open-in-view=false`, D-08 geçer; D-01, D-02 ve D-11 JPA eklendikten sonra da geçer.
     - Admin yazma endpoint'leri yalnızca `ADMIN` rolü ve CSRF ile erişilebilir (A-04, A-05).
-- [ ] **CAT-002 — Ürün listeleme ve detay API'lerini geliştir**
-  - Priority: P1 | Status: TODO | Dependencies: CAT-001
+- [x] **CAT-002 — Ürün listeleme ve detay API'lerini geliştir**
+  - Priority: P1 | Status: DONE (24.12.2026): `GET /api/v1/products` ve `GET /api/v1/products/{productId}` (oturumsuz; `catalog.api.ProductController`, `catalog.application.ProductQueries`, `catalog.infrastructure.ProductListRepository`). Yalnızca `ACTIVE` ürünler; pasif/arşiv ürün listede yok, detayı `404 PRODUCT_NOT_FOUND`; iç stok alanı yok, `unitPrice` string. Sayfalama `size` 1–100, `sort` allowlist'i `name` (varsayılan) / `unitPrice` / `createdAt`, `q` metin filtresi (≤ 100 karakter, joker kaçışlı); sayfa + toplam REPEATABLE READ snapshot'ında iki sorgu (`ApiSpecification.md` §4.1, §4.2). `StorefrontProductIT` (25 test) ve `ListParametersTest` geçti; `./mvnw clean verify`: 313 unit + 976 integration testi, 0 hata, 0 atlanan (başlangıç: 309 + 912) | Dependencies: CAT-001
   - Kabul kriterleri: Pagination (`size` ≤ 100) ve aktif/pasif davranışı test edilmiş.
 - [x] **CAM-001 — Kampanya lifecycle kurallarını geliştir**
   - Priority: P1 | Status: DONE (22.12.2026): `DRAFT → PUBLISHED → ENDED` (+ `DRAFT → ENDED`); etkin durum DB saatinden; bitirme aynı transaction'da `CAMPAIGN_ENDED` audit kaydı yazar; ADMIN + CSRF; `./mvnw clean verify` başarılı | Dependencies: DB-003, DB-010, SEC-003, BE-002, BE-006
@@ -178,8 +178,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
     - Müşteri kimliği principal'dan alınır.
     - T3, T5 ve T7 kotayı azaltır; T4 azaltmaz.
     - Q-01 – Q-04 testleri geçer; ardından özellik etkinleştirilir.
-- [ ] **CAM-004 — Kampanya görüntüleme API'lerini geliştir** *(yeni — frontend aşaması)*
-  - Priority: P1 | Status: TODO | Dependencies: CAM-002, SEC-002
+- [x] **CAM-004 — Kampanya görüntüleme API'lerini geliştir** *(yeni — frontend aşaması)*
+  - Priority: P1 | Status: DONE (24.12.2026): `GET /api/v1/campaigns/active` (sayfalı; `sort` `endsAt` varsayılan / `startsAt` / `name`) ve `GET /api/v1/campaigns/{campaignId}` (oturumsuz; `campaign.api.CampaignController`, `campaign.application.StorefrontCampaignQueries`, `campaign.infrastructure.StorefrontCampaignRepository`). `DRAFT` hiçbir oturumla görünmez (C-05, `404 CAMPAIGN_NOT_FOUND`); etkin durum snapshot başında okunan DB saatinden (`EffectiveStatus.of`); bitmiş kampanya `200` + `ENDED`; tekliflerde `unitPrice` ve `salePrice` ayrı string, yalnızca `ACTIVE` ürünler; saklanan `status` gösterilmez; sayfa başına üç sorgu (N+1 yok) (`ApiSpecification.md` §4.3, §4.4). `StorefrontCampaignIT` (19 test), `CampaignTest`, `AdminCampaignIT` geçti; `./mvnw clean verify`: 313 unit + 976 integration testi, 0 hata, 0 atlanan (başlangıç: 309 + 912) | Dependencies: CAM-002, SEC-002
   - Kabul kriterleri: `GET /campaigns/active` ve `GET /campaigns/{campaignId}` (`ApiSpecification.md` §4.3, §4.4); `DRAFT` kampanya görünmez (C-05). Phase 2 kapsamında değildir.
 
 ## 6. Inventory ve Reservation

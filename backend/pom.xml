@@ -19,6 +19,8 @@
 
     <properties>
         <java.version>25</java.version>
+        <!-- Not managed by the Spring Boot BOM; must stay on a line built for the Spring Boot version above. -->
+        <springdoc-openapi.version>3.3.1</springdoc-openapi.version>
     </properties>
 
     <dependencies>
@@ -65,6 +67,15 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+
+        <!-- OpenAPI 3 document generated from the controllers and DTOs, and Swagger UI (BE-004). The 3.3.x line is
+             built on Spring Boot 4.2.0 (its parent POM; release notes of 3.3.1). Off by default: only the api-docs
+             and test profiles serve it (ApiSpecification.md §9). -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>${springdoc-openapi.version}</version>
         </dependency>
 
         <!-- Tests: JUnit/AssertJ/Mockito, Testcontainers with a real PostgreSQL (no H2, ProjectRules §4). -->

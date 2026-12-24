@@ -1019,6 +1019,34 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 - `CriticalQueryPlanIT` repository SQL'inin kopyasını kullanır; repository'deki bir SQL değişikliği teste elle taşınmalıdır.
 - `Architecture.md` §6.8'deki claim örneği yeni öncülü ve `event_type` filtresini göstermiyor; güncellenmesi Software Architect'e bırakıldı.
 
+## 2026-12-24 — Storefront okuma API'leri ve OpenAPI: CAT-002, CAM-004, BE-004
+
+### Görevler
+- `CAT-002` — Status: TODO → DONE
+  - Yapılan: `GET /api/v1/products` ve `GET /api/v1/products/{productId}` (`catalog.api.ProductController`, `catalog.application.ProductQueries`, `catalog.infrastructure.ProductListRepository`). Yalnızca `ACTIVE` ürünler; liste §6 sayfalaması (`size` ≤ 100), `sort` allowlist'i (`name` varsayılan, `unitPrice`, `createdAt`), `q` metin filtresi; sayfa + toplam salt okunur REPEATABLE READ snapshot'ında iki sorgu. `ListParameters.text` eklendi.
+  - Doğrulama: `StorefrontProductIT` (25 test: aktif/pasif/arşiv görünürlüğü, pasifleştirme ve yeniden aktifleştirme, sayfalama, 100'lük sayfa ve `size=101`, sıralama, `q` ve joker kaçışı, allowlist `400`, detay alanları, pasif/arşiv/bilinmeyen `404`, UUID olmayan ID `400`, oturumlu müşteri), `ListParametersTest`.
+- `CAM-004` — Status: TODO → DONE
+  - Yapılan: `GET /api/v1/campaigns/active` ve `GET /api/v1/campaigns/{campaignId}` (`campaign.api.CampaignController`, `campaign.application.StorefrontCampaignQueries`, `campaign.infrastructure.StorefrontCampaignRepository`). Etkin durum kuralı `EffectiveStatus.of`'a taşındı (`Campaign.effectiveStatus` onu çağırır; davranış aynı). Ürün bilgisi catalog modülünün yeni `ProductCatalog.visibleListings` arayüzünden.
+  - Doğrulama: `StorefrontCampaignIT` (19 test: C-05 anonim/müşteri/Admin için `404 CAMPAIGN_NOT_FOUND`, aktif liste yalnızca yayında ve aralıkta olanlar, `unitPrice`/`salePrice` ayrı string, pasif ürün teklifinin gizlenmesi, sayfalama/sıralama/allowlist, detayda `SCHEDULED`/`ACTIVE`/`ENDED`, bitmiş kampanyanın teklifleri, DB saatinde başlama ve bitiş (Awaitility), Admin publish/end akışının storefront'a yansıması), `CampaignTest`, `AdminCampaignIT`.
+- `BE-004` — Status: TODO → DONE
+  - Yapılan: springdoc-openapi 3.3.1 (`ProjectTechnology.md` §3, §5). `shared.openapi`: `OpenApiConfiguration`, `AccessDocumentation` (erişim kuralı gerçek security chain'e sorulur), `HandlerDocumentation` (`operationId`, liste parametreleri, hata kodları, `201` + `Location`, `Idempotency-Key`), `ProblemResponses`, `@ApiErrors`, `@ApiCreated`, `@ListQuery`. Controller'lara bu notasyonlar, istek DTO'larına `@Schema` doğrulama kuralları eklendi; aynı adlı iç DTO'lara ayrı şema adı verildi (`ReservationItem`, `OrderItem`, `StorefrontCampaignOffer`).
+  - Doğrulama: `OpenApiDocumentIT` (15 test; `RequestMappingHandlerMapping` ile iki yönlü endpoint karşılaştırması dahil), `ProductionApiDocsIT` (5 test, `prod` profilinde `404`), `OpenApiConfigurationTest`.
+- `SecurityIT.catalogReadsNeedNoSession` güncellendi: endpoint'ler yokken anonim isteğin `401` değil `404 RESOURCE_NOT_FOUND` aldığını doğruluyordu; artık var oldukları için anonim liste `200`, bilinmeyen ürün/kampanya `404 PRODUCT_NOT_FOUND` / `CAMPAIGN_NOT_FOUND` (hâlâ `401` değil) doğrulanıyor.
+- Tam doğrulama: `./mvnw clean verify` — 313 unit + 976 integration testi, 0 hata, 0 atlanan (başlangıç: 309 + 912); `SecurityIT` düzeltmesinden önceki koşuda 1 hata (aşağıda).
+
+### Kararlar
+- **Storefront görünürlüğü:** Müşteri yalnızca `ACTIVE` ürünü görür; pasif/arşiv ürün listede yoktur, detayı ve kampanya teklifi `404`/gizlidir (rezerve edilemedikleri için, `Architecture.md` §6.11). Bitmiş kampanya detayı `200` + `ENDED` ile tekliflerini gösterir; rezervasyon kurallarında değişiklik yok.
+- **Aktif kampanya listesi sayfalıdır** (§1 "liste endpoint'leri sayfalama kullanır"); varsayılan sıra `endsAt,asc`. Aktiflik, snapshot başında bir kez okunan DB saatiyle karşılaştırılır (OPS-005 overdue listesiyle aynı yöntem; ADR-009).
+- **Modül sınırı:** Storefront okumaları tablonun sahibi modüldedir (catalog, campaign); campaign ürün bilgisini yalnızca `ProductCatalog` üzerinden alır. Bir sayfa için kampanya + teklif + ürün = üç sorgu (N+1 yok).
+- **OpenAPI güvenlik sınırı:** Varsayılan ve `prod` yapılandırmasında kapalı (`404`); yalnızca `api-docs` (yerel) ve `test` profilleri açar; `prod` ile birlikte açılırsa uygulama başlamaz. ADMIN'e bağlamak yerine bu seçildi: Swagger UI'ı açmak için önce giriş gerektirmez ve production'da yüzey hiç oluşmaz. Actuator kuralları değişmedi.
+- **Drift'e karşı:** Erişim kuralları `WebInvocationPrivilegeEvaluator` ile security chain'den, `sort` izinli değerleri `ListDefinition`'dan okunur; elle yazılmış ikinci şema yoktur.
+
+### Sınırlar
+- `api-docs` profiliyle uygulama yerelde ayrıca başlatılmadı; aynı springdoc ayarları `test` profilinde `OpenApiDocumentIT` ve Swagger UI testiyle doğrulandı (fark: Swagger UI'ın CSRF ayarı).
+- Yanıt DTO'larında hangi alanların `null` olabileceği şemada işaretlenmedi; `ApiSpecification.md`'deki açıklamalar geçerli.
+- `q` araması index'siz `ILIKE`'tır; katalog büyürse ölçülüp `pg_trgm` değerlendirilir.
+- `Location` header'ı `POST /admin/campaigns` için `/api/v1/admin/campaigns/{id}` gösterir; bu yol için `GET` endpoint'i yoktur (CAM-001'den beri, bu görevlerde değiştirilmedi).
+
 ---
 
 ## Yeni kayıt şablonu

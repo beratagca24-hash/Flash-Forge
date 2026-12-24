@@ -14,8 +14,17 @@ import com.flashforge.outbox.application.AdminEventQueries;
 import com.flashforge.outbox.application.AdminEventView;
 import com.flashforge.outbox.application.OutboxReplay;
 import com.flashforge.outbox.application.OutboxReplay.ReplayedEvent;
+import com.flashforge.outbox.domain.AggregateType;
+import com.flashforge.outbox.domain.OutboxEventStatus;
+import com.flashforge.shared.error.ErrorCode;
+import com.flashforge.shared.openapi.ApiErrors;
+import com.flashforge.shared.openapi.ListQuery;
 import com.flashforge.shared.query.PageView;
 import com.flashforge.shared.transaction.TransientDbRetryExecutor;
+
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Outbox endpoints of the admin API ({@code ApiSpecification.md} §5). {@code /api/v1/admin/**} requires the
@@ -40,6 +49,16 @@ class AdminOutboxEventController {
      * {@code status}, {@code eventType}, {@code aggregateType}, {@code aggregateId} and a creation time range.
      */
     @GetMapping
+    @ListQuery(definedBy = AdminEventQueries.class)
+    @Parameter(name = "status", in = ParameterIn.QUERY, schema = @Schema(implementation = OutboxEventStatus.class))
+    @Parameter(name = "eventType", in = ParameterIn.QUERY, description = "The catalog name of the event "
+            + "(Architecture.md §6.9), e.g. InventoryAdjusted.", schema = @Schema(type = "string"))
+    @Parameter(name = "aggregateType", in = ParameterIn.QUERY, schema = @Schema(implementation = AggregateType.class))
+    @Parameter(name = "aggregateId", in = ParameterIn.QUERY, schema = @Schema(type = "string", format = "uuid"))
+    @Parameter(name = "createdFrom", in = ParameterIn.QUERY, description = "Inclusive.",
+            schema = @Schema(type = "string", format = "date-time"))
+    @Parameter(name = "createdTo", in = ParameterIn.QUERY, description = "Exclusive; not before createdFrom.",
+            schema = @Schema(type = "string", format = "date-time"))
     PageView<AdminEventView> list(@RequestParam MultiValueMap<String, String> query) {
         return queries.list(query);
     }
@@ -50,6 +69,7 @@ class AdminOutboxEventController {
      * replay is refused, it never runs the event twice.
      */
     @PostMapping("/{eventId}/replay")
+    @ApiErrors({ErrorCode.EVENT_NOT_FOUND, ErrorCode.EVENT_NOT_REPLAYABLE})
     ReplayedEvent replay(@PathVariable UUID eventId) {
         return retryExecutor.call(() -> replay.replay(eventId));
     }

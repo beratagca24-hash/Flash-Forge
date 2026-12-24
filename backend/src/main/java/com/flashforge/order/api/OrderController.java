@@ -16,9 +16,14 @@ import com.flashforge.order.application.OrderCreation;
 import com.flashforge.order.application.OrderDetailsView;
 import com.flashforge.order.application.OrderQueries;
 import com.flashforge.order.application.OrderView;
+import com.flashforge.shared.error.ErrorCode;
 import com.flashforge.shared.idempotency.IdempotencyKey;
 import com.flashforge.shared.idempotency.IdempotentResult;
+import com.flashforge.shared.openapi.ApiCreated;
+import com.flashforge.shared.openapi.ApiErrors;
 import com.flashforge.shared.transaction.TransientDbRetryExecutor;
+
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * {@code POST /orders} ({@code ApiSpecification.md} §4.7): session, CSRF and {@code Idempotency-Key}.
@@ -46,6 +51,8 @@ class OrderController {
      * built again from the order ID in the body (ADR-007 §7).
      */
     @PostMapping
+    @ApiCreated(location = "/api/v1/orders/{orderId}")
+    @ApiErrors({ErrorCode.RESERVATION_NOT_FOUND, ErrorCode.RESERVATION_EXPIRED, ErrorCode.RESERVATION_NOT_ACTIVE})
     ResponseEntity<OrderView> create(
             @RequestHeader(name = IdempotencyKey.HEADER, required = false) String idempotencyKey,
             @RequestBody CreateOrderRequest request) {
@@ -65,10 +72,12 @@ class OrderController {
      * {@code 404 ORDER_NOT_FOUND}, exactly like an unknown one.
      */
     @GetMapping("/{orderId}")
+    @ApiErrors(ErrorCode.ORDER_NOT_FOUND)
     OrderDetailsView get(@PathVariable UUID orderId) {
         return queries.find(orderId);
     }
 
-    record CreateOrderRequest(UUID reservationId) {
+    record CreateOrderRequest(@Schema(requiredMode = Schema.RequiredMode.REQUIRED,
+            description = "An ACTIVE reservation of the logged-in customer.") UUID reservationId) {
     }
 }

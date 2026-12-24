@@ -25,6 +25,10 @@ import org.springframework.web.bind.annotation.RestController;
 import com.flashforge.identity.application.AuthenticatedUser;
 import com.flashforge.identity.application.CurrentUser;
 import com.flashforge.identity.domain.InvalidCredentialsException;
+import com.flashforge.shared.error.ErrorCode;
+import com.flashforge.shared.openapi.ApiErrors;
+
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -57,6 +61,7 @@ class AuthController {
     }
 
     @PostMapping("/login")
+    @ApiErrors(ErrorCode.INVALID_CREDENTIALS)
     UserResponse login(@RequestBody LoginRequest login, HttpServletRequest request, HttpServletResponse response) {
         Authentication authentication = authenticate(login);
         // New session ID (no fixation) and new CSRF token, then keep the context in that session.
@@ -98,7 +103,8 @@ class AuthController {
         }
     }
 
-    record LoginRequest(String email, String password) {
+    record LoginRequest(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minLength = 1) String email,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minLength = 1, format = "password") String password) {
 
         @Override
         public String toString() {
@@ -106,7 +112,8 @@ class AuthController {
         }
     }
 
-    record UserResponse(UUID id, String email, String displayName, String role) {
+    record UserResponse(UUID id, String email, String displayName,
+            @Schema(allowableValues = {"CUSTOMER", "ADMIN"}) String role) {
 
         static UserResponse of(AuthenticatedUser user) {
             return new UserResponse(user.id(), user.email(), user.displayName(), user.role().name());

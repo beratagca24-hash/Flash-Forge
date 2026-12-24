@@ -152,6 +152,21 @@ logging:
     # Puts the correlation ID from the MDC on every log line; empty outside a request (BE-005).
     correlation: "[%X{correlationId:-}] "
 
+# OpenAPI document (/v3/api-docs) and Swagger UI (/swagger-ui.html), generated from the controllers and DTOs
+# (BE-004, ApiSpecification.md §9). Off by default and in production: only the "api-docs" profile (local work) and
+# the "test" profile serve them; the application refuses to start with "api-docs" and "prod" together.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+  # Only the application's API; the actuator and the error page are not part of the contract.
+  paths-to-match: /api/**
+  # Error responses come from the documented error catalog (OpenApiConfiguration), not from the exception handlers.
+  override-with-generic-response: false
+  default-produces-media-type: application/json
+  writer-with-order-by-keys: true
+
 management:
   endpoints:
     web:

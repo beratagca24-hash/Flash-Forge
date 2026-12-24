@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -95,8 +96,11 @@ class SecurityIT extends PostgresIntegrationTest {
 
     @Test
     void catalogReadsNeedNoSession() throws Exception {
-        assertProblem(send(request("/api/v1/products")), 404, "RESOURCE_NOT_FOUND");
-        assertProblem(send(request("/api/v1/campaigns/active")), 404, "RESOURCE_NOT_FOUND");
+        // The storefront reads exist since CAT-002 and CAM-004: an anonymous caller is served, never asked to log in.
+        assertThat(send(request("/api/v1/products")).statusCode()).isEqualTo(200);
+        assertThat(send(request("/api/v1/campaigns/active")).statusCode()).isEqualTo(200);
+        assertProblem(send(request("/api/v1/products/" + UUID.randomUUID())), 404, "PRODUCT_NOT_FOUND");
+        assertProblem(send(request("/api/v1/campaigns/" + UUID.randomUUID())), 404, "CAMPAIGN_NOT_FOUND");
     }
 
     /** Health is public; the rest of the actuator is ADMIN-only (OPS-002), and only metrics exists there. */

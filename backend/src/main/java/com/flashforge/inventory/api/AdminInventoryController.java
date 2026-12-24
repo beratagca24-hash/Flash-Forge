@@ -17,10 +17,17 @@ import com.flashforge.inventory.application.InventoryAdjustment;
 import com.flashforge.inventory.application.InventoryAdjustmentView;
 import com.flashforge.inventory.application.InventoryQueries;
 import com.flashforge.inventory.application.InventoryView;
+import com.flashforge.shared.error.ErrorCode;
 import com.flashforge.shared.idempotency.IdempotencyKey;
 import com.flashforge.shared.idempotency.IdempotentResult;
+import com.flashforge.shared.openapi.ApiErrors;
+import com.flashforge.shared.openapi.ListQuery;
 import com.flashforge.shared.query.PageView;
 import com.flashforge.shared.transaction.TransientDbRetryExecutor;
+
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Inventory endpoints of the admin API ({@code ApiSpecification.md} §5): the stock list (INV-001, OPS-001) and the
@@ -44,6 +51,8 @@ class AdminInventoryController {
 
     /** {@code 200} with one page of the stock list; filter {@code productId} ({@code ApiSpecification.md} §5.5). */
     @GetMapping
+    @ListQuery(definedBy = InventoryQueries.class)
+    @Parameter(name = "productId", in = ParameterIn.QUERY, schema = @Schema(type = "string", format = "uuid"))
     PageView<InventoryView> list(@RequestParam MultiValueMap<String, String> query) {
         return queries.list(query);
     }
@@ -53,6 +62,7 @@ class AdminInventoryController {
      * true}). The Admin is the logged-in user; there is no actor field in the body.
      */
     @PostMapping("/{productId}/adjustments")
+    @ApiErrors({ErrorCode.PRODUCT_NOT_FOUND, ErrorCode.INVENTORY_ADJUSTMENT_CONFLICT})
     ResponseEntity<InventoryAdjustmentView> adjust(@PathVariable UUID productId,
             @RequestHeader(name = IdempotencyKey.HEADER, required = false) String idempotencyKey,
             @RequestBody AdjustmentBody body) {
@@ -67,6 +77,10 @@ class AdminInventoryController {
     }
 
     /** {@code delta} is a JSON integer (no {@code 1.5}, {@code "2"}); fields not listed here are ignored. */
-    record AdjustmentBody(Integer delta, String reason) {
+    record AdjustmentBody(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, format = "int32", description = "A non-zero JSON "
+                    + "integer; negative lowers on hand, never below reserved.") Integer delta,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minLength = 1, maxLength = 500,
+                    description = "Trimmed before the length check; stored in the audit log.") String reason) {
     }
 }

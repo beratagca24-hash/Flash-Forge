@@ -1,0 +1,10 @@
+# Local work only: serves the OpenAPI document (/v3/api-docs) and Swagger UI (/swagger-ui.html) (BE-004), e.g.
+# SPRING_PROFILES_ACTIVE=demo,api-docs. Both are public while this profile is on; never combine it with "prod".
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+    # Swagger UI sends the XSRF-TOKEN cookie back as X-XSRF-TOKEN, as the SPA does (ADR-012).
+    csrf:
+      enabled: true

@@ -17,9 +17,15 @@ import com.flashforge.reservation.application.ReservationCreation;
 import com.flashforge.reservation.application.ReservationQueries;
 import com.flashforge.reservation.application.ReservationView;
 import com.flashforge.reservation.domain.ReservationRequest;
+import com.flashforge.shared.error.ErrorCode;
 import com.flashforge.shared.idempotency.IdempotencyKey;
 import com.flashforge.shared.idempotency.IdempotentResult;
+import com.flashforge.shared.openapi.ApiCreated;
+import com.flashforge.shared.openapi.ApiErrors;
 import com.flashforge.shared.transaction.TransientDbRetryExecutor;
+
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * {@code POST /reservations} ({@code ApiSpecification.md} §4.5): session, CSRF and {@code Idempotency-Key}.
@@ -45,6 +51,9 @@ class ReservationController {
      * built again from the reservation ID in the body (ADR-007 §7).
      */
     @PostMapping
+    @ApiCreated(location = "/api/v1/reservations/{reservationId}")
+    @ApiErrors({ErrorCode.CAMPAIGN_NOT_FOUND, ErrorCode.PRODUCT_NOT_FOUND, ErrorCode.CAMPAIGN_NOT_ACTIVE,
+            ErrorCode.PRODUCT_NOT_IN_CAMPAIGN, ErrorCode.CUSTOMER_LIMIT_EXCEEDED, ErrorCode.INSUFFICIENT_STOCK})
     ResponseEntity<ReservationView> create(
             @RequestHeader(name = IdempotencyKey.HEADER, required = false) String idempotencyKey,
             @RequestBody CreateReservationRequest request) {
@@ -69,14 +78,21 @@ class ReservationController {
      * {@code 404 RESERVATION_NOT_FOUND}, exactly like an unknown one.
      */
     @GetMapping("/{reservationId}")
+    @ApiErrors(ErrorCode.RESERVATION_NOT_FOUND)
     ReservationView get(@PathVariable UUID reservationId) {
         return queries.find(reservationId);
     }
 
     /** There is no {@code customerId}: the customer is the logged-in user; such a field is ignored. */
-    record CreateReservationRequest(UUID campaignId, List<ItemRequest> items) {
+    record CreateReservationRequest(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "No sale without a campaign.")
+            UUID campaignId,
+            @ArraySchema(minItems = 1, maxItems = 1, arraySchema = @Schema(requiredMode = Schema.RequiredMode.REQUIRED,
+                    description = "Exactly one product per reservation (MVP).")) List<ItemRequest> items) {
     }
 
-    record ItemRequest(UUID productId, Integer quantity) {
+    record ItemRequest(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID productId,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1", description = "A JSON integer from 1 "
+                    + "to flashforge.reservation.max-quantity (5 by default).") Integer quantity) {
     }
 }
