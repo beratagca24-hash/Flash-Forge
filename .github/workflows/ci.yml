@@ -11,9 +11,11 @@ on:
 permissions:
   contents: read
 
+# Every push to main keeps its own result (no cancelled marks on commits); only an outdated pull request
+# run is cancelled when the pull request is updated.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:
