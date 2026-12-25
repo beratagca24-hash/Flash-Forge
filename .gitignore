@@ -18,3 +18,6 @@ Thumbs.db
 
 # Local Claude Code settings
 .claude/settings.local.json
+
+# Benchmark output (TEST-008); the measured baseline is documented in documents/PerformanceBaseline.md
+tests/performance/results/

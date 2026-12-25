@@ -1,0 +1,72 @@
+# Isolated benchmark stack (TEST-008). Always run it under its own project name, so that it shares nothing
+# (containers, network, volumes) with the development stack of compose.yaml:
+#   docker compose -p flashforge-perf -f tests/performance/compose.perf.yaml ...
+# tests/performance/run.sh does this and tears the stack down with `down -v` at the end.
+# The database password is generated per run by run.sh and never written to a file.
+name: flashforge-perf
+
+services:
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: flashforge
+      POSTGRES_USER: flashforge
+      POSTGRES_PASSWORD: ${PERF_DB_PASSWORD:?PERF_DB_PASSWORD must be set (run.sh generates it)}
+    # Same connection limit as the development database (ADR-011 budget: 26 per application instance).
+    command: ["postgres", "-c", "max_connections=50"]
+    # Not published: the run script reaches it with `docker compose exec`.
+    volumes:
+      - perf-postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flashforge -d flashforge"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  app:
+    image: ${PERF_APP_IMAGE:-flashforge-perf:local}
+    build:
+      context: ../..
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      FLASHFORGE_DB_HOST: postgres
+      FLASHFORGE_DB_PORT: 5432
+      FLASHFORGE_DB_NAME: flashforge
+      FLASHFORGE_DB_USERNAME: flashforge
+      FLASHFORGE_DB_PASSWORD: ${PERF_DB_PASSWORD:?PERF_DB_PASSWORD must be set (run.sh generates it)}
+      # The scrape listener (ADR-013) on the perf network only; k6 samples the pools from it.
+      FLASHFORGE_METRICS_SCRAPE_ADDRESS: 0.0.0.0
+      # No trace export (no collector in this stack); sampling stays at the application default.
+      FLASHFORGE_TRACING_EXPORT_ENABLED: "false"
+      # Reservation TTL (default 10m). run.sh shortens it for the sustained scenario only, so that the expiry
+      # worker runs under load; the value is printed in the run summary.
+      FLASHFORGE_RESERVATION_TTL: ${PERF_RESERVATION_TTL:-10m}
+    ports:
+      # Loopback only, and a port that does not clash with the development stack (8080).
+      - "127.0.0.1:${PERF_APP_PORT:-18080}:8080"
+    expose:
+      - "8081"
+    healthcheck:
+      # The runtime image has no curl or wget; bash can open a TCP connection on its own.
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+      start_period: 10s
+
+  # Load generator; started with `docker compose run --rm k6 ...` (profile keeps it out of `up`).
+  k6:
+    profiles: ["k6"]
+    image: grafana/k6:2.4.0
+    working_dir: /scripts
+    volumes:
+      - ./k6:/scripts:ro
+      - ./results:/results
+    environment:
+      BASE_URL: http://app:8080
+      METRICS_URL: http://app:8081/actuator/prometheus
+
+volumes:
+  perf-postgres-data:

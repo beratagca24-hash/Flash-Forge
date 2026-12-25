@@ -1092,6 +1092,34 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 - Gerçek ortamda mutabakat span'i üretilmedi (`UNKNOWN` ödeme oluşmadı); `ReconciliationIT` ve birim testleri kapsıyor.
 - **Açık iş:** Doğrulama mevcut `flashforge-postgres-data` volume'üne demo profiliyle yazdı: iki demo hesabı (parolaları geçici, bilinmiyor), bir ürün, bir kampanya, iki rezervasyon, bir sipariş ve ilgili olay/audit/idempotency satırları (hepsi 24.12.2026 18:26–18:29 UTC). Temizlik komutu auto mode tarafından engellendi; proje sahibinin onayı bekleniyor. Temizlenmezse `demo` profili bu hesapları olduğu gibi bırakır (`ON CONFLICT DO NOTHING`) ve `.env`'deki demo parolalarıyla giriş yapılamaz.
 
+---
+
+## 2026-12-25 — TEST-008: k6 benchmark senaryoları ve ilk performans baseline'ı
+
+### Görevler
+- `TEST-008` — Status: TODO → DONE
+  - Yapılan: `tests/performance/` — `compose.perf.yaml` (ayrı Compose projesi `flashforge-perf`: kendi `postgres:18.7` container'ı ve volume'u, uygulama imajı depo `Dockerfile`'ından, portlar yalnızca `127.0.0.1:18080`, scrape dinleyicisi yalnızca perf ağında), `k6/flashforge.js` (baseline, ramp-up, spike, sustained ve warm-up; rezervasyon sonuçlarının sınıflandırılması, `503` sonrası aynı anahtarla retry, %5 replay kontrolü, saniyede 4 havuz örneği, sayaç farkları), `run.sh` (yığını kurar, her koşu için rastgele parolalarla 3.000 müşteri + Admin seed eder, warm-up, senaryo, `pg_stat_database` farkı, `pg_stat_activity` ve `docker stats` örnekleri, invariant kontrolü, `down -v`), `sql/` (seed, invariant'lar, rapor), README. Sonuçlar `tests/performance/results/` (git dışında). `.github/workflows/benchmark.yml`: yalnızca `workflow_dispatch`, secret yok. Rapor: `documents/PerformanceBaseline.md`; README, `documents/README.md` ve `TestingStrategy.md` §7'ye bağlantı.
+  - Doğrulama (gerçek koşular, commit `b1133f1` imajı): baseline `20261224-221954` (10 it/sn × 2 dk; 41 istek/sn, rezervasyon p50/p95/p99 19/31/38 ms), ramp-up `20261225-104024` (25 → 400 it/sn; en yüksek ~577 istek/sn ve ~132 rezervasyon/sn, 100 it/sn'de rezervasyon p95 537 ms, 200 it/sn'de 2,7 sn; 20.301 iterasyon başlatılamadı), spike `20261225-110715` (2.000 farklı müşteri aynı anda, 500 stok: 500 `201`, 1.500 `INSUFFICIENT_STOCK`, burst 6,8 sn, rezervasyon p50 6,1 sn), sustained `20261225-111023` (50 it/sn × 5 dk, TTL 1 dk; 204 istek/sn, rezervasyon p95 48 ms, 9.058 expiry). Dört senaryoda `503` 0, havuz timeout 0, transient retry 0, deadlock 0, beklenmeyen durum kodu 0, replay uyuşmazlığı 0, uygulama logunda `ERROR`/`WARN` yok. Her koşudan sonra overselling, invariant 5 ve 6, müşteri limiti, idempotency (rezervasyon başına tek kayıt), outbox (rezervasyon/expiry başına tek olay) ve k6 `201` sayısı = DB kontrolleri geçti. `run.sh` shellcheck ve `benchmark.yml` actionlint temiz.
+
+### Kararlar
+- Sayısal hedef yok (PL-005 `TODO`); sonuçlar baseline olarak kaydedildi, k6 eşikleri yalnızca sözleşme kontrolüdür (beklenmeyen durum kodu, replay uyuşmazlığı, giriş hatası).
+- Her senaryo boş bir perf veritabanıyla başlar ve 30 sn'lik ayrı bir warm-up kampanyasından sonra ölçülür; geliştirme yığını ve `.env` kullanılmaz.
+- Hesaplar SQL ile seed edildi (pgcrypto yalnızca bcrypt hash'i için kurulup kaldırılır); ürün, stok, kampanya ve teklifler gerçek Admin API'siyle oluşturulur.
+- Sustained'da rezervasyon TTL'i 1 dk'ya indirildi (yalnızca perf yığınında, ortam değişkeniyle) ki expiry worker'ı yük altında çalışsın. Sustained hızı (50 it/sn), ramp-up'ta gecikmenin düz kaldığı son basamaktır.
+- Örnekler arasında 15 sn'den büyük boşluk koşuyu geçersiz sayar. İlk spike denemesinde (10:57) Docker VM'i ~6 dk durdu (boşluk 368 sn); o koşu atılıp tekrarlandı. 24.12.2026 akşamı ramp-up koşusu makine kapandığı için başlarken kesildi ve 25.12.2026'da baştan koşuldu.
+
+### Engeller ve riskler
+- Darboğaz sıcak `inventory` satırındaki kilit sırasıdır (CPU değil): 100 it/sn'den itibaren HTTP havuzu dolu, PostgreSQL'de 16–18 bağlantı satır kilidi bekliyor; okumalar da aynı havuzu kullandığı için saniyelere çıkıyor.
+- `503 SERVICE_BUSY` oluşmadı çünkü Tomcat'in 200 thread'i havuz kuyruğunu 180'de sınırlıyor; aşırı yük `503` yerine gecikme olarak görünüyor. En uzun acquire (2,46 sn) 3 sn zaman aşımına yakın.
+- Outbox dispatcher tepe yükte ve sustained'da olay üretiminin gerisinde kalıyor (sustained sonrası 2.413 açık olay, en eskisi 49 sn).
+- Ölçümler tek dizüstü bilgisayarda (k6 + uygulama + DB aynı makinede) ve tek koşudur; sipariş/ödeme yüklenmedi.
+- `benchmark.yml` GitHub Actions'ta henüz koşulmadı.
+
+### Sonraki adımlar
+- PL-005: hedefler bu baseline ile yazılabilir. DOC-003, TEST-009 ile birlikte. ADV-001 için ölçülmüş darboğaz artık mevcut (`PerformanceBaseline.md` §6). Havuz/Tomcat/outbox ayarları ve §13 alarm eşikleri proje sahibinin kararıyla gözden geçirilir.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

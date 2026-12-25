@@ -58,7 +58,7 @@ FlashForge eğitim ve portfolyo amaçlıdır: ödeme simüle edilir; gerçek par
 - 🚦 **Ayrı bağlantı havuzları ve sınırlı retry** — HTTP (20), worker (4) ve simülatör (2) havuzları kendi kilit ve sorgu zaman aşımlarıyla çalışır; deadlock ve kilit zaman aşımı en fazla 3 denemeyle tekrarlanır, yük altında `503 SERVICE_BUSY` döner.
 - ❤️ **Dar tutulan operasyon yüzeyi** — Actuator'da yalnızca `health` açıktır ve ayrıntı göstermez; bu davranış testle doğrulanır.
 
-> 1.000 istek testi bir **doğruluk testidir**, performans ölçümü değildir. Henüz benchmark yapılmamıştır.
+> 1.000 istek testi bir **doğruluk testidir**, performans ölçümü değildir. İlk k6 benchmark baseline'ı (tek dizüstü bilgisayar, hedef değil ölçüm): [`documents/PerformanceBaseline.md`](documents/PerformanceBaseline.md); senaryolar [`tests/performance/`](tests/performance/).
 
 ---
 
@@ -185,6 +185,7 @@ Flash-Forge/
 │   ├── FrontendArchitecture.md               # Planlanan frontend mimarisi
 │   └── TestingStrategy.md                    # Test stratejisi
 ├── infrastructure/observability/            # Prometheus (kurallar), Grafana (provisioning, dashboard), Tempo
+├── tests/performance/                        # k6 benchmark senaryoları, izole perf yığını ve invariant kontrolleri
 ├── .dockerignore                             # İmaj build bağlamına girecek dosyalar
 ├── .env.example                              # Ortam değişkeni şablonu
 ├── .gitattributes                            # Satır sonu kuralları
@@ -280,6 +281,16 @@ docker compose --profile app --profile observability down
 | Tempo | http://localhost:3200 | Trace'ler Grafana'da *Explore → Tempo* ile aranır |
 
 Bütün portlar yalnızca `127.0.0.1`'e bağlıdır. Prometheus uygulamayı Compose ağı üzerinden ayrı bir scrape portundan (`8081`) okur; bu port host'a açılmaz. `8080` üzerindeki `/actuator/prometheus` yalnızca Admin oturumuyla açılır. Backend'i container dışında çalıştırırken trace göndermek için `.env`'e `FLASHFORGE_TRACING_EXPORT_ENABLED=true` ekleyin (Tempo'nun `127.0.0.1:4318` portu açıktır). Log satırları correlation ID'nin yanında `[traceId,spanId]` taşır. Yalnızca `--profile app` ile çalışırken trace export'u başarısız olur ve log'a hata yazılır; uygulama çalışmaya devam eder. Bunu kapatmak için `.env`'e `FLASHFORGE_TRACING_EXPORT_ENABLED=false` ekleyin. Tasarım: [ADR-013](documents/ADR/ADR-013-observability-scrape-listener-and-tracing.md).
+
+### 9. Yük testleri (isteğe bağlı)
+
+k6 senaryoları (baseline, ramp-up, spike, sustained) kendi izole Compose projesinde (`flashforge-perf`) çalışır; geliştirme veritabanına ve `.env`'e dokunmaz, parolaları her koşu için üretir ve sonunda yığını `down -v` ile kaldırır. Bash gerekir (Windows'ta Git Bash); k6 container olarak gelir.
+
+```bash
+bash tests/performance/run.sh baseline    # veya rampup, spike, sustained, all
+```
+
+Ayrıntılar: [`tests/performance/README.md`](tests/performance/README.md). Ölçülen ilk sonuçlar: [`documents/PerformanceBaseline.md`](documents/PerformanceBaseline.md).
 
 ---
 

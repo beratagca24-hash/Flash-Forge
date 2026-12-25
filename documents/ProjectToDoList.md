@@ -376,8 +376,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 - [ ] **TEST-007 — Playwright E2E ana akışlarını ekle**
   - Priority: P1 | Status: TODO | Dependencies: FE-004, FE-005
   - Kabul kriterleri: Müşteri giriş + satın alma ve admin görüntüleme senaryoları geçer.
-- [ ] **TEST-008 — k6 benchmark senaryolarını oluştur**
-  - Priority: P1 | Status: TODO | Dependencies: TEST-003
+- [x] **TEST-008 — k6 benchmark senaryolarını oluştur**
+  - Priority: P1 | Status: DONE (25.12.2026): `tests/performance/` — k6 (`grafana/k6:2.4.0`) senaryoları, izole `flashforge-perf` Compose projesi (ayrı PostgreSQL ve volume, app `127.0.0.1:18080`), her koşu için üretilen parolalarla 3.000 müşteri seed'i, havuz örnekleme (scrape dinleyicisi), `pg_stat_*` ve `docker stats` örnekleri, invariant SQL'i ve sonda `down -v`; tek komut `bash tests/performance/run.sh <senaryo>`. Dört senaryo gerçekten koşuldu (`PerformanceBaseline.md`): baseline 41 istek/sn, rezervasyon p95 31 ms; ramp-up en yüksek ~577 istek/sn (~132 rezervasyon/sn), gecikme 100 it/sn basamağında kırılıyor; spike 2.000 müşteri / 500 stok → 500 `201` + 1.500 `INSUFFICIENT_STOCK`, burst 6,8 sn; sustained 50 it/sn × 5 dk, 204 istek/sn, rezervasyon p95 48 ms. Dört senaryoda `503` = 0, havuz timeout = 0, deadlock = 0; HTTP havuzu ramp-up ve spike'ta dolu (20 aktif, 180 bekleyen, en uzun acquire 2,46 sn < 3 sn). Bütün invariant'lar (overselling, invariant 5/6, idempotency, outbox, k6 `201` = DB) geçti. Darboğaz: sıcak `inventory` satırı üzerindeki kilit sırası; sayısal hedef yok (PL-005), sonuçlar baseline'dır. Elle tetiklenen `benchmark.yml` (`workflow_dispatch`) eklendi, GitHub'da henüz koşulmadı | Dependencies: TEST-003
   - Kabul kriterleri: Baseline, ramp-up, spike ve sustained load raporlanır; havuz ve `503` ölçümleri dahil.
 - [ ] **TEST-009 — Chaos ve fault injection senaryolarını tamamla**
   - Priority: P1 | Status: TODO | Dependencies: TEST-005, PAY-003, PAY-004

@@ -19,6 +19,7 @@ Bu klasör FlashForge projesinin kapsamını, teknoloji seçimlerini, mimarisini
 | `DatabaseDesign.md` | Mantıksal veri modeli, tablolar, ilişkiler ve kısıtlar |
 | `ApiSpecification.md` | REST endpoint taslağı, payload ve hata sözleşmeleri |
 | `TestingStrategy.md` | Test piramidi, kritik senaryolar ve kalite kapıları |
+| `PerformanceBaseline.md` | k6 benchmark ortamı, ölçülen baseline sonuçları ve darboğazlar (TEST-008) |
 | `FrontendArchitecture.md` | Storefront ve Admin Dashboard frontend mimarisi |
 | `Design/` | Sağlanan görsel referanslar ve tasarım token'ları |
 | `ADR/` | Önemli mimari karar kayıtları |
