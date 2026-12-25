@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Future;
 
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -23,6 +24,7 @@ import com.flashforge.payment.application.ReconciliationResult;
 import com.flashforge.payment.domain.PaymentAttemptStatus;
 import com.flashforge.paymentsimulator.PaymentSimulator.Scenario;
 import com.flashforge.support.InvariantAssertions.StockSnapshot;
+import com.flashforge.support.Repetitions;
 import com.flashforge.support.WorkerThread;
 
 /**
@@ -39,7 +41,7 @@ class ReconciliationLeaseIT extends ReconciliationTestSupport {
      * R-10: A queries ({@code PENDING}) and is held before its R1; its lease expires; B claims the attempt. A's R1
      * ({@code locked_by = A}) changes no row: nothing of A is written, the loss is counted, B keeps its lease.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void r10AnOldOwnersLateRescheduleChangesNothing() {
         PendingOrder order = unknownOrder(1, false);
         providerDecides(order, Scenario.HOLD);
@@ -75,7 +77,7 @@ class ReconciliationLeaseIT extends ReconciliationTestSupport {
      * transaction writes nothing: the attempt stays {@code SUCCEEDED}, the order {@code CONFIRMED}, one
      * {@code PaymentSucceeded}, no {@code PaymentFailed}, the stock sold once; the loss is counted.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void r15AnOldOwnersLateOutcomeIsDiscarded() {
         PendingOrder order = unknownOrder(2, false);
         providerDecides(order, Scenario.SUCCEED);
@@ -111,7 +113,7 @@ class ReconciliationLeaseIT extends ReconciliationTestSupport {
      * R-16 (a): A claims; its lease expires; B claims; A's renewal before its call changes no row: A makes no call at
      * all, and B's token and {@code locked_until} are unchanged.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void r16aARenewalWithALostTokenMakesNoCall() {
         PendingOrder order = unknownOrder(1, false);
         SpyGateway gatewayOfA = new SpyGateway(gateway);
@@ -136,7 +138,7 @@ class ReconciliationLeaseIT extends ReconciliationTestSupport {
      * R-16 (b): A claims; its lease expires and nobody claims; A's renewal changes no row all the same (an expired
      * lease is never revived): no call. The attempt is open for the next claim, which reconciles it.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void r16bARenewalOfAnExpiredLeaseMakesNoCallAndTheNextClaimReconciles() {
         PendingOrder order = unknownOrder(1, false);
         providerDecides(order, Scenario.SUCCEED);
@@ -160,7 +162,7 @@ class ReconciliationLeaseIT extends ReconciliationTestSupport {
      * attempt with a new token and new {@code locked_at} / {@code locked_until}; A's token is valid for no write any
      * more: renewal, R1 and every terminal transition change no row.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void r17AnExpiredLeaseIsTakenOverAndTheOldTokenIsDeadEverywhere() {
         PendingOrder order = unknownOrder(1, false);
         ClaimedAttempt claimOfA = claimAttempt(applicationReconciler);

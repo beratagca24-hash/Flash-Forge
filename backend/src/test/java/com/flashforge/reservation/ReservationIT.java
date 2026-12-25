@@ -11,19 +11,24 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 
 import com.flashforge.support.ApiClient;
 import com.flashforge.support.PostgresIntegrationTest;
+import com.flashforge.support.Repetitions;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -236,7 +241,7 @@ class ReservationIT extends PostgresIntegrationTest {
      * again, {@code Idempotent-Replayed: true}, one reservation. Field order, whitespace and ignored fields do not
      * change the request hash.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void i01TheSameRequestAgainIsReplayed() {
         HttpResponse<String> first = reserve("key-i01", body(campaignId, productId, "2"));
         String reordered = "{ \"items\" : [ { \"quantity\" : 2, \"productId\" : \"" + productId + "\" } ],"
@@ -321,12 +326,18 @@ class ReservationIT extends PostgresIntegrationTest {
         invariantAssertions.assertEveryReservationHasExactlyOneCreatedEvent();
     }
 
+    /** The writes O-02 makes fail, each {@link Repetitions#CHAOS} times (TEST-009). */
+    static Stream<Arguments> o02FailingWrites() {
+        return Repetitions.times(Repetitions.CHAOS, Arguments.of("BEFORE INSERT ON outbox_events"),
+                Arguments.of("BEFORE UPDATE ON idempotency_records"));
+    }
+
     /**
      * O-02 for T1: a failure in the transaction rolls back the reservation and its event together, whether the
      * event insert itself fails or a later step (the idempotency completion after it). A retry then succeeds.
      */
-    @ParameterizedTest
-    @ValueSource(strings = {"BEFORE INSERT ON outbox_events", "BEFORE UPDATE ON idempotency_records"})
+    @ParameterizedTest(name = "[{index}] {0}")
+    @MethodSource("o02FailingWrites")
     void o02AFailureInTheTransactionRollsBackTheReservationAndItsEvent(String triggerEvent) {
         String json = body(campaignId, productId, "1");
         jdbcClient.sql("""
@@ -348,10 +359,12 @@ class ReservationIT extends PostgresIntegrationTest {
                 "X-Correlation-ID", "corr-o02"));
         assertThat(count("outbox_events")).isEqualTo(1);
         assertReservationCreatedEvent(reservationId, campaignId, productId, 1, "corr-o02");
+        invariantAssertions.assertAllStateInvariants();
+        invariantAssertions.assertEveryReservationHasExactlyOneCreatedEvent();
     }
 
     /** I-05: an unexpected failure just before commit (forced by a trigger) leaves nothing; a retry succeeds. */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void i05AnUnexpectedFailureBeforeCommitLeavesNoRecord() {
         String json = body(campaignId, productId, "1");
         jdbcClient.sql("""
@@ -374,6 +387,9 @@ class ReservationIT extends PostgresIntegrationTest {
         assertThat(retried.statusCode()).isEqualTo(201);
         assertThat(retried.headers().firstValue("Idempotent-Replayed")).isEmpty();
         assertThat(count("reservations")).isEqualTo(1);
+        assertThat(count("idempotency_records")).isEqualTo(1);
+        invariantAssertions.assertAllStateInvariants();
+        invariantAssertions.assertEveryReservationHasExactlyOneCreatedEvent();
     }
 
     /** I-10: two customers using the same key get two independent reservations and their own replays. */
@@ -529,6 +545,8 @@ class ReservationIT extends PostgresIntegrationTest {
         assertThat(count("outbox_events")).isZero();
         assertThat(jdbcClient.sql("SELECT coalesce(sum(reserved_quantity), 0) FROM inventory").query(Long.class)
                 .single()).isZero();
+        assertThat(jdbcClient.sql("SELECT coalesce(sum(held_quantity), 0) FROM customer_campaign_quotas")
+                .query(Long.class).single()).as("customer quota held").isZero();
     }
 
     private long count(String table) {

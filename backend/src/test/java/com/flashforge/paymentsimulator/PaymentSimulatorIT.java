@@ -14,6 +14,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -26,6 +27,7 @@ import com.flashforge.payment.application.PaymentGateway.VoidResult;
 import com.flashforge.payment.application.PaymentGateway.VoidStatus;
 import com.flashforge.paymentsimulator.PaymentSimulator.Scenario;
 import com.flashforge.support.PostgresIntegrationTest;
+import com.flashforge.support.Repetitions;
 
 /**
  * PAY-001: the simulator's state machine (ADR-008, {@code Architecture.md} §6.7) against a real PostgreSQL, through
@@ -124,7 +126,7 @@ class PaymentSimulatorIT extends PostgresIntegrationTest {
     }
 
     /** S-02: the same authorize twice → the same decision, one row, two requests counted. */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void s02ARepeatedAuthorizeReturnsTheFirstDecision() {
         UUID id = UUID.randomUUID();
         simulator.overrideScenario(id, Scenario.FAIL, "INSUFFICIENT_FUNDS");
@@ -157,7 +159,7 @@ class PaymentSimulatorIT extends PostgresIntegrationTest {
     }
 
     /** S-03 and P-09 (c): the same ID with another amount or currency → {@code INVALID_REQUEST}; the row unchanged. */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void s03AnotherAmountOrCurrencyIsAnInvalidRequestAndChangesNothing() {
         UUID id = UUID.randomUUID();
         simulator.authorize(id, AMOUNT, "TRY");
@@ -276,7 +278,7 @@ class PaymentSimulatorIT extends PostgresIntegrationTest {
      * P-09 (a): 20 authorizes of one ID meet at a barrier and go through the gateway client: one row, 20 requests
      * counted, the same decision for everyone.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void p09aConcurrentAuthorizesOfOneIdCreateOneRowAndOneDecision() throws Exception {
         UUID id = UUID.randomUUID();
         int requests = 20;

@@ -8,10 +8,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Stream;
 
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.MDC;
 
 import com.flashforge.outbox.domain.OutboxEventType;
@@ -22,6 +26,7 @@ import com.flashforge.paymentsimulator.ChaosPaymentGateway.Fault;
 import com.flashforge.paymentsimulator.PaymentSimulator.Scenario;
 import com.flashforge.shared.correlation.CorrelationId;
 import com.flashforge.support.InvariantAssertions.StockSnapshot;
+import com.flashforge.support.Repetitions;
 
 /**
  * PAY-003 against a real PostgreSQL and the payment simulator ({@code TestingStrategy.md} §3.4.1, §3.4.3): the
@@ -33,11 +38,36 @@ import com.flashforge.support.InvariantAssertions.StockSnapshot;
  */
 class ReconciliationIT extends ReconciliationTestSupport {
 
+    /** R-02 rows, each {@link Repetitions#CHAOS} times (TEST-009). */
+    static Stream<Arguments> r02Answers() {
+        return Repetitions.times(Repetitions.CHAOS,
+                Arguments.of("SUCCEED", "SUCCEEDED", "CONFIRMED", "CONFIRMED", 8L, 0L),
+                Arguments.of("FAIL", "FAILED", "PAYMENT_FAILED", "RELEASED", 10L, 0L),
+                Arguments.of("VOID", "VOIDED", "PAYMENT_FAILED", "RELEASED", 10L, 0L));
+    }
+
+    /** R-05 – R-07 rows, each {@link Repetitions#CHAOS} times (TEST-009). */
+    static Stream<Arguments> r05r06r07Answers() {
+        return Repetitions.times(Repetitions.CHAOS,
+                Arguments.of("HOLD", "VOIDED", "PAYMENT_FAILED", 10L, 0L, "VOIDED"),
+                Arguments.of("NONE", "VOIDED", "PAYMENT_FAILED", 10L, 0L, "VOIDED"),
+                Arguments.of("SUCCEED", "SUCCEEDED", "CONFIRMED", 8L, 0L, "SUCCEEDED"),
+                Arguments.of("FAIL", "FAILED", "PAYMENT_FAILED", 10L, 0L, "FAILED"));
+    }
+
+    /** R-14 rows, each {@link Repetitions#CHAOS} times (TEST-009). */
+    static Stream<Arguments> r14Scenarios() {
+        return Repetitions.times(Repetitions.CHAOS,
+                Arguments.of("SUCCEED", "SUCCEEDED", 8L, 0L),
+                Arguments.of("FAIL", "FAILED", 10L, 0L),
+                Arguments.of("HOLD", "UNKNOWN", 10L, 2L));
+    }
+
     /**
      * R-01: a handler {@code authorize} that timed out (lost response) → T6: deadline = start + 15 min, first check
      * 24–36 s later; order, reservation and stock unchanged; the lease columns empty.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void r01ATimeoutInTheHandlerMakesTheAttemptUnknownWithItsSchedule() {
         PendingOrder order = pendingOrder(2);
         chaos.inject(Fault.DROP_RESPONSE);
@@ -60,10 +90,8 @@ class ReconciliationIT extends ReconciliationTestSupport {
      * the lease cleared in the same statement, the outcome event written once, the stock sold or released once; no
      * {@code authorize} and no {@code void}.
      */
-    @ParameterizedTest(name = "query {0} -> {1}")
-    @CsvSource({"SUCCEED, SUCCEEDED, CONFIRMED, CONFIRMED, 8, 0",
-            "FAIL, FAILED, PAYMENT_FAILED, RELEASED, 10, 0",
-            "VOID, VOIDED, PAYMENT_FAILED, RELEASED, 10, 0"})
+    @ParameterizedTest(name = "[{index}] query {0} -> {1}")
+    @MethodSource("r02Answers")
     void r02ADefiniteQueryAnswerIsApplied(String provider, String attemptStatus, String orderStatus,
             String reservationStatus, long onHand, long reserved) {
         PendingOrder order = unknownOrder(2, false);
@@ -106,7 +134,7 @@ class ReconciliationIT extends ReconciliationTestSupport {
      * + 1}, the next check {@code jitter(60 s)} later and not after the deadline, the reason in
      * {@code last_reconcile_error}, the lease released; the stock stays reserved. Not due again in the same round.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void r03AQueryAnsweredPendingIsRescheduled() {
         PendingOrder order = unknownOrder(1, false);
         providerDecides(order, Scenario.HOLD);
@@ -131,7 +159,7 @@ class ReconciliationIT extends ReconciliationTestSupport {
      * R-04 (SQL half; the delay function is {@code ReconciliationScheduleTest}): a delay that would pass the
      * deadline is cut to it ({@code LEAST}), so the void is never late because of the jitter.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void r04ADelayBeyondTheDeadlineIsCutToTheDeadline() {
         PendingOrder order = unknownOrder(1, false);
         providerDecides(order, Scenario.HOLD);
@@ -152,11 +180,8 @@ class ReconciliationIT extends ReconciliationTestSupport {
      * {@code PaymentVoided}), {@code ALREADY_SUCCEEDED} → T4 (stock sold, never released), {@code ALREADY_FAILED} →
      * T5 with the provider's code. A missing record becomes a {@code VOIDED} tombstone → T7.
      */
-    @ParameterizedTest(name = "provider {0} -> void -> {1}")
-    @CsvSource({"HOLD, VOIDED, PAYMENT_FAILED, 10, 0, VOIDED",
-            "NONE, VOIDED, PAYMENT_FAILED, 10, 0, VOIDED",
-            "SUCCEED, SUCCEEDED, CONFIRMED, 8, 0, SUCCEEDED",
-            "FAIL, FAILED, PAYMENT_FAILED, 10, 0, FAILED"})
+    @ParameterizedTest(name = "[{index}] provider {0} -> void -> {1}")
+    @MethodSource("r05r06r07Answers")
     void r05r06r07AfterTheDeadlineTheVoidAnswerIsApplied(String provider, String attemptStatus, String orderStatus,
             long onHand, long reserved, String providerStatus) {
         PendingOrder order = unknownOrder(2, true);
@@ -187,7 +212,7 @@ class ReconciliationIT extends ReconciliationTestSupport {
      * (4–6 min), {@code reconcile_attempts} keeps counting and never releases the stock, and the attempt is overdue
      * (§6.10). When the provider is back, the next void decides.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void r08AnUnreachableProviderNeverReleasesTheStock() {
         PendingOrder order = unknownOrder(3, true);
         chaos.inject(Fault.DROP_REQUEST);
@@ -223,8 +248,8 @@ class ReconciliationIT extends ReconciliationTestSupport {
      * currency → T4 / T5 by the scenario, or R1 for {@code HOLD}. {@code authorize_request_count} + 1, no void,
      * one row at the provider, the re-authorize counter + 1.
      */
-    @ParameterizedTest(name = "NOT_FOUND -> authorize {0} -> {1}")
-    @CsvSource({"SUCCEED, SUCCEEDED, 8, 0", "FAIL, FAILED, 10, 0", "HOLD, UNKNOWN, 10, 2"})
+    @ParameterizedTest(name = "[{index}] NOT_FOUND -> authorize {0} -> {1}")
+    @MethodSource("r14Scenarios")
     void r14NotFoundBeforeTheDeadlineAuthorizesAgainWithTheSameId(String scenario, String attemptStatus,
             long onHand, long reserved) {
         PendingOrder order = pendingOrder(2);
@@ -289,7 +314,7 @@ class ReconciliationIT extends ReconciliationTestSupport {
      * P-11 (c): the reconciliation {@code query} times out (the request is processed, its response lost) → R1:
      * {@code UNKNOWN}, the next check not after the deadline, the lease columns {@code NULL}, the reason recorded.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void p11cAQueryTimeoutIsRescheduled() {
         PendingOrder order = unknownOrder(1, false);
         providerDecides(order, Scenario.SUCCEED);

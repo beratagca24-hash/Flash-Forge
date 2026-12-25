@@ -9,11 +9,14 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Future;
+import java.util.stream.Stream;
 
 import org.awaitility.Awaitility;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -24,6 +27,7 @@ import com.flashforge.payment.application.PaymentInitiationHandler;
 import com.flashforge.paymentsimulator.ChaosPaymentGateway.Fault;
 import com.flashforge.paymentsimulator.PaymentSimulator.Scenario;
 import com.flashforge.support.InvariantAssertions.StockSnapshot;
+import com.flashforge.support.Repetitions;
 import com.flashforge.support.WorkerThread;
 
 import io.micrometer.core.instrument.Gauge;
@@ -37,6 +41,18 @@ import io.micrometer.core.instrument.Gauge;
  * clock, and a test hook holds a transaction at the exact point.
  */
 class StalePendingRecoveryIT extends ReconciliationTestSupport {
+
+    /** P-04 rows, each {@link Repetitions#CHAOS} times (TEST-009). */
+    static Stream<Arguments> p04Scenarios() {
+        return Repetitions.times(Repetitions.CHAOS, Arguments.of("SUCCEED", "SUCCEEDED", 9L),
+                Arguments.of("FAIL", "FAILED", 10L));
+    }
+
+    /** P-10 (b) and (c), each {@link Repetitions#CHAOS} times (TEST-009); (a) is P-02 in {@code PaymentLeaseIT}. */
+    static Stream<Arguments> p10Variants() {
+        return Repetitions.times(Repetitions.CHAOS, Arguments.of("b", "SUCCEEDED", 1, 0, 1),
+                Arguments.of("c", "NOT_FOUND", 1, 1, 1));
+    }
 
     /**
      * T6': a dispatched attempt whose request was never sent (the event is retrying), first dispatched 6 minutes ago
@@ -90,7 +106,7 @@ class StalePendingRecoveryIT extends ReconciliationTestSupport {
      * {@code PaymentOutcomeUnknown}, no provider call; the not-dispatched gauge reads at least 600 s. When the outbox
      * runs, D0 → one {@code authorize} → T4; the stock was reserved all along and is sold once.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void p08AnOutboxBacklogIsNeverVoided() {
         PendingOrder order = pendingOrder(2);
         jdbcClient.sql("UPDATE payment_attempts SET created_at = clock_timestamp() - interval '10 minutes'"
@@ -129,7 +145,7 @@ class StalePendingRecoveryIT extends ReconciliationTestSupport {
      * the event is then handled, D0's gate changes nothing: no {@code authorize}, the event {@code PROCESSED}.
      * Reconciliation: {@code query} → {@code NOT_FOUND} → the same ID again before the deadline → T4; no void.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void p01ARetryingDispatchIsRecoveredAndReconciledWithoutAVoid() {
         PendingOrder order = retryingOrder(1, null);
         dispatchedMinutesAgo(order.attemptId(), 6);
@@ -162,8 +178,8 @@ class StalePendingRecoveryIT extends ReconciliationTestSupport {
      * The attempt does not stay {@code PENDING} for ever: T6' → {@code UNKNOWN}; with the provider back,
      * reconciliation's repeated {@code authorize} decides it (T4, or T5 by the scenario).
      */
-    @ParameterizedTest
-    @CsvSource({"SUCCEED, SUCCEEDED, 9", "FAIL, FAILED, 10"})
+    @ParameterizedTest(name = "[{index}] P-04 {0} -> {1}")
+    @MethodSource("p04Scenarios")
     void p04ADeadLetteredDispatchIsRecovered(String scenario, String attemptStatus, long onHand) {
         PendingOrder order = pendingOrder(1);
         simulator.overrideScenario(order.attemptId(), Scenario.valueOf(scenario), null);
@@ -195,8 +211,8 @@ class StalePendingRecoveryIT extends ReconciliationTestSupport {
      * in the future → T6' → {@code query} → {@code NOT_FOUND} → the same ID again → T4; no void before the deadline.
      * Each: one provider record, one terminal transition, invariants hold.
      */
-    @ParameterizedTest(name = "P-10 ({0})")
-    @CsvSource({"b, SUCCEEDED, 1, 0, 1", "c, NOT_FOUND, 1, 1, 1"})
+    @ParameterizedTest(name = "[{index}] P-10 ({0})")
+    @MethodSource("p10Variants")
     void p10ACrashAfterTheRequestIsRecoveredSafely(String variant, String providerSeen, int queries, int authorizes,
             int providerCalls) {
         PendingOrder order = pendingOrder(2);

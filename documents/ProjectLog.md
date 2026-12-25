@@ -1118,6 +1118,27 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 ### Sonraki adımlar
 - PL-005: hedefler bu baseline ile yazılabilir. DOC-003, TEST-009 ile birlikte. ADV-001 için ölçülmüş darboğaz artık mevcut (`PerformanceBaseline.md` §6). Havuz/Tomcat/outbox ayarları ve §13 alarm eşikleri proje sahibinin kararıyla gözden geçirilir.
 
+## 2026-12-25 — TEST-009: Chaos ve fault injection senaryoları
+
+### Görevler
+- `TEST-009` — Status: TODO → DONE
+  - Yapılan: `TestingStrategy.md` §8 tablosu satır satır testlere eşlendi ("Kapsam eşlemesi ve tekrar"); eksik test yoktu, tekrar eksikti. §8 senaryolarının mevcut testleri (D-02, I-01, I-05, I-14, O-02, O-04, O-05, O-14 – O-16, P-01 – P-04, P-08 – P-11, R-01 – R-08, R-10, R-14 – R-17, S-02; O-01 de) `@RepeatedTest(Repetitions.CHAOS)` oldu, parameterized olanların satırları (`R-02`, `R-05 – R-07`, `R-14`, `P-04`, `P-10`, `O-02`) `Repetitions.times(20, ...)` ile 20 kez üretilir (`support/Repetitions.java`). I-05 ve O-02 rollback testlerine müşteri kotası, tek idempotency kaydı ve tüm invariant kontrolleri eklendi. Yeni: `support/DatabaseChaos.java` (advisory-lock kapı trigger'ı + `pg_stat_activity` beklemesi + `pg_locks` ile yapılmış yazımların kanıtı; `pg_terminate_backend`; `ALLOW_CONNECTIONS false` + oturumların öldürülmesi), `chaos/ChaosTestSupport` (havuz soft eviction'ı, kesinti sonrası havuzların dolmasını bekleme, `ACTIVE` rezervasyon fixture'ı), `chaos/DatabaseOutageIT` (X-01 – X-05; kendi context'i: bağlantı zaman aşımları 250 ms, HTTP havuzu 5), `chaos/WorkerCrashIT` (X-06, X-07). Üretim kodu: `shared/error/FilterDatabaseFailureFilter` (+ `FilterDatabaseFailureFilterTest`, 5 unit test). `ApiSpecification.md` `SERVICE_BUSY` satırı güncellendi.
+  - Doğrulama: tek başına tam `./mvnw -q clean verify` (exit 0): Surefire 318 test, Failsafe 2.083 test; 0 failure, 0 error, 0 skipped, 0 flake; bu koşuda her chaos senaryosu 20'şer kez geçti (`DatabaseOutageIT` 100/100, `WorkerCrashIT` 40/40). Yeni chaos sınıfları ayrıca hedefli koşularda: `WorkerCrashIT` 40/40, `DatabaseOutageIT` 4 senaryo × 20 = 80/80 (500 ms ayarıyla) ve 250 ms ayarıyla 100 koşudan 99'u (bkz. Engeller). D-04 ve L-11 geçici olarak `@RepeatedTest(20)` yapılıp hedefli koşuldu: 20/20 ve 20/20 (sonra eski hâline döndü).
+
+### Kararlar
+- **Toxiproxy eklenmedi.** Kesik bağlantı (`pg_terminate_backend` → `57P01`, PostgreSQL yeniden başlarken gönderilen sinyal), kabul edilmeyen bağlantı (`ALLOW_CONNECTIONS false`) ve geri dönüş yeni imaj/bağımlılık olmadan, deterministik üretiliyor; `ProjectTechnology.md` değişmedi. Enjeksiyon yalnızca test kodunda; ana kodda hook yok.
+- **Tekrar build'in parçası.** §8 senaryoları her `verify`'da 20 kez koşar; flaky bir senaryo build'i düşürür. D-04 (~6 sn/koşu) ve L-11 (~4 sn/koşu) build süresi için 1 / 3 kez kalır, 20 tekrar kanıtı ayrı koşudadır.
+- **Kesintide havuzlara soft eviction:** Hikari, son 500 ms içinde kullanılmış bağlantıyı doğrulamadan verir; kesinti anında hangi isteğin ölü bağlantıya (→ `500`), hangisinin yeni bağlantıya (→ `503`) düşeceği zamanlamaya bağlı kalıyordu. Test, kesintiden önce havuzların dolmasını, kesintide eviction'ı ve sonrasında yeniden dolmayı açık koşullarla bekler.
+- **Bulunan hata ve düzeltme (`FilterDatabaseFailureFilter`):** DB kesintisinde oturum cookie'si taşıyan her istek (public GET dahil) Tomcat'in HTML `500` sayfasını alıyordu: Spring Session JDBC oturum okuması servlet filter zincirinde (MVC'den önce) `CannotCreateTransactionException` (Hikari `SQLTransientConnectionException`) ile düşüyor, hata sayfasının dispatch'i oturumu yeniden okumaya çalışıp yine düşüyordu. ADR-011 §5 bu durumu `503` olarak tanımlar. Filter (correlation filter'ından sonra, oturum filter'ından önce) zincirden kaçan ve neden zincirinde `DataAccessException`/`TransactionException` bulunan hatayı, yanıt commit edilmemişse, aynı `ApiExceptionHandler`'a verir. Normal istekler, MVC içinde ele alınan hatalar, DB dışı hatalar ve commit edilmiş yanıtlar değişmez.
+- Transaction ortasında kopan bağlantı (`57P01`/`08xxx`, DB ayakta) ADR-011 §5'te sınıflandırılmamış; `500 INTERNAL_ERROR` olarak kaldı (X-02). `503` sayılması proje sahibine/mimariye bırakılan ayrı bir karardır.
+
+### Engeller ve riskler
+- 250 ms ayarlı hedefli `DatabaseOutageIT` koşusunda makine ~43 dk askıya alındı (bir tekrar 2.607 sn sürdü); üç tekrar sonra X-05'in "lease sürerken devralma yok" kontrolü bir kez düştü (lease tutuluyordu, `locked_by` doluydu, ama 1,7 sn içinde DB saatine göre 30 sn'lik lease dolmuş göründü). Lease yalnızca DB saatine bağlı olduğundan (ADR-009) bu, askıdan dönüşte Docker VM saatinin ileri atlamasıyla açıklanabilir; ortam kaynaklı sayıldı (kesin kanıt yok). Aynı senaryo diğer bütün koşularda ve tam `verify`'da geçti.
+- Build süresi arttı: tam `verify`'da `DatabaseOutageIT` 190 sn, `WorkerCrashIT` 12 sn sürdü; Failsafe suite sürelerinin toplamı ~796 sn. Tekrarlanan mevcut senaryoların getirdiği ek süre önceki build'le karşılaştırılarak ölçülmedi.
+
+### Sonraki adımlar
+- Kopan bağlantının (`57P01`, `08xxx`) `503` olarak sınıflandırılması için ADR-011 §5 kararı. DOC-003 (benchmark raporu) artık TEST-009'u kullanabilir.
+
 ---
 
 ## Yeni kayıt şablonu

@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 
 import javax.sql.DataSource;
 
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +36,7 @@ import com.flashforge.outbox.domain.OutboxEventType;
 import com.flashforge.outbox.infrastructure.OutboxEventRepository.ClaimedRow;
 import com.flashforge.shared.correlation.CorrelationId;
 import com.flashforge.support.ApiClient;
+import com.flashforge.support.Repetitions;
 import com.flashforge.support.WorkerThread;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -253,7 +255,7 @@ class OutboxDispatcherIT extends OutboxDispatcherTestSupport {
      * event; once it has expired (moved into the past on the database clock) the next round claims it again,
      * counts a second attempt and processes it.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void o04AnEventOfACrashedWorkerIsClaimedAgainAfterItsLeaseExpires() {
         UUID eventId = insertEvent(OutboxEventType.RESERVATION_CREATED, 10);
         ClaimedRow crashed = claimAsAnotherWorker();
@@ -274,7 +276,7 @@ class OutboxDispatcherIT extends OutboxDispatcherTestSupport {
      * event with a new token, a new {@code locked_at} and {@code locked_until}, and {@code attempt_count} one higher;
      * no other event is claimed.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void o14AnExpiredLeaseIsTakenOverWithANewToken() {
         UUID eventId = insertEvent(OutboxEventType.RESERVATION_CREATED, 30);
         UUID other = insertEvent(OutboxEventType.RESERVATION_CREATED, 10);
@@ -302,7 +304,7 @@ class OutboxDispatcherIT extends OutboxDispatcherTestSupport {
      * transaction — changes no outbox row, throws, and rolls back A's effect too. B then completes with its effect:
      * exactly one effect.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void o05TheCompletionOfAStaleOwnerRollsBackItsBusinessEffect() {
         UUID eventId = insertEvent(OutboxEventType.RESERVATION_CREATED, 10);
         ClaimedOutboxEvent a = asEvent(claimAsAnotherWorker());
@@ -324,7 +326,7 @@ class OutboxDispatcherIT extends OutboxDispatcherTestSupport {
      * handles the event (effect + {@code PROCESSED}). When A continues, its completion changes no row, its effect is
      * rolled back, nothing else is written and the lost lease is counted. Exactly one effect remains.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void o05ALateDispatcherDiscardsItsResult() throws Exception {
         UUID eventId = insertEvent(OutboxEventType.RESERVATION_CREATED, 10);
         CountDownLatch aHolding = new CountDownLatch(1);
@@ -412,7 +414,7 @@ class OutboxDispatcherIT extends OutboxDispatcherTestSupport {
      * out; B's token and lease are unchanged. (b) A's lease expired and nobody claimed — the expired lease is not
      * revived, even with the same token; the event stays open for the next claim.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void o16ALostOrExpiredLeaseIsNotRenewed() {
         UUID eventId = insertEvent(OutboxEventType.RESERVATION_CREATED, 10);
         ClaimedOutboxEvent a = asEvent(claimAsAnotherWorker());

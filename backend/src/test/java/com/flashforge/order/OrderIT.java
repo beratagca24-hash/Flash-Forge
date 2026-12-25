@@ -10,6 +10,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -18,6 +19,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import com.flashforge.support.ApiClient;
 import com.flashforge.support.InvariantAssertions.StockSnapshot;
 import com.flashforge.support.PostgresIntegrationTest;
+import com.flashforge.support.Repetitions;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -222,7 +224,7 @@ class OrderIT extends PostgresIntegrationTest {
      * {@code Location} built again) with the same {@code orderId}; no second order, attempt or
      * {@code OrderCreated} event, although the reservation is no longer {@code ACTIVE}.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void i14TheSameOrderRequestAgainIsReplayed() {
         UUID reservationId = reserve(1);
         HttpResponse<String> first = order("key-i14", reservationId);

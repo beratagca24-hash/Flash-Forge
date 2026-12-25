@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -38,6 +39,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.flashforge.inventory.application.InventoryService;
 import com.flashforge.support.PostgresIntegrationTest;
+import com.flashforge.support.Repetitions;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -78,7 +80,7 @@ class DatabasePolicyIT extends PostgresIntegrationTest {
         assertThat(probe.isolation()).isEqualTo("read committed");
     }
 
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void d02ACheckedExceptionRollsTheCommandBack() {
         UUID productId = testData.createProductWithStock(10);
 

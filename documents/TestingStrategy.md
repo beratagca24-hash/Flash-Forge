@@ -427,6 +427,57 @@ Benchmark raporu ortam bilgisini her zaman içerir: CPU, RAM, OS, Docker, DB aya
 | Aynı rezervasyonu iki expiry worker'ı dener | Stok bir kez serbest | L-11 |
 | Redis / Kafka devre dışı (ileride) | PostgreSQL doğruluğu korunur | — |
 
+**Kapsam eşlemesi ve tekrar (TEST-009, 25.12.2026).** Hepsi Testcontainers'taki gerçek PostgreSQL'de çalışır; `Thread.sleep` yoktur (latch, test hook'u, DB saatine göreli fixture, `pg_stat_activity` beklemesi, açık koşullu Awaitility). "Build'de" sütunu, her `./mvnw verify` koşusunun senaryoyu kaç kez çalıştırdığını verir: `@RepeatedTest(Repetitions.CHAOS)` veya satırları `Repetitions.times(Repetitions.CHAOS, ...)` ile tekrarlanan parameterized test (`Repetitions.CHAOS = 20`, `support/Repetitions.java`). Böylece flaky bir senaryo şans eseri geçmez, build'i düşürür. Sınıflar `backend/src/test/java/com/flashforge/` altındadır.
+
+| §8 senaryosu | ID | Test (sınıf#metot) | Build'de |
+|---|---|---|---|
+| DB transaction'ının ortasında exception | D-02 | `shared/transaction/DatabasePolicyIT#d02ACheckedExceptionRollsTheCommandBack` | 20 |
+| | I-05 | `reservation/ReservationIT#i05AnUnexpectedFailureBeforeCommitLeavesNoRecord` (TEST-009: kota, tek idempotency kaydı ve tüm invariant kontrolleri eklendi) | 20 |
+| | O-02 | `reservation/ReservationIT#o02AFailureInTheTransactionRollsBackTheReservationAndItsEvent` (outbox insert'ü ve son yazım olan idempotency tamamlaması; aynı eklemeler), `outbox/OutboxWriterIT#o02TheEventIsRolledBackWithTheBusinessChange` | 2 × 20, 20 |
+| API yanıtı kaybolur, istemci tekrar gönderir | I-01, I-14 | `reservation/ReservationIT#i01TheSameRequestAgainIsReplayed`, `order/OrderIT#i14TheSameOrderRequestAgainIsReplayed` | 20, 20 |
+| Worker olayı claim ettikten sonra kapanır | O-04, O-14 | `outbox/OutboxDispatcherIT#o04AnEventOfACrashedWorkerIsClaimedAgainAfterItsLeaseExpires`, `#o14AnExpiredLeaseIsTakenOverWithANewToken` | 20, 20 |
+| | P-02 | `payment/PaymentLeaseIT#p02ACrashAfterAuthorizeIsRecoveredByRedeliveryWithoutASecondPayment` | 20 |
+| | R-17 | `payment/ReconciliationLeaseIT#r17AnExpiredLeaseIsTakenOverAndTheOldTokenIsDeadEverywhere` | 20 |
+| Worker istek gönderildikten sonra çöker | P-10 | (a) `payment/PaymentLeaseIT#p02...`; (b), (c) `payment/StalePendingRecoveryIT#p10ACrashAfterTheRequestIsRecoveredSafely` | 20; 2 × 20 |
+| Eski lease sahibi geç sonuç yazar | O-05 | `outbox/OutboxDispatcherIT#o05TheCompletionOfAStaleOwnerRollsBackItsBusinessEffect`, `#o05ALateDispatcherDiscardsItsResult` | 20, 20 |
+| | O-15 | `payment/PaymentLeaseIT#o15AnOldOwnersLateOutcomeIsDiscarded` | 20 |
+| | R-10, R-15 | `payment/ReconciliationLeaseIT#r10AnOldOwnersLateRescheduleChangesNothing`, `#r15AnOldOwnersLateOutcomeIsDiscarded` | 20, 20 |
+| Lease kaybedilmiş worker dış çağrıya başlamak ister | O-16 | `payment/PaymentLeaseIT#o16aARenewalWithALostTokenRollsD0BackAndSendsNothing`, `#o16bARenewalOfAnExpiredLeaseRollsD0BackAndTheNextClaimPays`; `outbox/OutboxDispatcherIT#o16ALostOrExpiredLeaseIsNotRenewed` | 20, 20, 20 |
+| | R-16 | `payment/ReconciliationLeaseIT#r16aARenewalWithALostTokenMakesNoCall`, `#r16bARenewalOfAnExpiredLeaseMakesNoCallAndTheNextClaimReconciles` | 20, 20 |
+| `authorize` timeout | R-01 – R-08, R-14 | `payment/ReconciliationIT#r01ATimeoutInTheHandlerMakesTheAttemptUnknownWithItsSchedule`, `#r02ADefiniteQueryAnswerIsApplied` (3 satır), `#r03AQueryAnsweredPendingIsRescheduled`, `#r04ADelayBeyondTheDeadlineIsCutToTheDeadline`, `#r05r06r07AfterTheDeadlineTheVoidAnswerIsApplied` (4 satır), `#r08AnUnreachableProviderNeverReleasesTheStock`, `#r14NotFoundBeforeTheDeadlineAuthorizesAgainWithTheSameId` (3 satır) | metot / satır başına 20 |
+| | P-11 | (a) `payment/PaymentInitiationIT#p11aALostResponseMakesTheAttemptUnknownInsteadOfRetrying`, (b) `#o12ARequestThatWasNotSentIsRetriedAndTheRetryCompletesThePayment`, (c) `payment/ReconciliationIT#p11cAQueryTimeoutIsRescheduled` | 20, 20, 20 |
+| Aynı ID ile çoklu `authorize` | P-09 | (a) `paymentsimulator/PaymentSimulatorIT#p09aConcurrentAuthorizesOfOneIdCreateOneRowAndOneDecision` (her turda 20 eşzamanlı istek), (b) `payment/LatePaymentRecoveryIT#p09bThreeRequestsWithTheSameIdMakeOnePayment`, (c) `paymentsimulator/PaymentSimulatorIT#s03AnotherAmountOrCurrencyIsAnInvalidRequestAndChangesNothing` | 20, 20, 20 |
+| | S-02 | `paymentsimulator/PaymentSimulatorIT#s02ARepeatedAuthorizeReturnsTheFirstDecision` | 20 |
+| `authorize` isteği gecikir, void önce uygulanır | P-03 | `payment/LatePaymentRecoveryIT#p03AnAuthorizeThatArrivesAfterTheVoidIsRefused` | 20 |
+| `OrderCreated` dead letter | P-04 | `payment/StalePendingRecoveryIT#p04ADeadLetteredDispatchIsRecovered` (`SUCCEED`, `FAIL`) | 2 × 20 |
+| Outbox birikmesi > 5 dk | P-08 | `payment/StalePendingRecoveryIT#p08AnOutboxBacklogIsNeverVoided` | 20 |
+| Sipariş ile expiry aynı anda | L-04, L-07 | `order/OrderConcurrencyIT#l04TheOrderAndTheExpiryNeverBothWin`, `order/OrderLockWaitIT#l07TheReservationExpiresWhileTheOrderWaitsForItsLock` | 200, 50 (önceden) |
+| Simülatör uzun süre erişilemez | R-08 | `payment/ReconciliationIT#r08AnUnreachableProviderNeverReleasesTheStock` (her koşuda 20 erişilemeyen tur) | 20 |
+| Sıcak satırda kilit zaman aşımı | D-04 | `shared/transaction/DatabasePolicyIT#d04ALockHeldBeyondLockTimeoutIsRetriedThreeTimesThenReported503` | 1 (koşu başına ~6 sn); ayrı hedefli koşuda 20 (25.12.2026) |
+| Aynı rezervasyonu iki expiry worker'ı dener | L-11 | `reservation/ReservationExpiryConcurrencyIT#l11TwoWorkersExpireEachReservationExactlyOnce` | 3; ayrı hedefli koşuda 20 (25.12.2026) |
+| Redis / Kafka devre dışı (ileride) | — | MVP'de Redis ve Kafka yok; senaryo onlar eklendiğinde yazılır | — |
+
+**Veritabanı kesintisi ve worker çökmesi (TEST-009, 25.12.2026).** Proje sahibinin hata listesi için eklenen senaryolar (`chaos/` paketi). Hata enjeksiyonu yalnızca test kodundadır (`support/DatabaseChaos.java`); ana kodda hook yoktur:
+
+- **Kapı:** Seçilen yazımda (ör. `ReservationCreated` / `ReservationExpired` / `PaymentSucceeded` outbox insert'ü) testin tuttuğu advisory lock'u bekleyen bir trigger. Uygulamanın transaction'ı tam o satırda, önceki yazımları yapılmış olarak durur; önceki yazımlar `pg_locks` üzerinden doğrulanır, bekleme `pg_stat_activity` ile görülür.
+- **Öldürme:** `pg_terminate_backend` oturumu kapatır; istemci PostgreSQL yeniden başlatılırken gönderilen `57P01`'i alır ve açık transaction geri alınır (süreç veya bağlantı ölümüyle aynı).
+- **Kesinti:** `ALTER DATABASE ... ALLOW_CONNECTIONS false` (bakım veritabanı `postgres` üzerinden) + diğer bütün oturumların öldürülmesi; havuzlara önce soft eviction uygulanır, böylece kesinti boyunca her erişim yeni bağlantı ister ve havuzun bağlantı zaman aşımında düşer (Hikari'nin 500 ms'lik doğrulamasız ödünç penceresine bağlı zamanlama kalmaz). Kesinti bitince test, havuzların yeniden dolmasını bekler (kurtarma kanıtı).
+- Toxiproxy kullanılmadı: aynı davranışlar (kesik bağlantı, kabul edilmeyen bağlantı, geri dönüş) yeni imaj ve bağımlılık olmadan, PostgreSQL'in kendi sinyalleriyle deterministik olarak üretiliyor.
+
+| ID | Senaryo | Beklenen | Test (sınıf#metot) | Build'de |
+|---|---|---|---|---|
+| X-01 | Kesinti, bir rezervasyonu transaction'ının ortasında (stok, kota, rezervasyon, kalem ve idempotency yazılmış, outbox insert'ünde) keser; kesinti sürerken yeni istek gelir | İkisi de `503 SERVICE_BUSY` + `Retry-After: 1` (problem+json, correlation ID); hiçbir yazım commit edilmez; DB dönünce aynı anahtarlar birer kez `201` (replay değil); stok ve kota rezervasyon başına bir kez; invariant'lar | `chaos/DatabaseOutageIT#requestsDuringAnOutageFailCleanlyAndTheSameKeysWorkOnceTheDatabaseIsBack` | 20 |
+| X-02 | Yalnızca isteğin kendi bağlantısı transaction ortasında (outbox insert'ünde) kopar, DB ayakta kalır | Transaction geri alınır, istemci `500 INTERNAL_ERROR` alır (kopan bağlantı ADR-011 §5'te "meşgul" sınıfında değil; commit olmadığı için aynı anahtarla tekrar güvenli); havuz ölü bağlantıyı atar; aynı anahtar bir kez `201` | `chaos/DatabaseOutageIT#aRequestWhoseConnectionIsKilledMidTransactionLeavesNothingAndItsKeyWorksAgain` | 20 |
+| X-03 | Kesinti sırasında expiry, outbox, mutabakat ve T6' turları | Her tur etkisiz durur (claim yok, değişiklik yok; expiry turu `failure` sayılır); DB dönünce sonraki turlar işi bir kez yapar (rezervasyon expire, yeni sipariş ödenir, `UNKNOWN` attempt T4) | `chaos/DatabaseOutageIT#workerRoundsFailDuringAnOutageAndTheNextRoundsLoseNothing` | 20 |
+| X-04 | Dispatcher `authorize` (`SUCCEEDED`) sonrasında DB'yi kaybeder | Sonuç ve hata kaydı yazılamaz, olay lease'i elinde kalır; lease dolana kadar kimse almaz; sonra yeniden claim → D0 → aynı ID → kayıtlı karar → tek T4 | `chaos/DatabaseOutageIT#aDispatchThatLosesTheDatabaseAfterAuthorizeIsTakenOverAfterItsLeaseAndPaysOnce` | 20 |
+| X-05 | Mutabakat `query` (`SUCCEEDED`) sonrasında DB'yi kaybeder | T4 de R1 de yazılamaz, attempt lease'i elinde kalır; lease dolana kadar kimse almaz; sonra tek T4 | `chaos/DatabaseOutageIT#aReconciliationThatLosesTheDatabaseAfterItsQueryIsTakenOverAfterItsLeaseAndAppliesTheOutcomeOnce` | 20 |
+| X-06 | Expiry worker'ı T3'ün ortasında ölür (`ReservationExpired` insert'ünde) | Birim tamamen geri alınır (`ACTIVE`, stok ve kota tutulu, olay yok, tur `failure`); yeniden başlayan worker bir kez serbest bırakır, sonraki tur bir şey bulmaz; tek `ReservationExpired` | `chaos/WorkerCrashIT#anExpiryWorkerKilledMidUnitLeavesNothingAndTheRestartedWorkerReleasesTheStockOnce` | 20 |
+| X-07 | Ödeme handler'ı sonuç transaction'ında ölür (T4 yazılmış, `PaymentSucceeded` insert'ünde) | T4 tamamen geri alınır; olay ölü worker'ın lease'inde kalır, lease dolana kadar kimse almaz; sonra tek T4, simülatörde tek kayıt (`authorize_calls = 2`) | `chaos/WorkerCrashIT#aPaymentHandlerKilledInItsOutcomeTransactionIsTakenOverAfterItsLeaseAndPaysOnce` | 20 |
+
+Rezervasyonun commit öncesi geri alınması I-05 / O-02'de, outbox yazımının iş transaction'ıyla tutarlılığı O-01 / O-02'de (`outbox/OutboxWriterIT`, 20'şer tekrar) doğrulanır. `DatabaseOutageIT` kendi Spring context'inde (kendi container'ı) çalışır: HTTP ve worker havuzlarının bağlantı zaman aşımı 250 ms (Hikari'nin kabul ettiği en küçük değer), HTTP havuzu 5 bağlantı (kesinti hızlı düşsün, havuz hızlı dolsun; sınıflandırma ve kurtarma bu değerlere bağlı değil).
+
+**Bulunan hata ve düzeltme (TEST-009).** X-01 ilk koşuda, kesinti sırasında oturumlu her isteğin (public GET dahil) Tomcat'in HTML `500` sayfasını aldığını gösterdi: oturum okuması (Spring Session JDBC) filter zincirinde, Spring MVC'den önce başarısız oluyor, hata sayfasının dispatch'i oturumu tekrar okumaya çalışıp yine düşüyordu. ADR-011 §5 "Hikari bağlantı zaman aşımı → 503" der. Düzeltme: `shared/error/FilterDatabaseFailureFilter` (correlation filter'ından hemen sonra, oturum filter'ından önce) filter zincirindeki DB hatasını aynı `ApiExceptionHandler`'a verir: erişilemeyen DB `503 SERVICE_BUSY` + `Retry-After`, diğer DB hataları `500 INTERNAL_ERROR`, ikisi de problem+json; commit edilmiş yanıta dokunmaz. Regresyon: X-01 ve `shared/error/FilterDatabaseFailureFilterTest`. Transaction ortasında kopan bağlantı (`57P01`, `08xxx`) ADR-011 §5'te sınıflandırılmamıştır; DB erişilebilir kaldığında `500 INTERNAL_ERROR` döner (X-02). Bunun `503` sayılması ayrı bir karar olarak bırakıldı.
+
 ## 9. CI kalite kapıları
 
 Önerilen CI sırası:

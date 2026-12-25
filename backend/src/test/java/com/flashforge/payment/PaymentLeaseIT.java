@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Future;
 
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -19,6 +20,7 @@ import com.flashforge.outbox.domain.OutboxEventType;
 import com.flashforge.payment.application.PaymentInitiationHandler;
 import com.flashforge.paymentsimulator.ChaosPaymentGateway.Fault;
 import com.flashforge.support.InvariantAssertions.StockSnapshot;
+import com.flashforge.support.Repetitions;
 import com.flashforge.support.WorkerThread;
 
 /**
@@ -36,7 +38,7 @@ class PaymentLeaseIT extends PaymentTestSupport {
      * gate changes nothing and its {@code PROCESSED} write changes no row: A's transaction rolls back, the lease loss
      * is counted. One {@code PaymentSucceeded}, stock sold once, one simulator row with two requests.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void o15AnOldOwnersLateOutcomeIsDiscarded() {
         PendingOrder order = pendingOrder(2);
         CountDownLatch answered = new CountDownLatch(1);
@@ -79,7 +81,7 @@ class PaymentLeaseIT extends PaymentTestSupport {
      * O-16 (a): A claims, its lease expires, B claims; A's D0 then fails on the token: the whole D0 rolls back
      * (no dispatch recorded by A) and A sends no {@code authorize}. B still owns the event.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void o16aARenewalWithALostTokenRollsD0BackAndSendsNothing() {
         PendingOrder order = pendingOrder(1);
         ClaimedOutboxEvent claimOfA = claimOrderCreated();
@@ -106,7 +108,7 @@ class PaymentLeaseIT extends PaymentTestSupport {
      * O-16 (b): A's lease expires and nobody claims; A's D0 fails all the same (an expired lease is never revived):
      * nothing recorded, nothing sent. The event is open for the next claim, which pays the order.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void o16bARenewalOfAnExpiredLeaseRollsD0BackAndTheNextClaimPays() {
         PendingOrder order = pendingOrder(1);
         ClaimedOutboxEvent claimOfA = claimOrderCreated();
@@ -138,7 +140,7 @@ class PaymentLeaseIT extends PaymentTestSupport {
      * again ({@code authorization_started_at} unchanged, count 2), the same ID gets the recorded decision, and T4 is
      * applied once. The simulator has one row with two requests.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void p02ACrashAfterAuthorizeIsRecoveredByRedeliveryWithoutASecondPayment() {
         PendingOrder order = pendingOrder(2);
         ClaimedOutboxEvent claim = claimOrderCreated();

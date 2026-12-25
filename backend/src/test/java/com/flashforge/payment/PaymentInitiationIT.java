@@ -11,6 +11,7 @@ import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.UUID;
 
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -23,6 +24,7 @@ import com.flashforge.paymentsimulator.ChaosPaymentGateway.Fault;
 import com.flashforge.paymentsimulator.PaymentSimulator.Scenario;
 import com.flashforge.support.ApiClient;
 import com.flashforge.support.InvariantAssertions.StockSnapshot;
+import com.flashforge.support.Repetitions;
 
 import tools.jackson.databind.JsonNode;
 
@@ -181,7 +183,7 @@ class PaymentInitiationIT extends PaymentTestSupport {
      * {@code PROCESSED} (not retried), one {@code PaymentOutcomeUnknown}, reservation {@code PAYMENT_PENDING}, order
      * {@code PENDING_PAYMENT}, stock reserved, no lease. A later query finds the real outcome.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void p11aALostResponseMakesTheAttemptUnknownInsteadOfRetrying() {
         PendingOrder order = pendingOrder(1);
         chaos.inject(Fault.DROP_RESPONSE);
@@ -210,7 +212,7 @@ class PaymentInitiationIT extends PaymentTestSupport {
      * {@code RETRY_SCHEDULED} with backoff and no lease. The retry dispatches again (count 2, same start time) and
      * applies T4 once.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void o12ARequestThatWasNotSentIsRetriedAndTheRetryCompletesThePayment() {
         PendingOrder order = pendingOrder(1);
         chaos.inject(Fault.DROP_REQUEST);

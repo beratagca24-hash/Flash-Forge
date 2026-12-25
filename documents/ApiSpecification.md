@@ -470,7 +470,7 @@ Problem Details (RFC 9457) biçimi kullanılır. Gövdede `code` ve `correlation
 | `RECONCILIATION_IN_PROGRESS` | 409 | Manuel mutabakat | Attempt şu anda bir worker'da |
 | `EVENT_NOT_REPLAYABLE` | 409 | Olay replay | Olay `DEAD_LETTER` değil |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | Body alan endpoint'ler | `Content-Type` desteklenmiyor |
-| `SERVICE_BUSY` | 503 | Tümü | Bağlantı havuzu dolu, kilit/statement zaman aşımı veya geçici DB hatası retry'dan sonra da sürüyor; `Retry-After: 1` ile döner |
+| `SERVICE_BUSY` | 503 | Tümü | Bağlantı havuzu dolu veya veritabanına bağlanılamıyor (servlet filter'ındaki oturum okuması dahil, TEST-009), kilit/statement zaman aşımı veya geçici DB hatası retry'dan sonra da sürüyor; `Retry-After: 1` ile döner |
 | `INTERNAL_ERROR` | 500 | Tümü | Beklenmeyen hata; detay loglanır, yanıtta gösterilmez |
 
 **Kodlar hakkında:**

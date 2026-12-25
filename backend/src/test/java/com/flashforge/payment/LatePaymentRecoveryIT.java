@@ -7,7 +7,7 @@ import java.math.BigDecimal;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.RepeatedTest;
 
 import com.flashforge.outbox.application.ClaimedOutboxEvent;
 import com.flashforge.outbox.domain.OutboxEventType;
@@ -17,6 +17,7 @@ import com.flashforge.payment.application.PaymentGateway.AuthorizationStatus;
 import com.flashforge.payment.application.PaymentInitiationHandler;
 import com.flashforge.paymentsimulator.ChaosPaymentGateway.Fault;
 import com.flashforge.support.InvariantAssertions.StockSnapshot;
+import com.flashforge.support.Repetitions;
 import com.flashforge.support.WorkerThread;
 
 /**
@@ -32,7 +33,7 @@ class LatePaymentRecoveryIT extends ReconciliationTestSupport {
      * (no record → {@code VOIDED} tombstone) → T7, stock released once. Then the held {@code authorize} reaches the
      * provider: it is refused with {@code VOIDED}; the provider never authorizes the attempt.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void p03AnAuthorizeThatArrivesAfterTheVoidIsRefused() {
         PendingOrder order = pendingOrder(2);
         chaos.inject(Fault.DELAY_REQUEST);
@@ -72,7 +73,7 @@ class LatePaymentRecoveryIT extends ReconciliationTestSupport {
      * has arrived), so it authorizes again → T4. Then both held requests arrive: they get the recorded decision. One
      * row at the provider with three requests, one T4, one {@code PaymentSucceeded}, the stock sold once.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void p09bThreeRequestsWithTheSameIdMakeOnePayment() {
         PendingOrder order = pendingOrder(1);
         chaos.inject(Fault.DELAY_REQUEST);

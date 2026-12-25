@@ -23,6 +23,7 @@ import java.util.stream.Collectors;
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -38,6 +39,7 @@ import com.flashforge.outbox.domain.AggregateType;
 import com.flashforge.outbox.domain.OutboxEventType;
 import com.flashforge.shared.correlation.CorrelationId;
 import com.flashforge.support.PostgresIntegrationTest;
+import com.flashforge.support.Repetitions;
 
 /**
  * OUT-001 against a real PostgreSQL: the writer only joins a business transaction (O-01, O-02), writes a
@@ -78,7 +80,7 @@ class OutboxWriterIT extends PostgresIntegrationTest {
      * business row nor the event; after it, both. The event is {@code PENDING}, due at once on the database clock,
      * never attempted or leased, and carries the MDC's correlation ID.
      */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void o01TheEventIsCommittedWithTheBusinessChange() {
         MDC.put(CorrelationId.MDC_KEY, "corr-o01");
         Instant before = databaseNow();
@@ -118,7 +120,7 @@ class OutboxWriterIT extends PostgresIntegrationTest {
     }
 
     /** O-02: when the business transaction rolls back, the event goes with it. */
-    @Test
+    @RepeatedTest(Repetitions.CHAOS)
     void o02TheEventIsRolledBackWithTheBusinessChange() {
         assertThatThrownBy(() -> inTransaction(() -> {
             UUID productId = testData.createProduct();
