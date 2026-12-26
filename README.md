@@ -10,7 +10,7 @@
 ![Maven](https://img.shields.io/badge/Maven-3.9.16-C71A36?style=for-the-badge&logo=apachemaven&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 ![Testcontainers](https://img.shields.io/badge/Testcontainers-Entegrasyon%20Testi-291A3F?style=for-the-badge)
-![Testler](https://img.shields.io/badge/Test-703%20IT%20%2B%20257%20unit-brightgreen?style=for-the-badge)
+![Testler](https://img.shields.io/badge/Test-2085%20IT%20%2B%20332%20unit%20%2B%20252%20frontend-brightgreen?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/beratagca24-hash/Flash-Forge/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/beratagca24-hash/Flash-Forge/actions/workflows/ci.yml)
 [![Build](https://img.shields.io/github/actions/workflow/status/beratagca24-hash/Flash-Forge/publish-package.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=Build)](https://github.com/beratagca24-hash/Flash-Forge/actions/workflows/publish-package.yml)
 [![Paket](https://img.shields.io/badge/GHCR-flash--forge-2496ED?style=for-the-badge&logo=github&logoColor=white)](https://github.com/beratagca24-hash/Flash-Forge/pkgs/container/flash-forge)
@@ -42,7 +42,7 @@ Proje, bir flaş satışın şu sorunlarını hedefler:
 
 FlashForge eğitim ve portfolyo amaçlıdır: ödeme simüle edilir; gerçek para, kart bilgisi veya kullanıcı verisi kullanılmaz.
 
-> **⚠️ Önemli Not:** Proje geliştirme aşamasındadır ve **production-ready değildir**. Backend; kimlik doğrulama, katalog ve kampanya yönetimi, idempotent rezervasyon, sipariş, simüle ödeme, Outbox dispatcher, mutabakat ve müşteri limitini kapsar (Phase 1–3'ün büyük bölümü). HTTP üzerinden `/api/v1/auth/*`, `/api/v1/admin/products`, `/api/v1/admin/campaigns`, `/api/v1/admin/events/{eventId}/replay`, `/api/v1/reservations` ve `/api/v1/orders` ile `GET /actuator/health` kullanılabilir. Frontend, admin operasyon uçları ve performans ölçümleri henüz tamamlanmamıştır.
+> **⚠️ Önemli Not:** Proje geliştirme aşamasındadır ve **production-ready değildir**. Backend; kimlik doğrulama, katalog ve kampanya yönetimi, idempotent rezervasyon, sipariş, simüle ödeme, Outbox dispatcher, mutabakat ve müşteri limitini kapsar (Phase 1–3'ün büyük bölümü). HTTP üzerinden `/api/v1/auth/*`, `/api/v1/admin/products`, `/api/v1/admin/campaigns`, `/api/v1/admin/events/{eventId}/replay`, `/api/v1/reservations` ve `/api/v1/orders` ile `GET /actuator/health` kullanılabilir. Frontend'in temeli (uygulama iskeleti, tema, giriş/oturum/CSRF) hazırdır; ürün, kampanya, ödeme ve yönetim ekranları henüz yoktur.
 
 ---
 
@@ -118,7 +118,7 @@ Aşağıdaki kurallar kabul edilmiştir. Rezervasyon, sipariş, ödeme ve limit 
 - ✅ **Phase 1:** Backend temeli ve envanter eşzamanlılık motoru.
 - ✅ **Phase 2:** Kimlik doğrulama, katalog ve kampanya yönetimi, rezervasyon, expiry worker.
 - 🔄 **Phase 3:** Sipariş, simüle ödeme, Outbox dispatcher, mutabakat ve müşteri kotası tamamlandı; kalan: kampanya/ödeme yük ve güvenilirlik testleri, envanter yönetimi, operasyon uçları.
-- 🕓 **Frontend:** React + TypeScript + Vite + Tailwind CSS ile Storefront ve Admin arayüzleri.
+- 🕓 **Frontend:** React + TypeScript + Vite + Tailwind CSS ile Storefront ve Admin arayüzleri. İskelet, tema ve giriş/oturum tamamlandı; ekranlar sırada (FE-003 – FE-006).
 
 Ayrıntılar: [ProjectToDoList.md](documents/ProjectToDoList.md).
 

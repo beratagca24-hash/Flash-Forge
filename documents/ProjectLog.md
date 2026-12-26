@@ -1313,6 +1313,25 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-27 — ENV-006: CI'da frontend job'ı
+
+### Görevler
+- `ENV-006` — Status: IN_PROGRESS → DONE
+  - Yapılan: `.github/workflows/ci.yml`'a ayrı `frontend` job'ı eklendi: checkout, `actions/setup-node` v7.2.0 (commit SHA'sına sabit), Node 26, npm cache; `npm ci` → `typecheck` → `lint` → `test` → `build`. `permissions: contents: read` ve concurrency kuralı değişmedi, secret yok.
+  - Kanıt: GitHub Actions `ci` run 52021463516 (`2c13089`) `success`: `frontend` `success` (27 sn; Node 26.15.0, 11 test dosyası, `npm ci` 0 açık), `backend` `success` (Surefire 332, Failsafe 2.085 test; 0 failure, 0 error, 0 skipped).
+  - Bu oturumun önceki push'larının `ci` koşuları da `success`: 52014904107 (`685e5a5`), 52015404219 (`bf64770`), 52016140470 (`7f54a95`), 52016858133 (`107a5d4`), 52021373800 (`7f87704`).
+
+### Kararlar
+- Kabul kriterini kanıtlayan run ID'si ancak push'tan sonra oluştuğu için workflow ve bu durum kaydı iki ayrı commit'tir.
+
+### Engeller ve riskler
+- `publish-package.yml` action'ları hâlâ sürüm etiketiyle kullanır (SHA'ya sabit değil); bu görevin kapsamı dışında, değiştirilmedi.
+
+### Sonraki adımlar
+- Proje sahibinin kararı: PL-005 (MVP kabul kriterlerinin sayısallaştırılması) ve FE-003 (Storefront ekranları).
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.
