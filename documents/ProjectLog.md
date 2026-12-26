@@ -1186,6 +1186,26 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-27 — PL-003: tasarım referansları ve token kaynakları
+
+### Görevler
+- `PL-003` — Status: TODO → DONE
+  - Yapılan: `documents/Design/README.md` eklendi: dosya rolleri, kaynak token (`tokens.json`) ile çalışma zamanı token'ı (`theme.css`) ayrımı, `variables.css`'in neden yüklenmediği, marka ve font kuralı.
+  - Doğrulama: `DESIGN.md`, `theme.css`, `tokens.json`, `variables.css` `documents/Design/` altında. İki CSS dosyası betikle karşılaştırıldı: `theme.css`'teki 48 değişkenin tamamı `variables.css`'te aynı değerle var; `variables.css`'te fazladan 16 değişken var.
+
+### Kararlar
+- `FrontendArchitecture.md` §2.3 esas alındı: çalışma zamanı kaynağı `theme.css`, `tokens.json` referans, `variables.css` yüklenmez.
+- `DESIGN.md` başka bir uygulamadan çıkarılmış stil referansıdır: değerleri kullanılır; marka adı, logo, wordmark, görsel ve ticari font (GT Standard, Shopify Sans) kullanılmaz. Font ikamesi `Inter, system-ui, ...`; font dosyası indirilmez.
+- Varsayım: marka adlı token'lar (`shop-violet`, `gt-standard`, `shopify-sans`) çalışma zamanı temasında nötr adlarla yer alır (FE-002).
+
+### Engeller ve riskler
+- Yok.
+
+### Sonraki adımlar
+- ENV-003 (React/TypeScript/Vite ortamı).
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

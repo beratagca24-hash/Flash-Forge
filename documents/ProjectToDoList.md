@@ -23,8 +23,8 @@
 - [x] **PL-002 — Teknoloji seçimlerini kesinleştir**
   - Priority: P0 | Status: DONE (21.12.2026: kullanıcı onayı; backend sürümleri `verify` ile doğrulandı (`ProjectTechnology.md` §10.1). Frontend sürümleri ENV-003 kurulumunda yeniden doğrulanacak) | Dependencies: PL-001
   - Kabul kriterleri: Sürüm uyumlulukları kontrol edilmiş; `ProjectTechnology.md` güncel.
-- [ ] **PL-003 — Frontend tasarım referanslarını projeye yerleştir**
-  - Priority: P1 | Status: TODO | Dependencies: PL-001
+- [x] **PL-003 — Frontend tasarım referanslarını projeye yerleştir**
+  - Priority: P1 | Status: DONE (27.12.2026): `DESIGN.md`, `tokens.json`, `theme.css`, `variables.css` `documents/Design/` altında; kaynak token / çalışma zamanı token'ı ayrımı, `variables.css`'in neden yüklenmediği ve marka/font kuralı `documents/Design/README.md`'de | Dependencies: PL-001
   - Kabul kriterleri: DESIGN ve token dosyaları `documents/Design/` altında; kaynak token ile çalışma zamanı token ayrımı açıklanmış.
 - [x] **PL-004 — Mimari karar kayıtlarını onayla**
   - Priority: P0 | Status: DONE (21.12.2026: ADR-001 – ADR-012 kabul durumunda; `Architecture.md` §14 değerleri kullanıcı tarafından onaylandı) | Dependencies: PL-001, PL-002
