@@ -77,6 +77,7 @@ Aşağıdaki değerler başlangıç önerisidir; yük testinden sonra yeniden de
 | `55P03` | `lock_not_available` (`lock_timeout`) | Transaction'ın tamamı tekrar denenir |
 | `57014` | `query_canceled` (`statement_timeout`) | Tekrar denenmez → 503 |
 | Hikari bağlantı zaman aşımı | Havuz tükendi | Tekrar denenmez → 503 |
+| `08xxx`, `57P01`, `57P02`, `57P03` | Bağlantı koptu veya sunucu oturumu sonlandırdı | Tekrar denenmez → 503 (Ek 26.12.2026) |
 | `23505`, `23514`, `23503` | Kısıt ihlali | Tekrar denenmez (iş hatası veya hata) |
 
 - **Retry uygulaması:** `TransientDbRetryExecutor`, `@CommandTransaction` sınırının **dışında** çalışır. Her deneme yeni bir transaction'dır. En fazla 3 deneme yapılır; bekleme 50 ms × 2^n'dir ve full jitter uygulanır.
@@ -111,3 +112,10 @@ Aşağıdaki değerler başlangıç önerisidir; yük testinden sonra yeniden de
 - Salt okunur bir transaction satır kilidi almaz ve yazmadığı için `40001` serialization hatası almaz; §1'deki READ COMMITTED gerekçeleri (koşullu UPDATE'in commit edilmiş değeri görmesi, `SKIP LOCKED` claim'leri) yalnızca yazan transaction'lar içindir.
 - §1 değişmez: komut, worker, claim ve lease transaction'ları READ COMMITTED kalır (`@CommandTransaction`).
 - Onay: proje sahibinin Phase 3 için verdiği genel onay kapsamında (22.12.2026) eklendi; ORD-002 ile uygulandı (`Architecture.md` §6.2).
+
+## Ek (26.12.2026) — Kopan bağlantı `503`
+
+- **Bağlam:** TEST-009 X-02, transaction ortasında yalnızca isteğin kendi bağlantısı koptuğunda (DB ayakta; öldürülen backend, kopan ağ yolu) istemcinin `500 INTERNAL_ERROR` aldığını gösterdi; §5 bu durumu sınıflandırmıyordu.
+- **Karar:** SQLSTATE sınıfı `08` (`connection_exception`) ile `57P01` (`admin_shutdown`), `57P02` (`crash_shutdown`) ve `57P03` (`cannot_connect_now`) `503 SERVICE_BUSY` + `Retry-After: 1` döner (`DatabaseFailures.isConnectionLost`). Transaction içinde kopan bağlantıda Spring asıl hatayı yalnızca loglar ve rollback hatasını fırlatır: Hikari bozuk bağlantıyı havuzdan atmıştır, rollback SQLSTATE'siz `SQLException: Connection is closed` ile düşer. Bu hata da kopan bağlantı sayılır (PostgreSQL oturum bitince açık transaction'ı zaten geri alır). Worker gözlemlerinde sonuç `busy` olarak etiketlenir.
+- **Sunucuda tekrar denenmez:** Bağlantı `COMMIT` sırasında koparsa transaction'ın commit edilip edilmediği bilinemez. Tekrar denemeyi yalnızca istemci yapar: idempotency anahtarlı komutlarda (`POST /reservations`, `POST /orders`, stok düzeltmesi) aynı anahtar ya yeni işlem ya da saklanan yanıtın replay'ini üretir, ikinci etki oluşmaz. Anahtarsız Admin yazmalarında istemci tekrar denemeden önce durumu okumalıdır.
+- **Onay:** proje sahibi, 26.12.2026.

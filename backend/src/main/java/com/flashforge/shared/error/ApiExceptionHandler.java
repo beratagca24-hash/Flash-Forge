@@ -43,7 +43,7 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     ApiExceptionHandler(MeterRegistry meterRegistry) {
         this.serviceBusy = Counter.builder(SERVICE_BUSY_METRIC)
-                .description("HTTP requests answered 503 SERVICE_BUSY (database pool, lock or statement timeout)")
+                .description("HTTP requests answered 503 SERVICE_BUSY (database pool, lock or statement timeout, lost connection)")
                 .register(meterRegistry);
     }
 
@@ -68,8 +68,8 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     /**
-     * A temporarily overloaded database (pool timeout, statement timeout, retries used up) is reported as
-     * {@code 503 SERVICE_BUSY}; any other database failure is unexpected.
+     * A temporarily unavailable database (pool timeout, statement timeout, retries used up, lost connection) is
+     * reported as {@code 503 SERVICE_BUSY}; any other database failure is unexpected.
      */
     @ExceptionHandler({DataAccessException.class, TransactionException.class})
     ResponseEntity<Object> handleDatabase(RuntimeException exception, HttpServletRequest request) {

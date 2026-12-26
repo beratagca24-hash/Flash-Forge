@@ -472,14 +472,14 @@ Problem Details (RFC 9457) biçimi kullanılır. Gövdede `code` ve `correlation
 | `RECONCILIATION_IN_PROGRESS` | 409 | Manuel mutabakat | Attempt şu anda bir worker'da |
 | `EVENT_NOT_REPLAYABLE` | 409 | Olay replay | Olay `DEAD_LETTER` değil |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | Body alan endpoint'ler | `Content-Type` desteklenmiyor |
-| `SERVICE_BUSY` | 503 | Tümü | Bağlantı havuzu dolu veya veritabanına bağlanılamıyor (servlet filter'ındaki oturum okuması dahil, TEST-009), kilit/statement zaman aşımı veya geçici DB hatası retry'dan sonra da sürüyor; `Retry-After: 1` ile döner |
+| `SERVICE_BUSY` | 503 | Tümü | Bağlantı havuzu dolu veya veritabanına bağlanılamıyor (servlet filter'ındaki oturum okuması dahil, TEST-009), istek sırasında bağlantı koptu (`08xxx`, `57P01` – `57P03`; ADR-011 §5 Ek 26.12.2026), kilit/statement zaman aşımı veya geçici DB hatası retry'dan sonra da sürüyor; `Retry-After: 1` ile döner |
 | `INTERNAL_ERROR` | 500 | Tümü | Beklenmeyen hata; detay loglanır, yanıtta gösterilmez |
 
 **Kodlar hakkında:**
 
 - `422` kullanılmaz: biçim hataları `400`, durum veya iş kuralı çakışmaları `409` döner.
 - `429` (rate limit) MVP kapsamı dışındadır.
-- **`503 SERVICE_BUSY` sonrası istemci davranışı:** Aynı `Idempotency-Key` ile tekrar denemek güvenlidir, çünkü başarısız transaction hiçbir kayıt bırakmaz.
+- **`503 SERVICE_BUSY` sonrası istemci davranışı:** Aynı `Idempotency-Key` ile tekrar denemek güvenlidir, çünkü başarısız transaction hiçbir kayıt bırakmaz. Bağlantı `COMMIT` sırasında koptuysa transaction commit edilmiş olabilir; bu durumda aynı anahtar saklanan yanıtı replay eder, ikinci etki oluşmaz. Idempotency anahtarı olmayan Admin yazmalarında istemci tekrar denemeden önce kaynağın durumunu okumalıdır.
 
 ## 8. Güvenlik ve istemci davranışı
 

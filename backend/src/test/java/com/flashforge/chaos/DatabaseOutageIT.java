@@ -96,9 +96,9 @@ class DatabaseOutageIT extends ChaosTestSupport {
     /**
      * Only the request's own connection is lost, inside its transaction at the outbox insert, while the database stays
      * up (a killed backend, a broken network path): PostgreSQL rolls the transaction back, the client gets
-     * {@code 500 INTERNAL_ERROR} (a lost connection is not one of the "busy" failures of ADR-011 §5; nothing was
-     * committed, so the same key may be sent again), the pool drops the dead connection, and the same key then makes
-     * exactly one reservation.
+     * {@code 503 SERVICE_BUSY} with {@code Retry-After} (a lost connection, ADR-011 §5 addendum 26.12.2026; it is not
+     * retried on the server), the pool drops the dead connection, and the same key then makes exactly one
+     * reservation.
      */
     @RepeatedTest(Repetitions.CHAOS)
     void aRequestWhoseConnectionIsKilledMidTransactionLeavesNothingAndItsKeyWorksAgain() throws Exception {
@@ -117,9 +117,7 @@ class DatabaseOutageIT extends ChaosTestSupport {
 
             chaosDb.terminate(request);
 
-            HttpResponse<String> failed = cutOff.get(30, TimeUnit.SECONDS);
-            assertThat(failed.statusCode()).as(failed.body()).isEqualTo(500);
-            assertThat(JSON.readTree(failed.body()).get("code").asString()).isEqualTo("INTERNAL_ERROR");
+            assertServiceBusy(cutOff.get(30, TimeUnit.SECONDS));
             assertNothingWritten(jdbcClient, productId);
             chaosDb.removeGate();
 

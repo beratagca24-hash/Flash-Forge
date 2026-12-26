@@ -1169,6 +1169,23 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-27 — Karar ve düzeltme: kopan bağlantı `503 SERVICE_BUSY` (TEST-009 X-02)
+
+### Görevler
+- `TEST-009` — Status: DONE (değişmedi; açık kararın uygulanması)
+  - Karar (proje sahibi, 26.12.2026): transaction ortasında kopan bağlantı (DB ayakta; öldürülen backend, kopan ağ yolu) `500 INTERNAL_ERROR` yerine `503 SERVICE_BUSY` + `Retry-After: 1` döner. ADR-011 §5 tablosuna satır ve "Ek (26.12.2026) — Kopan bağlantı `503`" eklendi.
+  - Yapılan: `DatabaseFailures.isConnectionLost` (SQLSTATE sınıfı `08`, `57P01`, `57P02`, `57P03`; ayrıca Hikari'nin havuzdan attığı bağlantıda SQLSTATE'siz `Connection is closed`) `isServiceBusy`'nin parçası. `isRetryable` değişmedi: sunucu tekrar denemez, çünkü `COMMIT` sırasında kopan bağlantıda sonuç bilinmez; istemci aynı idempotency anahtarıyla tekrar dener.
+  - Kök neden (ilk denemede X-02 20/20 hâlâ `500`): Hikari `57P01` sonrası bağlantıyı bozuk işaretleyip kapatıyor; Spring'in rollback'i kapalı bağlantıda SQLSTATE'siz `SQLException: Connection is closed` ile düşüyor ve Spring asıl `57P01`'i yalnızca loglayıp bu rollback hatasını fırlatıyor (`Application exception overridden by rollback exception`). Bu hata da kopan bağlantı sayıldı.
+  - Testler: `DatabaseFailuresTest` (+14: `08000`, `08003`, `08006`, `57P01` – `57P03` meşgul ama retry değil; rollback'in kapalı bağlantı hatası; SQLSTATE'siz başka hata ve diğer durumlar kopan bağlantı değil). `DatabaseOutageIT` X-02 artık `503`, `Retry-After: 1`, problem+json ve correlation ID bekler.
+  - Doğrulama: hedefli koşu `DatabaseOutageIT` 100/100, `WorkerCrashIT` 40/40, `DatabasePolicyIT` 26/26, `MetricsScrapeIT`, `TracingIT`, `HttpPoolExhaustionIT` geçti. Tek başına tam `./mvnw -q verify` (`target` önce silindi, exit 0): Surefire 332, Failsafe 2.085 test; 0 failure, 0 error, 0 skipped, 0 flake.
+  - Dokümanlar: `ApiSpecification.md` (`SERVICE_BUSY` satırı; `503` sonrası istemci davranışı: `COMMIT` sırasında kopan bağlantıda anahtar replay eder, anahtarsız Admin yazmalarında önce durum okunur), `TestingStrategy.md` (X-02 satırı ve TEST-009 paragrafı).
+
+### Engeller ve riskler
+- Kapalı bağlantı tespiti HikariCP'nin mesajına (`Connection is closed`) dayanır; Hikari bu mesajı değiştirirse X-02 regresyon testi düşer.
+- Doğrulama sırasında bir `clean` OneDrive kilidi yüzünden başarısız oldu ve eski rapor yeni sonuç gibi göründü; sonuçlar rapor zaman damgasıyla ve `target` silinerek tekrar alındı.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

@@ -15,6 +15,19 @@ public final class DatabaseFailures {
     /** {@code query_canceled}, raised by {@code statement_timeout}. */
     private static final String QUERY_CANCELED = "57014";
 
+    /** {@code admin_shutdown}, {@code crash_shutdown}, {@code cannot_connect_now}: the server ended the session. */
+    private static final Set<String> SESSION_ENDED = Set.of("57P01", "57P02", "57P03");
+
+    /** SQLSTATE class 08, {@code connection_exception}: the connection broke or could not be made. */
+    private static final String CONNECTION_EXCEPTION_CLASS = "08";
+
+    /**
+     * HikariCP's message, without SQLSTATE, when a connection it has already evicted as broken is used again. After a
+     * connection loss inside a transaction, the rollback fails with it and Spring throws that rollback failure instead
+     * of the original {@code 57P01}/{@code 08xxx} (which it only logs).
+     */
+    private static final String POOL_CLOSED_CONNECTION = "Connection is closed";
+
     private DatabaseFailures() {
     }
 
@@ -30,12 +43,29 @@ public final class DatabaseFailures {
     }
 
     /**
-     * Whether the failure means the database is temporarily overloaded: a retryable error, a statement
-     * timeout, or no connection available from the pool. The client may try again later.
+     * Whether the failure means the database is temporarily unavailable: a retryable error, a statement timeout, no
+     * connection available from the pool, or a lost connection (ADR-011 §5). The client may try again later.
      */
     public static boolean isServiceBusy(Throwable failure) {
         return isRetryable(failure) || QUERY_CANCELED.equals(sqlState(failure))
-                || find(failure, SQLTransientConnectionException.class) != null;
+                || find(failure, SQLTransientConnectionException.class) != null || isConnectionLost(failure);
+    }
+
+    /**
+     * Whether the connection was lost: broken ({@code 08xxx}) or ended by the server ({@code 57P01} – {@code 57P03}).
+     * Not retryable: a connection lost during {@code COMMIT} leaves the outcome unknown, so only the client, with its
+     * idempotency key, may send the request again (ADR-011 §5, addendum 26.12.2026).
+     */
+    public static boolean isConnectionLost(Throwable failure) {
+        SQLException exception = find(failure, SQLException.class);
+        if (exception == null) {
+            return false;
+        }
+        String sqlState = exception.getSQLState();
+        if (sqlState == null) {
+            return POOL_CLOSED_CONNECTION.equals(exception.getMessage());
+        }
+        return sqlState.startsWith(CONNECTION_EXCEPTION_CLASS) || SESSION_ENDED.contains(sqlState);
     }
 
     /** The SQLSTATE of the first {@link SQLException} in the cause chain, or {@code null}. */
