@@ -1279,6 +1279,40 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-27 — FE-007: giriş, oturum ve CSRF entegrasyonu
+
+### Görevler
+- `FE-007` — Status: TODO → DONE
+  - **CSRF:** her POST/PUT/PATCH/DELETE'ten hemen önce güncel `XSRF-TOKEN` cookie'si okunur ve `X-XSRF-TOKEN` header'ında gönderilir; GET'lerde gönderilmez. Token yoksa önce `GET /auth/csrf` çağrılır; giriş ve çıkıştan sonra yenilenir. `403 CSRF_TOKEN_INVALID` → bir yenileme ve aynı isteğin bir tekrarı (body ve `Idempotency-Key` korunur); ikinci ret hata olarak gösterilir.
+  - **Oturum:** `401 AUTHENTICATION_REQUIRED` kullanıcıyı ve önbellekteki bütün sorgu verisini temizler; korumalı sayfadaki kullanıcı `/login?returnTo=...` adresine gider, açık sayfalar yönlendirmez. `/auth/me`'nin `503` vermesi çıkış sayılmaz. Eski bir istekten geç gelen `401` yeni oturumu bitirmez.
+  - **Dönüş adresi:** yalnızca uygulama içi path; mutlak adres, `//`, ters bölü, kontrol karakteri, kodlanmış varyantlar ve `/login` döngüsü reddedilir.
+  - **Rol koruması:** `/admin/**` `ADMIN` ister; anonim kullanıcı girişe gider, `CUSTOMER` "erişim yok" sayfası görür. Yalnızca UX içindir; yetkiyi backend uygular.
+  - **Ekranlar:** `/login`; iki layout'ta kullanıcı adı ve çıkış. Parola React state'ine, sorgu/mutation önbelleğine, storage'a, URL'e veya log'a yazılmaz. Çıkış başarısız olursa kullanıcı çıkmış gibi gösterilmez. Giriş ve çıkış diğer sekmelere içeriksiz bir `BroadcastChannel` mesajıyla bildirilir.
+  - Doğrulama (`frontend/`, hepsi exit 0): `npm ci`, `typecheck`, `lint`, `npm test` (11 dosya, 252 test, atlanan yok), `build` (JS 368,42 kB, gzip 115,46 kB). `npm audit`: 0 açık.
+  - **Bağımsız güvenlik incelemesi** (code-reviewer): 0 kritik, 0 yüksek, 2 orta, 5 düşük; yedisi de ele alındı. Kod düzeltmelerinin her biri için, düzeltme geri alındığında düşen bir test var. Orta: oturum kontrolü yenilenince giriş formunun silinmesi; devre dışı ama ekranda olan sorguların eski kullanıcının verisini göstermeye devam etmesi. Düşük: parola izi testinin nesne ve hata içini görmemesi; yanıtı kaybolan girişin fark edilmemesi; başka sekmede açılan oturum; yan yana iki pencere; sahte backend'in CSRF kontrolünün gevşek olması.
+  - **Gerçek backend doğrulaması** (Compose `postgres:18.7`, `demo` profili, Vite proxy üzerinden):
+    - curl: anonim `/auth/me` `401`; CSRF'siz giriş `403 CSRF_TOKEN_INVALID`; yanlış parola `401 INVALID_CREDENTIALS`; giriş `200`, `SESSION` cookie'si `HttpOnly; SameSite=Lax`, eski CSRF cookie'si siliniyor; `CUSTOMER` → admin API `403 ACCESS_DENIED`; çıkış `204`; geçersiz oturum cookie'si `401`.
+    - Tarayıcı: production build'i `vite preview` ile headless Edge'de, bağımlılık eklemeden DevTools protokolüyle sürüldü; 21 kontrolün hepsi geçti (dönüş adresi, açık yönlendirme denemesi, bozulan CSRF header'ında tam iki deneme, erişim reddi, kaybolan oturum, iki sekmede giriş/çıkış, konsolda hata yok).
+
+### Kararlar
+- Giriş isteği bilerek TanStack mutation değildir: mutation önbelleği parolayı `variables` olarak tutardı.
+- Kullanıcı değişince yalnızca kişisel olanlar değil bütün önbellek silinir; yeni eklenen bir sorgunun unutulması böylece veri sızdırmaz.
+- Varsayım: dönüş adresi olmadan giriş yapan `ADMIN` `/admin/dashboard`'a, `CUSTOMER` `/`'a gider. `/admin` altına dönmek isteyen `CUSTOMER` `/`'a gönderilir.
+- Varsayım: henüz yalnızca müşteriye açık bir sayfa yok; `CUSTOMER` koruması test route'larıyla sınandı, sahte sayfa eklenmedi.
+- Yeni bağımlılık eklenmedi (`fetch` mock'u; MSW ve Playwright yok). Backend değişmedi.
+
+### Engeller ve riskler
+- CSRF doğrulaması cookie ile header'ı karşılaştırır (double submit); bu yüzden `403` tekrarı canlı ortamda ancak header yolda bozularak tetiklenebildi.
+- **Kural:** ilk TanStack mutation eklendiğinde başarı işleyicisi yanıtı önbelleğe yazmamalı, yalnızca invalidate etmeli veya oturum numarasını karşılaştırmalı (`userData.ts`); bunu zorlayan bir test yok.
+- Başka sekmede kullanıcı değişirken backend'e ulaşılamazsa sekme, sonraki başarılı kontrole veya `401`'e kadar eski kullanıcıyı gösterir.
+- Oturum süresi dolunca giriş sayfasında ayrıca bir "oturum süresi doldu" mesajı yoktur.
+- Doğrulamada geliştirme DB'sine iki demo kullanıcısı eklendi (öncesinde kullanıcı yoktu) ve sonunda yalnızca bu iki satır silindi; seeder mevcut hesabın parolasını değiştirmediği için kalsalardı sonradan verilen demo parolaları çalışmazdı. Kalan 5 oturum satırı 30 dakikada dolar ve Spring Session temizler. Compose `down` ile kapatıldı, volume korundu.
+
+### Sonraki adımlar
+- ENV-006 (CI'da frontend işi).
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

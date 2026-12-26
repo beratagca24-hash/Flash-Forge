@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
+import { deleteCsrfCookie, setCsrfCookie } from '../../../tests/fakeBackend';
 import { apiRequest } from './client';
 import {
   ApiError,
@@ -14,11 +15,14 @@ const fetchMock = vi.fn<typeof fetch>();
 
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock);
+  // With a token present, a write is a single request; csrf.test.ts covers the rest.
+  setCsrfCookie('token');
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
   fetchMock.mockReset();
+  deleteCsrfCookie();
 });
 
 function jsonResponse(body: unknown, init: ResponseInit = {}) {

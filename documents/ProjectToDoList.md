@@ -347,8 +347,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 - [ ] **FE-006 — Admin olay ve operasyon ekranlarını geliştir**
   - Priority: P2 | Status: TODO | Dependencies: FE-005, OUT-005, OPS-002, OPS-005
   - Kabul kriterleri: Olay geçmişi, hata, retry ve replay; overdue ödeme listesi ve "Mutabakatı tetikle" aksiyonu; temel metrikler.
-- [ ] **FE-007 — Giriş, oturum ve CSRF entegrasyonunu geliştir** *(yeni — F-05)*
-  - Priority: P0 | Status: TODO | Dependencies: FE-001, SEC-003
+- [x] **FE-007 — Giriş, oturum ve CSRF entegrasyonunu geliştir** *(yeni — F-05)*
+  - Priority: P0 | Status: DONE (27.12.2026): `/login`, çıkış, CSRF istemcisi (tek yenileme + tek tekrar), `401` yönlendirmesi, güvenli dönüş adresi, `RequireRole` (yalnızca UX). 252 frontend testi, `typecheck`, `lint`, `build` exit 0; gerçek backend'e karşı curl ve headless Edge ile doğrulandı; bağımsız güvenlik incelemesinin 7 bulgusu ele alındı (`ProjectLog.md` 27.12.2026) | Dependencies: FE-001, SEC-003
   - Kabul kriterleri: Giriş ve çıkış ekranları; `/auth/csrf` + `X-XSRF-TOKEN`; `401` → giriş yönlendirmesi; rol bazlı route koruması (yalnızca UX içindir; güvenliği backend sağlar).
 
 ## 11. Test ve kalite

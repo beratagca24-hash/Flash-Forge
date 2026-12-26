@@ -216,6 +216,8 @@ Modal açık/kapalı durumu, seçili filtre, geçici form değerleri ve sekme se
 - **Fetch ayarı:** `credentials: 'same-origin'`.
 - **`401 AUTHENTICATION_REQUIRED`:** Kullanıcı `/login` sayfasına, dönüş adresiyle birlikte yönlendirilir.
 - **`403 CSRF_TOKEN_INVALID`:** CSRF token'ı bir kez yenilenir ve istek bir kez tekrarlanır. Tekrar başarısız olursa hata gösterilir.
+- **Dönüş adresi:** `returnTo` yalnızca uygulama içi bir path olabilir; diğer değerler yok sayılır ve role göre ana sayfaya gidilir (FE-007).
+- **Kullanıcı değişimi:** Giriş, çıkış veya oturum sonunda önbellekteki bütün sorgu verisi silinir. Mutation başarı işleyicileri yanıtı doğrudan önbelleğe yazmaz (FE-007, `userData.ts`).
 - **Mevcut kullanıcı:** `GET /api/v1/auth/me` TanStack Query ile alınır. Rol bilgisi yalnızca menü ve route görünürlüğü için kullanılır.
 
 ### 6.2 Idempotency ve tekrar denemeler

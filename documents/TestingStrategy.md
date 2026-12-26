@@ -365,7 +365,7 @@ Her endpoint için uygun kapsamda şunlar test edilir:
 
 ### Storefront
 
-- Giriş ve çıkış; CSRF token'ının alınması; oturum süresi dolunca giriş ekranına yönlendirme.
+- Giriş ve çıkış; CSRF token'ının alınması; oturum süresi dolunca giriş ekranına yönlendirme. **Uygulandı (FE-007, 27.12.2026):** `csrf.test.ts`, `auth.test.tsx`, `returnAddress.test.ts` (açık yönlendirme tablosu); `fetch` seviyesinde sahte backend (`frontend/tests/fakeBackend.ts`) CSRF kontrolünü taklit eder.
 - Kampanyaların yüklenmesi ve boş durum.
 - Ürün detayı.
 - Stok yokken veya rezervasyon başarısız olduğunda durumun anlaşılır gösterilmesi.

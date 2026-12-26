@@ -1,11 +1,14 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ADMIN, type FakeBackend, installFakeBackend } from '../../tests/fakeBackend';
 import { createQueryClient } from '../shared/api/queryClient';
 import { AppProviders } from './providers';
 import { routes } from './router';
+
+let backend: FakeBackend;
 
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
@@ -14,8 +17,9 @@ function renderAt(path: string) {
 }
 
 async function findPageHeading(name: string) {
-  const main = await screen.findByRole('main');
-  return within(main).findByRole('heading', { level: 1, name });
+  const heading = await screen.findByRole('heading', { level: 1, name });
+  expect(screen.getByRole('main')).toContainElement(heading);
+  return heading;
 }
 
 function expectStorefrontLayout() {
@@ -23,24 +27,29 @@ function expectStorefrontLayout() {
     'data-area',
     'storefront',
   );
-  expect(within(screen.getByRole('banner')).getByRole('link')).toHaveTextContent(/^FlashForge$/);
+  expect(
+    within(screen.getByRole('banner')).getByRole('link', { name: 'FlashForge' }),
+  ).toBeInTheDocument();
   expect(screen.getByRole('contentinfo')).toBeInTheDocument();
   expect(screen.queryByRole('navigation', { name: 'Yönetim menüsü' })).not.toBeInTheDocument();
 }
 
 function expectAdminLayout() {
   expect(screen.getByRole('main').closest('[data-area]')).toHaveAttribute('data-area', 'admin');
-  expect(within(screen.getByRole('banner')).getByRole('link')).toHaveTextContent(
-    'FlashForge Yönetim',
-  );
+  expect(
+    within(screen.getByRole('banner')).getByRole('link', { name: 'FlashForge Yönetim' }),
+  ).toBeInTheDocument();
   expect(screen.getByRole('navigation', { name: 'Yönetim menüsü' })).toBeInTheDocument();
   expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
 }
 
 beforeEach(() => {
+  backend = installFakeBackend();
   // jsdom has no scrolling; ScrollRestoration calls this on navigation.
   vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
 });
+
+afterEach(() => backend.uninstall());
 
 describe('storefront', () => {
   it('shows the home page in the storefront layout', async () => {
@@ -72,6 +81,10 @@ describe('storefront', () => {
 });
 
 describe('admin', () => {
+  beforeEach(() => {
+    backend.user = ADMIN;
+  });
+
   it('shows the dashboard in the admin layout and marks it as the current page', async () => {
     renderAt('/admin/dashboard');
 
@@ -102,8 +115,10 @@ describe('admin', () => {
 });
 
 it.each(['/', '/admin/dashboard'])('offers a skip link first at %s', async (path) => {
+  backend.user = ADMIN;
   renderAt(path);
-  const main = await screen.findByRole('main');
+  await screen.findByRole('banner');
+  const main = screen.getByRole('main');
 
   await userEvent.tab();
 

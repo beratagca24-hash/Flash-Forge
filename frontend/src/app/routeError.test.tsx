@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { ADMIN, type FakeBackend, installFakeBackend } from '../../tests/fakeBackend';
 import { createQueryClient } from '../shared/api/queryClient';
 import { AppProviders } from './providers';
 import { routes } from './router';
@@ -30,12 +31,16 @@ vi.mock(import('./layouts/StorefrontLayout'), async (importOriginal) => {
   };
 });
 
+let backend: FakeBackend;
+
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(<AppProviders queryClient={createQueryClient()} router={router} />);
 }
 
 beforeEach(() => {
+  backend = installFakeBackend();
+  backend.user = ADMIN;
   vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
   // React and React Router report the caught error on the console.
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -43,12 +48,13 @@ beforeEach(() => {
 
 afterEach(() => {
   failure.layout = false;
+  backend.uninstall();
   vi.restoreAllMocks();
 });
 
 async function expectGenericError() {
-  const main = await screen.findByRole('main');
-  expect(within(main).getByRole('alert')).toHaveTextContent('Bir sorun oluştu');
+  await screen.findByRole('heading', { name: 'Bir sorun oluştu' });
+  expect(within(screen.getByRole('main')).getByRole('alert')).toBeInTheDocument();
   expect(document.body).not.toHaveTextContent(/secret|Error|\.tsx/);
 }
 

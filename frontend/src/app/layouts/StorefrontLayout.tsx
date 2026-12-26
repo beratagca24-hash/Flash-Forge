@@ -1,5 +1,6 @@
 import { Link, ScrollRestoration } from 'react-router';
 
+import { AccountMenu } from '../../features/auth/components/AccountMenu';
 import { MainContent } from './MainContent';
 import { SkipLink } from './SkipLink';
 
@@ -10,10 +11,13 @@ export function StorefrontLayout() {
     <div data-area="storefront" className="flex min-h-dvh flex-col">
       <SkipLink />
       <header className="border-b border-line bg-surface">
-        <div className={`${PAGE_COLUMN} py-4`}>
+        <div
+          className={`${PAGE_COLUMN} flex flex-wrap items-center justify-between gap-x-element gap-y-2 py-4`}
+        >
           <Link to="/" className="text-title font-semibold tracking-tight">
             FlashForge
           </Link>
+          <AccountMenu />
         </div>
       </header>
       <MainContent className={`${PAGE_COLUMN} py-8 md:py-section`} />

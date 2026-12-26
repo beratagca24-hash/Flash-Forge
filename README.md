@@ -312,6 +312,8 @@ npm run dev                   # http://localhost:5173
 
 Vite geliştirme sunucusu `/api` isteklerini `http://localhost:8080` adresindeki backend'e yönlendirir (aynı origin, CORS yok); API kullanan ekranlar için backend'in çalışıyor olması gerekir.
 
+Giriş yapabilmek için backend'i `demo` profiliyle başlatın: `.env` dosyasında `FLASHFORGE_DEMO_CUSTOMER_PASSWORD` ve `FLASHFORGE_DEMO_ADMIN_PASSWORD` değerlerini verin ve `SPRING_PROFILES_ACTIVE=demo` ortam değişkenini ayarlayın. Hesaplar: `customer@flashforge.local` ve `admin@flashforge.local`.
+
 Kontroller: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`.
 
 ## 📦 Paketler (GitHub Container Registry)

@@ -1,5 +1,6 @@
 import { Link, NavLink, ScrollRestoration } from 'react-router';
 
+import { AccountMenu } from '../../features/auth/components/AccountMenu';
 import { MainContent } from './MainContent';
 import { SkipLink } from './SkipLink';
 
@@ -7,10 +8,11 @@ export function AdminLayout() {
   return (
     <div data-area="admin" className="flex min-h-dvh flex-col">
       <SkipLink />
-      <header className="border-b border-line bg-surface px-4 py-3 md:px-6">
+      <header className="flex flex-wrap items-center justify-between gap-x-element gap-y-2 border-b border-line bg-surface px-4 py-3 md:px-6">
         <Link to="/admin/dashboard" className="text-body-lg font-semibold tracking-tight">
           FlashForge Yönetim
         </Link>
+        <AccountMenu />
       </header>
       <div className="flex flex-1 flex-col md:flex-row">
         {/* The padding of nav and link together equals that of the header, so the texts align. */}
