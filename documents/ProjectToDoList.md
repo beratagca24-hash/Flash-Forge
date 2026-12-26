@@ -39,7 +39,7 @@
 ## 2. Repository ve geliştirme ortamı
 
 - [ ] **ENV-001 — Monorepo/repository yapısını oluştur**
-  - Priority: P0 | Status: IN_PROGRESS (21.12.2026, `feature/backend-foundation-inventory`): `backend/`, `documents/` ve kök dosyalar (`compose.yaml`, `.env.example`, `.gitignore`, `.gitattributes`, `README.md`) hazır. `frontend/`, `infrastructure/` ve `tests/`, ilgili görevler başlayana kadar bilerek boş bırakıldı. Güncelleme (24.12.2026): `infrastructure/observability/` OPS-003/OPS-004 ile eklendi; `frontend/` ve `tests/` bekliyor | Dependencies: PL-001
+  - Priority: P0 | Status: IN_PROGRESS (21.12.2026, `feature/backend-foundation-inventory`): `backend/`, `documents/` ve kök dosyalar (`compose.yaml`, `.env.example`, `.gitignore`, `.gitattributes`, `README.md`) hazır. `frontend/`, `infrastructure/` ve `tests/`, ilgili görevler başlayana kadar bilerek boş bırakıldı. Güncelleme (24.12.2026): `infrastructure/observability/` OPS-003/OPS-004 ile eklendi; `frontend/` ve `tests/` bekliyor. Güncelleme (26.12.2026): `tests/performance/` TEST-008 ile eklendi. Kabul kriterinden yalnızca `frontend/` eksik; ENV-003 (React/TypeScript/Vite) ile oluşturulacak, o zamana kadar boş klasör eklenmez | Dependencies: PL-001
   - Kabul kriterleri: `backend/`, `frontend/`, `documents/`, `infrastructure/`, `tests/` ve gerekli kök dosyalar oluşturulmuş.
 - [x] **ENV-002 — Java ve Maven Wrapper ortamını kur**
   - Priority: P0 | Status: DONE (21.12.2026, `feature/backend-foundation-inventory`): Maven Wrapper 3.3.4 → Maven 3.9.16 (SHA-256 doğrulamalı). `./mvnw verify` ve `mvnw.cmd` çalışıyor. Java 25 `README.md` ve `ProjectTechnology.md` §10.1'de belgelendi | Dependencies: ENV-001, PL-002

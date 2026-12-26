@@ -1141,6 +1141,23 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-26 — Kalan görevler brief'i: son doğrulama
+
+### Görevler
+- `ENV-001` — Status: IN_PROGRESS (değişmedi). `tests/performance/` TEST-008 ile eklendi; kabul kriterinden yalnızca `frontend/` eksik (ENV-003'e bağlı).
+- Son doğrulama (brief §8), son kodla (`06bb516`):
+  - `./mvnw -q clean verify` tek başına: Surefire 318, Failsafe 2.083 test; 0 failure, 0 error, 0 skipped, 0 flake.
+  - GitHub Actions: `ci` run 51775872278 `success` (2.083 integration testi, Testcontainers `postgres:18.7`), `publish-package` run 51775872371 `success`.
+  - Canlı compose (`--profile app --profile observability`, imaj güncel kaynaktan build edildi; yalnızca anonim, salt okunur istekler, DB'ye yazım yok): app `UP`; scrape listener 8081 host'a yayınlanmıyor; 8080'de `/actuator/prometheus` anonim `401`; prod profilde `/v3/api-docs` `404`. Prometheus target `flashforge` `up`, `http_server_requests` storefront isteklerini saydı, 15 `flashforge_*` metriği, 9 alarm kuralı `ok`. Grafana anonim `401`; Prometheus ve Tempo datasource'ları sağlıklı; `FlashForge backend` dashboard'unun 33 sorgusu hatasız, 26'sı veri döndü (boş olanlar bu doğrulamada çalışmayan rezervasyon/sipariş/outbox/ödeme akışları ve 5xx). Tempo'da `flashforge` servisinin HTTP trace'leri var; span attribute'ları method/uri/status/outcome/`http.url` ve `flashforge.correlation_id`, oturum, CSRF veya gövde yok. Grafana bu doğrulamada tek kullanımlık rastgele bir admin parolasıyla başlatıldı; parola hiçbir dosyaya yazılmadı. Stack `down` ile kapatıldı (volume'ler korundu).
+  - k6 benchmark'ı TEST-008'de gerçek ortamda koşuldu (`PerformanceBaseline.md`); fault injection TEST-009 ile her build'de 20 tekrar.
+  - API sözleşmesi: `OpenApiDocumentIT` belgeyi gerçek handler mapping'leriyle karşılaştırıyor (geçti). `ApiSpecification.md` endpoint listesi 27 controller endpoint'iyle karşılaştırıldı: fark yok; `PUT /admin/simulator/default-scenario` dokümanda "henüz uygulanmadı" olarak duruyor.
+
+### Engeller ve riskler
+- `.env`'de `FLASHFORGE_GRAFANA_ADMIN_PASSWORD` tanımlı değil; Grafana tasarım gereği başlamıyor. Kullanıcı kendi parolasını `.env`'ye yazmalı.
+- Açık: ENV-001 ve ENV-006 frontend kısmı (ENV-003), PL-003/PL-005 kararları, `POST /admin/campaigns` `Location` başlığının var olmayan bir GET yolunu göstermesi, kopan bağlantının (X-02) `503` sayılıp sayılmayacağı.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.
