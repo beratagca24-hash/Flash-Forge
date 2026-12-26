@@ -125,6 +125,7 @@ frontend/
 │   ├── app/
 │   │   ├── router.tsx
 │   │   ├── providers.tsx
+│   │   ├── pages/              # İki alanda ortak 404 ve hata sayfaları
 │   │   └── layouts/
 │   │       ├── StorefrontLayout.tsx
 │   │       └── AdminLayout.tsx

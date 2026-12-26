@@ -329,8 +329,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 
 ## 10. Frontend
 
-- [ ] **FE-001 — Frontend uygulama iskeletini kur**
-  - Priority: P1 | Status: TODO | Dependencies: ENV-003
+- [x] **FE-001 — Frontend uygulama iskeletini kur**
+  - Priority: P1 | Status: DONE (27.12.2026): Storefront (`/`) ve Admin (`/admin`) layout ve route'ları, 404 ve hata sayfaları, API istemcisi, `QueryClient`; strict `typecheck`, `lint`, 59 test ve `build` exit 0; `npm run dev` ile açılıyor | Dependencies: ENV-003
   - Kabul kriterleri: React/TS/Vite uygulaması çalışır ve strict typecheck başarılı.
 - [ ] **FE-002 — Tailwind theme token'larını tek kaynağa indir**
   - Priority: P1 | Status: TODO | Dependencies: FE-001, PL-003

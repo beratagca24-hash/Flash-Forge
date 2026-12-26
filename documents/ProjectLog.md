@@ -1232,6 +1232,29 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-27 — FE-001: frontend uygulama iskeleti
+
+### Görevler
+- `FE-001` — Status: TODO → DONE
+  - Yapılan: tek SPA içinde iki alan. `/` Storefront, `/admin` Admin (`/admin` → `/admin/dashboard`); ayrı layout'lar, iki alanda da 404 sayfası, teknik ayrıntı göstermeyen route hata sayfası, içeriğe geç bağlantısı, sayfa değişiminde odak ve başlık güncellemesi. Ana sayfalar bilerek boştur (ekranlar FE-003 ve FE-005'te).
+  - API istemcisi (`src/shared/api/client.ts`): same-origin `fetch`, `credentials: 'same-origin'`, JSON, 10 sn timeout, iptal. `application/problem+json` → `ApiError` (`status`, `code`, `correlationId`, `retryAfterSeconds`); ağ hatası, timeout, iptal ve bozuk yanıt ayrı hata tipleridir. Yalnızca `/api/v1` altındaki göreli yollar kabul edilir. Para alanları string kalır (`DecimalString`).
+  - `QueryClient`: mutation retry kapalı; sorgular yalnızca ağ hatası, timeout, `502`, `503`, `504` sonrası en fazla 2 kez tekrarlanır.
+  - Doğrulama (`frontend/`, hepsi exit 0): `npm ci`, `typecheck`, `lint`, `npm test` (4 dosya, 59 test), `build` (JS 345,82 kB, gzip 108,42 kB). `npm run dev` ile `/`, `/admin`, `/admin/dashboard` ve bilinmeyen yollar `200`; headless Edge'de `/` ve `/admin` görüntülendi. `npm audit`: 0 açık.
+
+### Kararlar
+- Arayüz dili için varsayım: Türkçe (`FrontendArchitecture.md` §11'de öneri, kesin karar değil).
+- Varsayım: 404 ve hata sayfaları iki alanda ortak olduğu için `src/app/pages/` altındadır. `storefront.css` ve `admin.css` kullanılacakları göreve kadar oluşturulmadı.
+- Varsayım: `500 INTERNAL_ERROR` geçici sayılmaz ve otomatik tekrarlanmaz; `Retry-After` 30 sn'ye kadar beklenir.
+- Yeni bağımlılık eklenmedi; testlerde `fetch` mock'u kullanılır (MSW yok).
+
+### Engeller ve riskler
+- `/admin` bu görevde korumasızdır (yalnızca boş sayfa); giriş ve rol koruması FE-007'de. API istemcisi bu görevde yalnızca mock ile test edildi, gerçek backend doğrulaması FE-007'de.
+
+### Sonraki adımlar
+- FE-002 (tema token'ları).
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.
