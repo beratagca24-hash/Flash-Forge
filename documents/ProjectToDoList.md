@@ -24,7 +24,7 @@
   - Priority: P0 | Status: DONE (21.12.2026: kullanıcı onayı; backend sürümleri `verify` ile doğrulandı (`ProjectTechnology.md` §10.1). Frontend sürümleri ENV-003 kurulumunda yeniden doğrulanacak) | Dependencies: PL-001
   - Kabul kriterleri: Sürüm uyumlulukları kontrol edilmiş; `ProjectTechnology.md` güncel.
 - [x] **PL-003 — Frontend tasarım referanslarını projeye yerleştir**
-  - Priority: P1 | Status: DONE (27.12.2026): `DESIGN.md`, `tokens.json`, `theme.css`, `variables.css` `documents/Design/` altında; kaynak token / çalışma zamanı token'ı ayrımı, `variables.css`'in neden yüklenmediği ve marka/font kuralı `documents/Design/README.md`'de | Dependencies: PL-001
+  - Priority: P1 | Status: DONE (27.12.2026): `DESIGN.md`, `tokens.json`, `variables.css` ve o tarihte `theme.css` `documents/Design/` altında (`theme.css` FE-002 ile `frontend/src/styles/`'a taşındı); kaynak token / çalışma zamanı token'ı ayrımı, `variables.css`'in neden yüklenmediği ve marka/font kuralı `documents/Design/README.md`'de | Dependencies: PL-001
   - Kabul kriterleri: DESIGN ve token dosyaları `documents/Design/` altında; kaynak token ile çalışma zamanı token ayrımı açıklanmış.
 - [x] **PL-004 — Mimari karar kayıtlarını onayla**
   - Priority: P0 | Status: DONE (21.12.2026: ADR-001 – ADR-012 kabul durumunda; `Architecture.md` §14 değerleri kullanıcı tarafından onaylandı) | Dependencies: PL-001, PL-002
@@ -332,8 +332,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 - [x] **FE-001 — Frontend uygulama iskeletini kur**
   - Priority: P1 | Status: DONE (27.12.2026): Storefront (`/`) ve Admin (`/admin`) layout ve route'ları, 404 ve hata sayfaları, API istemcisi, `QueryClient`; strict `typecheck`, `lint`, 59 test ve `build` exit 0; `npm run dev` ile açılıyor | Dependencies: ENV-003
   - Kabul kriterleri: React/TS/Vite uygulaması çalışır ve strict typecheck başarılı.
-- [ ] **FE-002 — Tailwind theme token'larını tek kaynağa indir**
-  - Priority: P1 | Status: TODO | Dependencies: FE-001, PL-003
+- [x] **FE-002 — Tailwind theme token'larını tek kaynağa indir**
+  - Priority: P1 | Status: DONE (27.12.2026): tek kaynak `frontend/src/styles/theme.css` (`documents/Design/`'dan taşındı); `variables.css` yüklenmiyor. Kanıt: `theme.test.ts` ve build çıktısında arama (0 sonuç); 91 test, `typecheck`, `lint`, `build` exit 0 | Dependencies: FE-001, PL-003
   - Kabul kriterleri: `theme.css` çalışma zamanı kaynağıdır; tekrarlanan token dosyası yüklenmez.
 - [ ] **FE-003 — Storefront layout ve ürün/kampanya ekranlarını geliştir**
   - Priority: P1 | Status: TODO | Dependencies: FE-002, CAT-002, CAM-002, CAM-004

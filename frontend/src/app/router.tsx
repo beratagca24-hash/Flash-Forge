@@ -16,7 +16,7 @@ export const routes: RouteObject[] = [
     path: '/',
     element: <StorefrontLayout />,
     errorElement: (
-      <main>
+      <main data-area="storefront" className="p-4 md:p-8">
         <RouteErrorPage homeTo="/" />
       </main>
     ),
@@ -36,7 +36,7 @@ export const routes: RouteObject[] = [
     // Nothing is shown while the index redirect below resolves on first load.
     hydrateFallbackElement: <></>,
     errorElement: (
-      <main>
+      <main data-area="admin" className="p-4 md:p-6">
         <RouteErrorPage homeTo={ADMIN_HOME} />
       </main>
     ),

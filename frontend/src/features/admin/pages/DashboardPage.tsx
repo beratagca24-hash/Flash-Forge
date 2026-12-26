@@ -4,9 +4,9 @@ export function DashboardPage() {
   useDocumentTitle('Genel bakış');
 
   return (
-    <>
-      <h1 className="text-2xl font-semibold">Genel bakış</h1>
-      <p className="mt-2">Yönetim ekranları henüz hazır değil.</p>
-    </>
+    <section className="rounded-panel bg-surface p-6 shadow-card md:p-8">
+      <h1 className="text-title font-semibold tracking-tight">Genel bakış</h1>
+      <p className="mt-element text-content-muted">Yönetim ekranları henüz hazır değil.</p>
+    </section>
   );
 }

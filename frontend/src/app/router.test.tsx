@@ -19,12 +19,17 @@ async function findPageHeading(name: string) {
 }
 
 function expectStorefrontLayout() {
+  expect(screen.getByRole('main').closest('[data-area]')).toHaveAttribute(
+    'data-area',
+    'storefront',
+  );
   expect(within(screen.getByRole('banner')).getByRole('link')).toHaveTextContent(/^FlashForge$/);
   expect(screen.getByRole('contentinfo')).toBeInTheDocument();
   expect(screen.queryByRole('navigation', { name: 'Yönetim menüsü' })).not.toBeInTheDocument();
 }
 
 function expectAdminLayout() {
+  expect(screen.getByRole('main').closest('[data-area]')).toHaveAttribute('data-area', 'admin');
   expect(within(screen.getByRole('banner')).getByRole('link')).toHaveTextContent(
     'FlashForge Yönetim',
   );

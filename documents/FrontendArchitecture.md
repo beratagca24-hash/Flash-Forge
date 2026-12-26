@@ -19,7 +19,7 @@ FlashForge frontend'i, aynı backend altyapısını kullanan iki farklı kullan�
 Projeye eklenen tasarım dosyaları şunlardır:
 
 - `DESIGN.md`: Shop alışveriş arayüzünün görsel dilini ve bileşen örneklerini açıklar.
-- `theme.css`: Tailwind CSS v4 `@theme` token tanımları içerir.
+- `theme.css`: Tailwind CSS v4 `@theme` token tanımları içerir (FE-002 ile `frontend/src/styles/` altına taşındı).
 - `variables.css`: Aynı tasarımın `:root` CSS custom property tanımlarını içerir.
 - `tokens.json`: Renk, font, typography, spacing, radius, shadow ve surface token'larını yapılandırılmış olarak içerir.
 
@@ -59,7 +59,7 @@ Storefront'taki “tek doygun vurgu rengi” kuralı Admin Dashboard'a aynen uyg
 - Lisanslı font dosyaları temin edilene kadar Inter ve sistem fontları kullanılacaktır.
 - Mevcut `theme.css` Tailwind v4 için ana çalışma zamanı tema dosyası olarak baz alınacaktır.
 - `variables.css` aynı değerleri tekrar tanımladığı için ikinci bir bağımsız kaynak olarak kullanılmayacaktır. Gerekli özel CSS değişkenleri `theme.css` içine taşınacaktır.
-- `tokens.json` tasarım token'larının referans/export dosyası olarak `documents/Design/` altında saklanacaktır. CSS ve JSON değerleri arasında fark oluşursa tema dosyası ve belgelenmiş karar esas alınır; değişiklikler iki dosyaya da yansıtılır.
+- `tokens.json` tasarım token'larının referans/export dosyası olarak `documents/Design/` altında saklanacaktır. CSS ve JSON değerleri arasında fark oluşursa tema dosyası ve belgelenmiş karar esas alınır; değişiklikler iki dosyaya da yansıtılır. Ad eşlemesi `documents/Design/README.md`'dedir (FE-002).
 - Tasarım token'ları Storefront ve Admin için ortak temel token'lar ve arayüze özel semantic token'lar şeklinde ayrıştırılacaktır.
 
 ## 3. Teknoloji stack'i
@@ -153,9 +153,8 @@ frontend/
 │   │   └── types/
 │   │
 │   ├── styles/
-│   │   ├── theme.css
-│   │   ├── storefront.css
-│   │   └── admin.css
+│   │   ├── index.css           # Giriş: Tailwind + theme.css, temel stiller
+│   │   └── theme.css           # Tek token kaynağı (alan token'ları dahil)
 │   │
 │   ├── assets/
 │   └── main.tsx
@@ -317,9 +316,8 @@ documents/
 frontend/
 └── src/
     └── styles/
-        ├── theme.css      # Tailwind v4 çalışma zamanı token kaynağı
-        ├── storefront.css # Storefront'a özgü ek stiller
-        └── admin.css      # Admin'e özgü semantic stiller
+        ├── index.css      # Giriş: Tailwind + theme.css, temel stiller
+        └── theme.css      # Tailwind v4 çalışma zamanı token kaynağı; Storefront ve Admin alan token'ları
 ```
 
 `variables.css` içindeki gerekli değişkenler `theme.css` ile birleştirilir; iki ayrı CSS token kaynağı olarak yüklenmez.

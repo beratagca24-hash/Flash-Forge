@@ -5,24 +5,31 @@ import { SkipLink } from './SkipLink';
 
 export function AdminLayout() {
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div data-area="admin" className="flex min-h-dvh flex-col">
       <SkipLink />
-      <header className="border-b px-4 py-3 md:px-8">
-        <Link to="/admin/dashboard" className="text-lg font-semibold">
+      <header className="border-b border-line bg-surface px-4 py-3 md:px-6">
+        <Link to="/admin/dashboard" className="text-body-lg font-semibold tracking-tight">
           FlashForge Yönetim
         </Link>
       </header>
       <div className="flex flex-1 flex-col md:flex-row">
-        <nav aria-label="Yönetim menüsü" className="border-b p-4 md:w-56 md:border-r md:border-b-0">
+        {/* The padding of nav and link together equals that of the header, so the texts align. */}
+        <nav
+          aria-label="Yönetim menüsü"
+          className="border-b border-line bg-surface p-1 md:w-56 md:border-r md:border-b-0 md:p-3"
+        >
           <ul>
             <li>
-              <NavLink to="/admin/dashboard" className="aria-[current=page]:font-semibold">
+              <NavLink
+                to="/admin/dashboard"
+                className="block rounded-control px-3 py-2 hover:bg-canvas aria-[current=page]:bg-canvas aria-[current=page]:font-semibold"
+              >
                 Genel bakış
               </NavLink>
             </li>
           </ul>
         </nav>
-        <MainContent />
+        <MainContent className="p-4 md:p-6" />
       </div>
       <ScrollRestoration />
     </div>

@@ -15,6 +15,8 @@ export default defineConfig({
   preview: { proxy },
   test: {
     environment: 'jsdom',
+    // By default Vitest empties CSS modules; theme.test.ts needs the text of the stylesheets.
+    css: { include: [/\.css\?raw/] },
     include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.{ts,tsx}'],
     setupFiles: ['./tests/setup.ts'],
   },

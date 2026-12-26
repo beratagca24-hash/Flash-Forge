@@ -1255,6 +1255,30 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-27 — FE-002: tema token'ları tek kaynakta
+
+### Görevler
+- `FE-002` — Status: TODO → DONE
+  - Yapılan: `documents/Design/theme.css`, `frontend/src/styles/theme.css`'e taşındı ve tek çalışma zamanı teması oldu. Üç katman: ortak temel token'lar, alan token'ları (`data-area="storefront|admin"`), semantic utility'ler. Admin için `success`, `warning`, `danger`, `info` eklendi. Mevcut layout ve sayfalar bu token'lara geçirildi.
+  - Kanıt: `theme.test.ts` (`npm test` içinde) `@theme`, özel değişken ve ham renklerin yalnızca `theme.css`'te bulunduğunu, her token'ın blok başına bir kez tanımlandığını, `variables.css`'in import edilmediğini, marka/ticari font adı ve `@font-face` olmadığını, metin/zemin kontrastlarının WCAG AA'yı karşıladığını doğrular. Dört kural bilerek bozulup testin düştüğü görüldü, sonra geri alındı.
+  - Build çıktısı: `frontend/dist` içinde `--surface-*`, `--card-padding`, `--font-weight-regular`, `--section-gap`, `shop`, `shopify`, `GT Standard`, `@font-face`, `variables.css` araması 0 sonuç; kontrol araması `--color-brand-violet:#5433eb` bir kez bulundu.
+  - Doğrulama (`frontend/`, hepsi exit 0): `npm ci`, `typecheck`, `lint`, `npm test` (5 dosya, 91 test), `build` (CSS 11,80 kB, JS 346,89 kB). Headless Edge'de 375 ve 1280 px'te `/`, `/admin/dashboard` ve iki 404 sayfası: yatay taşma ve konsol hatası yok.
+
+### Kararlar
+- Kopya yerine **taşıma** seçildi: ikinci bir `theme.css` kalmadığı için iki tema dosyasını senkron tutma riski yok. `tokens.json`, `DESIGN.md` ve `variables.css` referans olarak `documents/Design/`'da; ad eşlemesi `documents/Design/README.md`'de.
+- `--spacing-4: 4px` gibi token'lar taşınmadı: Tailwind'de `p-4`'ü sessizce 16px'ten 4px'e düşürürdü. Bütün tasarım aralıkları Tailwind'in 4px ölçeğine denk gelir.
+- Referanstaki `#787574` gri, `#f2f4f5` zeminde yalnızca 4,14 kontrast verir; ikincil metin için `#665a54` (6,03) kullanıldı.
+- Varsayım: durum renkleri referansta yok, erişilebilir değerler seçildi. Storefront başlık boyutu 28px, Admin 20px.
+- `storefront.css` ve `admin.css` oluşturulmadı; alan token'ları tek kaynak için `theme.css`'te. `FrontendArchitecture.md` §4.3 ve §12 güncellendi.
+
+### Engeller ve riskler
+- Tailwind'in kendi renk/metin/radius/gölge adları kapalıdır; `text-sm` veya `rounded-md` gibi sınıflar hata vermeden etkisiz kalır.
+
+### Sonraki adımlar
+- FE-007 (giriş, oturum ve CSRF).
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

@@ -3,17 +3,23 @@ import { Link, ScrollRestoration } from 'react-router';
 import { MainContent } from './MainContent';
 import { SkipLink } from './SkipLink';
 
+const PAGE_COLUMN = 'mx-auto w-full max-w-page px-4 md:px-8';
+
 export function StorefrontLayout() {
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div data-area="storefront" className="flex min-h-dvh flex-col">
       <SkipLink />
-      <header className="border-b px-4 py-3 md:px-8">
-        <Link to="/" className="text-lg font-semibold">
-          FlashForge
-        </Link>
+      <header className="border-b border-line bg-surface">
+        <div className={`${PAGE_COLUMN} py-4`}>
+          <Link to="/" className="text-title font-semibold tracking-tight">
+            FlashForge
+          </Link>
+        </div>
       </header>
-      <MainContent />
-      <footer className="border-t px-4 py-3 text-sm md:px-8">FlashForge</footer>
+      <MainContent className={`${PAGE_COLUMN} py-8 md:py-section`} />
+      <footer className="border-t border-line bg-surface text-body text-content-muted">
+        <div className={`${PAGE_COLUMN} py-6`}>FlashForge</div>
+      </footer>
       <ScrollRestoration />
     </div>
   );

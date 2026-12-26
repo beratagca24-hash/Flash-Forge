@@ -77,4 +77,5 @@ it('still shows the generic message when the layout itself fails', async () => {
 
   await expectGenericError();
   expect(screen.queryByRole('banner')).not.toBeInTheDocument();
+  expect(screen.getByRole('main')).toHaveAttribute('data-area', 'storefront');
 });
