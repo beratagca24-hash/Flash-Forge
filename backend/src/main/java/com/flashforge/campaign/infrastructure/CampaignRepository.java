@@ -30,6 +30,11 @@ public class CampaignRepository {
         entityManager.flush();
     }
 
+    /** Reads the row without a lock. */
+    public Optional<Campaign> find(UUID campaignId) {
+        return Optional.ofNullable(entityManager.find(Campaign.class, campaignId));
+    }
+
     /** Reads and locks the row ({@code FOR UPDATE}), so that two transitions cannot interleave. */
     public Optional<Campaign> findForUpdate(UUID campaignId) {
         return Optional.ofNullable(entityManager.find(Campaign.class, campaignId, LockModeType.PESSIMISTIC_WRITE));

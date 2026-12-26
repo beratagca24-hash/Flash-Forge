@@ -303,6 +303,7 @@ Tüm Admin endpoint'leri `ADMIN` rolü gerektirir. Durum değiştiren isteklerde
 | `POST` | `/admin/products` | Ürün oluşturma (+ `inventory` satırı) | |
 | `PATCH` | `/admin/products/{productId}` | Ürün güncelleme veya pasifleştirme | Fiyat, sona ermemiş bir kampanyanın `salePrice` değerinin altına inerse `400 VALIDATION_FAILED` |
 | `POST` | `/admin/campaigns` | Kampanya oluşturma (`DRAFT`) | |
+| `GET` | `/admin/campaigns/{campaignId}` | Kampanya detayı (her durumda, `DRAFT` dahil) | Bilinmeyen kampanya `404 CAMPAIGN_NOT_FOUND` |
 | `PATCH` | `/admin/campaigns/{campaignId}` | Kampanya güncelleme (yalnızca `DRAFT`) | |
 | `POST` | `/admin/campaigns/{campaignId}/publish` | `DRAFT → PUBLISHED` | Geçersizse `409 CAMPAIGN_INVALID_TRANSITION` |
 | `POST` | `/admin/campaigns/{campaignId}/end` | `PUBLISHED`/`DRAFT → ENDED` (erken bitirme) | Audit log `CAMPAIGN_ENDED` |
@@ -350,6 +351,7 @@ Tüm Admin endpoint'leri `ADMIN` rolü gerektirir. Durum değiştiren isteklerde
 ### 5.2 Kampanya yönetimi gövdeleri (CAM-001)
 
 - **`POST /admin/campaigns`:** `{ "name", "startsAt", "endsAt" }`; zamanlar ISO-8601 (`2026-12-24T09:00:00Z`). Yanıt `201`, `Location: /api/v1/admin/campaigns/{id}` ve kampanya gövdesi. Kampanya `DRAFT` başlar.
+- **`GET /admin/campaigns/{campaignId}`:** `200` ve kampanya gövdesi; durumdan bağımsız (`DRAFT` dahil; storefront taslağı hiç göstermez, C-05). Kilit almaz; `effectiveStatus` DB saatinden. Bilinmeyen kampanya `404 CAMPAIGN_NOT_FOUND`. `POST /admin/campaigns` yanıtındaki `Location` bu adresi gösterir (26.12.2026'ya kadar bu GET yoktu ve `Location` karşılıksızdı).
 - **`PATCH /admin/campaigns/{campaignId}`:** `{ "name"?, "startsAt"?, "endsAt"? }`; gönderilmeyen alan değişmez. Yalnızca `DRAFT`; aksi hâlde `409 CAMPAIGN_INVALID_TRANSITION`.
 - **`POST .../publish` ve `POST .../end`:** gövde yok. Yayın en az bir kampanya ürünü ister. Bitirme `CAMPAIGN_ENDED` audit kaydını aynı transaction'da yazar. Geçersiz geçiş `409 CAMPAIGN_INVALID_TRANSITION`; bilinmeyen kampanya `404 CAMPAIGN_NOT_FOUND`.
 - **Kampanya gövdesi:** `{ id, name, startsAt, endsAt, status, effectiveStatus }`; `effectiveStatus` DB saatinden hesaplanır (`DRAFT`, `SCHEDULED`, `ACTIVE`, `ENDED`).

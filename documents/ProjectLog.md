@@ -1158,6 +1158,17 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-26 — Düzeltme: `POST /admin/campaigns` `Location` başlığı
+
+### Görevler
+- `CAM-001` — Status: DONE (değişmedi; hata düzeltmesi)
+  - Hata: `POST /admin/campaigns` `201` yanıtında `Location: /api/v1/admin/campaigns/{id}` dönüyordu ama bu yolda GET yoktu (`405`/`404`). Storefront `GET /campaigns/{id}` taslağı `404` ile gizlediği (C-05) için `Location` oraya da yönlendirilemezdi; yeni kampanya her zaman `DRAFT` başlar.
+  - Yapılan: `GET /api/v1/admin/campaigns/{campaignId}` (ADMIN; her durumda, `DRAFT` dahil; kilitsiz, salt okunur transaction; `effectiveStatus` DB saatinden; bilinmeyen kampanya `404 CAMPAIGN_NOT_FOUND`). `CampaignRepository.find`, `CampaignAdministration.find`. `ApiSpecification.md` §5 tablosu ve §5.2 güncellendi.
+  - Testler: `AdminCampaignIT` (`Location`'a GET aynı gövdeyi döner; `DRAFT` → `PUBLISHED`/`ACTIVE` → `ENDED` okunur; bilinmeyen kampanya `404`; CUSTOMER `403 ACCESS_DENIED`, anonim `401 AUTHENTICATION_REQUIRED`). `OpenApiDocumentIT.creationsAnswer201WithALocationHeader` artık her `201` oluşturmanın `Location`'ının belgelenmiş bir GET operasyonuna gittiğini de doğrular, böylece aynı hata tekrar edemez.
+  - Doğrulama: hedefli koşu (`AdminCampaignIT`, `OpenApiDocumentIT`, `SecurityIT`, `DatabasePolicyIT`, `StorefrontCampaignIT`) 86 test, 0 hata; tek başına tam `./mvnw -q clean verify` (exit 0): Surefire 318, Failsafe 2.085 test (önceki 2.083 + 2 yeni); 0 failure, 0 error, 0 skipped, 0 flake.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

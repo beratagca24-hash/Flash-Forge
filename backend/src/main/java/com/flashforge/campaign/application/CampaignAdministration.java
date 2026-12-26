@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.flashforge.campaign.domain.Campaign;
 import com.flashforge.campaign.domain.CampaignNotFoundException;
@@ -65,6 +66,15 @@ public class CampaignAdministration {
         auditLog.record(currentUser.require().id(), "CAMPAIGN_ENDED", "CAMPAIGN", campaignId, null,
                 "{\"previousStatus\":\"" + previous.name() + "\"}");
         return view(campaign);
+    }
+
+    /**
+     * The campaign in any status, drafts included (the storefront never shows a draft, C-05); the effective status
+     * comes from the database clock (ADR-009). No lock is taken.
+     */
+    @Transactional(readOnly = true)
+    public CampaignView find(UUID campaignId) {
+        return view(campaigns.find(campaignId).orElseThrow(() -> new CampaignNotFoundException(campaignId)));
     }
 
     private Campaign lock(UUID campaignId) {

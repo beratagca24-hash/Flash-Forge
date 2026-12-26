@@ -57,6 +57,25 @@ class AdminCampaignIT extends PostgresIntegrationTest {
         assertThat(body.get("name").asString()).isEqualTo("Winter sale");
         assertThat(body.get("status").asString()).isEqualTo("DRAFT");
         assertThat(body.get("effectiveStatus").asString()).isEqualTo("DRAFT");
+
+        HttpResponse<String> located = admin.get(response.headers().firstValue("Location").orElseThrow());
+        assertThat(located.statusCode()).isEqualTo(200);
+        assertThat(JSON.readTree(located.body())).isEqualTo(body);
+    }
+
+    @Test
+    void readsACampaignInEveryStatus() {
+        UUID id = createdId(hoursFromNow(-1), hoursFromNow(5));
+        assertThat(field(admin.get("/api/v1/admin/campaigns/" + id), "status")).isEqualTo("DRAFT");
+
+        addProduct(id);
+        assertThat(admin.post("/api/v1/admin/campaigns/" + id + "/publish", "").statusCode()).isEqualTo(200);
+        HttpResponse<String> published = admin.get("/api/v1/admin/campaigns/" + id);
+        assertThat(field(published, "status")).isEqualTo("PUBLISHED");
+        assertThat(field(published, "effectiveStatus")).isEqualTo("ACTIVE");
+
+        assertThat(admin.post("/api/v1/admin/campaigns/" + id + "/end", "").statusCode()).isEqualTo(200);
+        assertThat(field(admin.get("/api/v1/admin/campaigns/" + id), "status")).isEqualTo("ENDED");
     }
 
     @ParameterizedTest
@@ -171,6 +190,20 @@ class AdminCampaignIT extends PostgresIntegrationTest {
                 "CAMPAIGN_NOT_FOUND");
         assertProblem(admin.patch("/api/v1/admin/campaigns/" + UUID.randomUUID(), "{\"name\":\"X\"}"), 404,
                 "CAMPAIGN_NOT_FOUND");
+        assertProblem(admin.get("/api/v1/admin/campaigns/" + UUID.randomUUID()), 404, "CAMPAIGN_NOT_FOUND");
+    }
+
+    @Test
+    void readingNeedsTheAdminRole() {
+        UUID id = createdId(hoursFromNow(1), hoursFromNow(2));
+        testData.createUser("customer@example.test", "CUSTOMER", PASSWORD);
+
+        try (ApiClient customer = new ApiClient(port).login("customer@example.test", PASSWORD)) {
+            assertProblem(customer.get("/api/v1/admin/campaigns/" + id), 403, "ACCESS_DENIED");
+        }
+        try (ApiClient anonymous = new ApiClient(port)) {
+            assertProblem(anonymous.get("/api/v1/admin/campaigns/" + id), 401, "AUTHENTICATION_REQUIRED");
+        }
     }
 
     @Test
@@ -229,6 +262,11 @@ class AdminCampaignIT extends PostgresIntegrationTest {
     private Instant hoursFromNow(int hours) {
         return jdbcClient.sql("SELECT clock_timestamp()").query(OffsetDateTime.class).single()
                 .toInstant().plus(hours, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
+    }
+
+    private static String field(HttpResponse<String> response, String name) {
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return JSON.readTree(response.body()).get(name).asString();
     }
 
     private String status(UUID id) {

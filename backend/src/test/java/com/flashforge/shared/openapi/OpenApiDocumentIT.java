@@ -198,6 +198,8 @@ class OpenApiDocumentIT extends PostgresIntegrationTest {
                 JsonNode location = responses.get("201").get("headers").get("Location");
                 assertThat(location.get("required").asBoolean()).isTrue();
                 assertThat(location.get("schema").get("example").asString()).isEqualTo(created.get(key));
+                assertThat(document.get("paths").path(created.get(key)).has("get"))
+                        .as(key + ": Location must point to a documented GET").isTrue();
                 assertThat(responses.get("201").get("content").get("application/json").get("schema").has("$ref"))
                         .as(key).isTrue();
             } else {

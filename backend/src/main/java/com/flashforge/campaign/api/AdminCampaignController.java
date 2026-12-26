@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -48,6 +49,13 @@ class AdminCampaignController {
         CampaignView campaign = retryExecutor.call(
                 () -> administration.create(request.name(), request.startsAt(), request.endsAt()));
         return ResponseEntity.created(URI.create("/api/v1/admin/campaigns/" + campaign.id())).body(campaign);
+    }
+
+    /** {@code 200} with the campaign in any status, drafts included; the target of {@code create}'s Location. */
+    @GetMapping("/{campaignId}")
+    @ApiErrors(ErrorCode.CAMPAIGN_NOT_FOUND)
+    CampaignView get(@PathVariable UUID campaignId) {
+        return administration.find(campaignId);
     }
 
     @PatchMapping("/{campaignId}")
