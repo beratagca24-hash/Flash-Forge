@@ -5,6 +5,12 @@
 
 # Build output
 backend/target/
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
+frontend/.vite/
+frontend/*.tsbuildinfo
+frontend/*.log
 
 # IDE and OS files
 .idea/

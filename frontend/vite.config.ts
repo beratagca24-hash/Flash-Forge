@@ -1,0 +1,21 @@
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vitest/config';
+
+// The browser only talks to the Vite origin, so session and CSRF cookies stay same-origin and no
+// CORS configuration is needed (ADR-012). changeOrigin stays off: the backend then sees the Host
+// the browser used, as it would behind the production reverse proxy.
+const proxy = {
+  '/api': { target: 'http://localhost:8080' },
+};
+
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+  server: { proxy },
+  preview: { proxy },
+  test: {
+    environment: 'jsdom',
+    include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.{ts,tsx}'],
+    setupFiles: ['./tests/setup.ts'],
+  },
+});

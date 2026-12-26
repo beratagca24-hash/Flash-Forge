@@ -1206,6 +1206,32 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-27 — ENV-003 ve ENV-001: React/TypeScript/Vite ortamı
+
+### Görevler
+- `ENV-003` — Status: TODO → DONE
+  - Yapılan: `frontend/` oluşturuldu: Vite 8.4.6, React 19.3.1, TypeScript 7.1.2, Tailwind CSS 4.3.5, Vitest 5.1.2 + React Testing Library 16.3.3, ESLint 10.17.0. React Router 8.5.5 ve TanStack Query 5.108.10 kuruldu, FE-001'de kullanılacak. Sürümler `^` olmadan sabit; `package-lock.json` commit edildi. Script'ler: `dev`, `build`, `typecheck`, `lint`, `test`, `preview`.
+  - Vite dev ve preview proxy'si: `/api` → `http://localhost:8080` (aynı origin, CORS yok; ADR-012).
+  - Doğrulama (`frontend/` içinde, hepsi exit 0): `npm ci`; `npm run typecheck`; `npm run lint`; `npm test` (1 dosya, 1 test); `npm run build` (JS 218,46 kB, CSS 5,06 kB). `npx tsc --version` → 7.1.2. Geçici olarak eklenen tip hatası (`TS2322`) typecheck'i, geçici hook/promise hatası lint'i düşürdü; ikisi de geri alındı. Dev ve preview sunucusunda `/` `200` döndü; backend kapalıyken `/api/v1/campaigns` `502` ve logda `ECONNREFUSED` (istek proxy'den geçiyor).
+  - `npm audit`: 0 açık (high/critical yok).
+- `ENV-001` — Status: IN_PROGRESS → DONE: eksik olan tek klasör `frontend/` oluştu; `backend/`, `frontend/`, `documents/`, `infrastructure/`, `tests/` ve kök dosyalar mevcut.
+
+### Kararlar
+- npm'de sürüm aileleri 27.12.2026'da `npm view` ile doğrulandı. `@vitejs/plugin-react` için 6.4.0 yayımda, ancak kabul edilen 6.3.x ailesinde kalındı (6.3.1).
+- **TypeScript 7.1 + ESLint:** `typescript-eslint` 8.77.0, TypeScript `<6.1.0` API'sini ister; canary sürümü de aynıdır. Microsoft'un TypeScript 7.0 duyurusunda önerdiği yan yana kurulum kullanıldı: `@typescript/native` = `typescript@7.1.2` (`tsc` budur), `typescript` = `@typescript/typescript6@6.0.2` (yalnızca ESLint'in kullandığı API). `--force` veya `--legacy-peer-deps` kullanılmadı. `typescript-eslint` TypeScript 7'yi destekleyince alias kaldırılır.
+- **Lint aracı:** ESLint flat config + `typescript-eslint` (`recommendedTypeChecked`) + `eslint-plugin-react-hooks`. Gerekçe: ESLint belgede zaten ACCEPTED'tı ama eklentileri yazılmamıştı; tip bilgisi kullanan kurallar (ör. beklenmeyen promise) ve hook kuralları derleyicinin görmediği hataları yakalar.
+- `typecheck` iki tsconfig'i ayrı kontrol eder (`tsconfig.json`: tarayıcı kodu ve testler; `tsconfig.node.json`: Vite yapılandırması); böylece Node tipleri tarayıcı koduna sızmaz.
+- Varsayım: testler kodun yanındadır (`src/**/*.test.tsx`); `tests/` ortak kurulum ve modüller arası testler içindir.
+- Varsayım: proxy'de `changeOrigin` kapalıdır; backend, production reverse proxy'sinde olduğu gibi tarayıcının `Host` değerini görür.
+
+### Engeller ve riskler
+- ESLint TypeScript 6 ile, `tsc` 7.1 ile ayrıştırır: yalnızca 7.x'e özgü bir sözdizimi lint'te hata verebilir.
+
+### Sonraki adımlar
+- FE-001 (uygulama iskeleti). CI'a frontend işi ENV-006 ile eklenecek.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

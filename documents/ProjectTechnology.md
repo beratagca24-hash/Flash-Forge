@@ -96,7 +96,7 @@
 | Vitest | Unit ve component test runner | ACCEPTED |
 | React Testing Library | Kullanıcı davranışına odaklı component testleri | ACCEPTED |
 | Playwright | Browser tabanlı end-to-end testler | ACCEPTED |
-| ESLint | Kod kalitesi ve statik lint | ACCEPTED |
+| ESLint (flat config) + `typescript-eslint` + `eslint-plugin-react-hooks` | Kod kalitesi, tip bilgisi kullanan lint ve hook kuralları (ENV-003; sürümler §10.2) | ACCEPTED |
 | Prettier | Otomatik formatlama | PROPOSED |
 | React Hook Form + Zod | Karmaşık form yönetimi ve şema doğrulaması | DEFERRED — ihtiyaç oluşursa |
 | TanStack Table | Gelişmiş server-side tablo özellikleri | DEFERRED — basit tablolar yeterli olmazsa |
@@ -199,6 +199,26 @@ Redis ve Kafka ilk MVP'nin ön koşulu değildir. Önce PostgreSQL üzerinde do�
   - **Güncelleme (OPS-003, OPS-004, 24.12.2026):** `micrometer-registry-prometheus` 1.18.1 (Micrometer BOM üzerinden Boot BOM; Prometheus client 1.10.0) ve `spring-boot-starter-opentelemetry` 4.2.1 eklendi. Starter'ın getirdikleri: Micrometer Tracing 1.8.1, `micrometer-tracing-bridge-otel`, OpenTelemetry SDK ve `opentelemetry-exporter-otlp` 1.68.0. `micrometer-registry-otlp` dışlandı (metrikler yalnızca Prometheus'a). Test için `spring-boot-micrometer-tracing-test` (`@AutoConfigureTracing`). Hiçbir sürüm elle yazılmadı. Compose imajları: `prom/prometheus:v3.17.0`, `grafana/grafana:13.4.1`, `grafana/tempo:2.10.11` (24.12.2026'da güncel kararlı sürümler; Tempo için 2.x bakım serisi, ADR-013). Kararlar ADR-013'te.
 - Spring Data JPA ve Hibernate CAT-001 ile eklendi (`spring-boot-starter-data-jpa`): `ddl-auto: validate`, `open-in-view: false`. JPA transaction manager yönlendirici `DataSource` üzerindedir; JDBC ve JPA aynı transaction'da aynı bağlantıyı kullanır.
 - Lombok kullanılmıyor.
+
+### 10.2 Frontend'de sabitlenen sürümler (27.12.2026, ENV-003)
+
+`frontend/package.json` içinde `^` olmadan, `package-lock.json` ile birlikte sabitlendi. Doğrulama `npm ci`, `typecheck`, `lint`, `test` ve `build` ile yapıldı.
+
+| Bileşen | Sabitlenen sürüm |
+|---|---|
+| React / React DOM | 19.3.1 |
+| TypeScript (`tsc`) | 7.1.2 (`@typescript/native` alias'ı) |
+| TypeScript API (yalnızca ESLint için) | 6.0.2 (`typescript` → `@typescript/typescript6` alias'ı) |
+| Vite / `@vitejs/plugin-react` | 8.4.6 / 6.3.1 |
+| Tailwind CSS / `@tailwindcss/vite` | 4.3.5 |
+| React Router | 8.5.5 |
+| TanStack Query | 5.108.10 |
+| Vitest / jsdom | 5.1.2 / 31.3.0 |
+| React Testing Library / DOM / user-event / jest-dom | 16.3.3 / 10.4.2 / 14.6.15 / 8.0.0 |
+| ESLint / `@eslint/js` | 10.17.0 / 10.0.1 |
+| `typescript-eslint` / `eslint-plugin-react-hooks` / `globals` | 8.77.0 / 7.1.1 / 17.15.1 |
+
+- **TypeScript 7 ile 6 yan yana:** `typescript-eslint` 8.77.0 TypeScript `<6.1.0` API'sini ister. Microsoft'un [TypeScript 7.0 duyurusunda](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) önerdiği npm alias'ları kullanılır: tip kontrolünü 7.1.2 yapar, 6.0.2 yalnızca lint'e API sağlar. `typescript-eslint` TypeScript 7'yi destekleyince alias kaldırılır.
 
 ## 11. Resmî kaynaklar
 

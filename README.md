@@ -170,9 +170,15 @@ Flash-Forge/
 │   ├── src/test/resources/application-test.yaml  # Test profili
 │   ├── mvnw, mvnw.cmd                        # Maven Wrapper (Unix / Windows)
 │   └── pom.xml                               # Bağımlılıklar ve build tanımı
+├── frontend/                                 # React + TypeScript + Vite uygulaması (Storefront ve Admin)
+│   ├── src/                                  # Uygulama kodu ve yanındaki testler
+│   ├── tests/                                # Ortak test kurulumu
+│   ├── package.json, package-lock.json       # Sabitlenmiş bağımlılıklar ve script'ler
+│   ├── eslint.config.js, tsconfig*.json      # Lint ve strict TypeScript ayarları
+│   └── vite.config.ts                        # Build, test ve /api proxy ayarları
 ├── documents/                                # Proje dokümantasyonu (Türkçe)
 │   ├── ADR/                                  # Mimari karar kayıtları (ADR-001 – ADR-013)
-│   ├── Design/                               # Gelecekteki frontend için tasarım referansı ve token'lar
+│   ├── Design/                               # Frontend için tasarım referansı ve token'lar
 │   ├── README.md                             # Dokümantasyon dizini
 │   ├── ProjectInfo.md                        # Kapsam ve hedefler
 │   ├── ProjectTechnology.md                  # Teknoloji seçimleri
@@ -293,6 +299,20 @@ bash tests/performance/run.sh baseline    # veya rampup, spike, sustained, all
 Ayrıntılar: [`tests/performance/README.md`](tests/performance/README.md). Ölçülen ilk sonuçlar: [`documents/PerformanceBaseline.md`](documents/PerformanceBaseline.md).
 
 ---
+
+### 10. Frontend'i çalıştırın
+
+Gereksinim: Node.js 26 LTS (npm ile birlikte).
+
+```bash
+cd frontend
+npm ci                        # package-lock.json'daki sürümleri kurar
+npm run dev                   # http://localhost:5173
+```
+
+Vite geliştirme sunucusu `/api` isteklerini `http://localhost:8080` adresindeki backend'e yönlendirir (aynı origin, CORS yok); API kullanan ekranlar için backend'in çalışıyor olması gerekir.
+
+Kontroller: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`.
 
 ## 📦 Paketler (GitHub Container Registry)
 
