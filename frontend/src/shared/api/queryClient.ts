@@ -10,7 +10,13 @@ const TRANSIENT_STATUSES = [502, 503, 504];
 export function createQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
-      queries: { retry: shouldRetryQuery, retryDelay: queryRetryDelay },
+      queries: {
+        retry: shouldRetryQuery,
+        retryDelay: queryRetryDelay,
+        // Offline, fail with an error the user can see instead of waiting silently.
+        networkMode: 'always',
+        refetchOnReconnect: true,
+      },
       // A repeated write must reuse its Idempotency-Key, so writes manage their own retries
       // (FrontendArchitecture §6.2).
       mutations: { retry: false },

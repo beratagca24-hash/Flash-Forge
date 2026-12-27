@@ -9,3 +9,13 @@ export interface Money {
   /** ISO 4217 code, for example "TRY". */
   currency: string;
 }
+
+/** One page of a list endpoint (ApiSpecification.md §6). */
+export interface Page<T> {
+  items: T[];
+  /** 0-based. A page past the end has no items. */
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}

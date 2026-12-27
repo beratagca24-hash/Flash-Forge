@@ -100,7 +100,7 @@ describe('login', () => {
 
     await submitLogin();
 
-    expect(await heading('Ana sayfa')).toBeInTheDocument();
+    expect(await heading('Aktif kampanyalar')).toBeInTheDocument();
     expect(address()).toBe('/');
     expect(within(screen.getByRole('banner')).getByText('Mert Müşteri')).toBeInTheDocument();
     expect(screen.getByRole('main')).toHaveFocus();
@@ -127,7 +127,7 @@ describe('login', () => {
 
       await submitLogin();
 
-      expect(await heading('Ana sayfa')).toBeInTheDocument();
+      expect(await heading('Aktif kampanyalar')).toBeInTheDocument();
       expect(address()).toBe('/');
     },
   );
@@ -138,7 +138,7 @@ describe('login', () => {
     expect(backend.to('GET /auth/csrf')).toHaveLength(1);
 
     await submitLogin();
-    await heading('Ana sayfa');
+    await heading('Aktif kampanyalar');
 
     const calls = backend.requests.map(({ route }) => route);
     const loginIndex = calls.indexOf('POST /auth/login');
@@ -155,7 +155,7 @@ describe('login', () => {
 
     await submitLogin();
 
-    expect(await heading('Ana sayfa')).toBeInTheDocument();
+    expect(await heading('Aktif kampanyalar')).toBeInTheDocument();
     expect(screen.queryByText(/ulaşılamadı/)).not.toBeInTheDocument();
   });
 
@@ -173,7 +173,7 @@ describe('login', () => {
 
     await userEvent.type(passwordField(), PASSWORD);
     await userEvent.click(screen.getByRole('button', { name: 'Giriş yap' }));
-    expect(await heading('Ana sayfa')).toBeInTheDocument();
+    expect(await heading('Aktif kampanyalar')).toBeInTheDocument();
   });
 
   it.each<[string, () => Response | Promise<Response>, RegExp]>([
@@ -215,12 +215,12 @@ describe('login', () => {
     await userEvent.type(passwordField(), '{Enter}');
     answer.resolve(json(CUSTOMER));
 
-    await heading('Ana sayfa');
+    await heading('Aktif kampanyalar');
     expect(backend.to('POST /auth/login')).toHaveLength(1);
   });
 
   it.each([
-    ['success', PASSWORD, 'Ana sayfa'],
+    ['success', PASSWORD, 'Aktif kampanyalar'],
     ['failure', 'yanlis-parola', 'Giriş yap'],
   ])('leaves no trace of the password after %s', async (_name, password, page) => {
     const { address } = renderAt('/login');
@@ -261,7 +261,7 @@ describe('login', () => {
 
     await submitLogin();
 
-    expect(await heading('Ana sayfa')).toBeInTheDocument();
+    expect(await heading('Aktif kampanyalar')).toBeInTheDocument();
   });
 
   it('is not undone by a late answer to the session check', async () => {
@@ -271,7 +271,7 @@ describe('login', () => {
     renderAt('/login');
 
     await submitLogin();
-    await heading('Ana sayfa');
+    await heading('Aktif kampanyalar');
     await act(async () => {
       late.resolve(problem(401, 'AUTHENTICATION_REQUIRED'));
       await late.promise;
@@ -279,6 +279,22 @@ describe('login', () => {
 
     expect(queryClient.getQueryData(['auth', 'me'])).toMatchObject({ id: CUSTOMER.id });
     expect(backend.to('GET /auth/me').length).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('login page during the first session check', () => {
+  it('shows its card without a form, and then the form in the same place', async () => {
+    const answer = deferred<Response>();
+    backend.once('GET /auth/me', () => answer.promise);
+    renderAt('/login');
+
+    const card = (await heading('Giriş yap')).parentElement ?? document.body;
+    expect(within(card).getByRole('status')).toHaveTextContent('Oturum kontrol ediliyor…');
+    expect(screen.queryByLabelText('E-posta')).not.toBeInTheDocument();
+    answer.resolve(problem(401, 'AUTHENTICATION_REQUIRED'));
+
+    expect(await within(card).findByLabelText('E-posta')).toHaveFocus();
+    expect(within(card).queryByRole('status')).not.toBeInTheDocument();
   });
 });
 
@@ -303,7 +319,7 @@ describe('login form during later session checks', () => {
   it('keeps the input when the failed check is repeated', async () => {
     backend.always('GET /auth/me', () => problem(503, 'SERVICE_BUSY'));
     renderAt('/login');
-    const retry = await screen.findByRole('button', { name: 'Yeniden dene' });
+    const retry = await screen.findByRole('button', { name: 'Oturumu yenile' });
 
     await expectFormKept(() => userEvent.click(retry));
   });
@@ -322,7 +338,8 @@ describe('login form during later session checks', () => {
   it('shows the form at once when an earlier check failed', async () => {
     backend.always('GET /auth/me', () => problem(503, 'SERVICE_BUSY'));
     const { router } = renderAt('/');
-    await screen.findByRole('button', { name: 'Yeniden dene' });
+    await screen.findByRole('button', { name: 'Oturumu yenile' });
+    expect(screen.getByText('Oturum bilgisi alınamadı.')).toHaveAttribute('role', 'alert');
     backend.always('GET /auth/me', () => new Promise(() => undefined));
 
     await act(() => router.navigate('/login'));
@@ -539,7 +556,7 @@ describe('end of the session', () => {
     const oldRequest = apiRequest('/orders/1').catch(() => undefined);
 
     await submitLogin();
-    await heading('Ana sayfa');
+    await heading('Aktif kampanyalar');
     await act(async () => {
       late.resolve(problem(401, 'AUTHENTICATION_REQUIRED'));
       await oldRequest;
@@ -638,7 +655,7 @@ describe('logout', () => {
 
     await clickLogout();
 
-    expect(await heading('Ana sayfa')).toBeInTheDocument();
+    expect(await heading('Aktif kampanyalar')).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'Giriş yap' })).toBeInTheDocument();
     expect(address()).toBe('/');
     expect(screen.queryByText('Ada Admin')).not.toBeInTheDocument();
@@ -674,7 +691,7 @@ describe('logout', () => {
     expect(address()).toBe('/admin/dashboard');
 
     await clickLogout();
-    expect(await heading('Ana sayfa')).toBeInTheDocument();
+    expect(await heading('Aktif kampanyalar')).toBeInTheDocument();
   });
 
   it('empties data that is still on the screen', async () => {

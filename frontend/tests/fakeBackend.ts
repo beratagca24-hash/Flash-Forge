@@ -36,6 +36,16 @@ export function problem(status: number, code: string, headers: Record<string, st
   });
 }
 
+/** One page of a list, as the API sends it. By default the items are the whole list. */
+export function pageOf(items: unknown[], { page = 0, totalPages = items.length > 0 ? 1 : 0 } = {}) {
+  const size = Math.max(items.length, 1);
+  return { items, page, size, totalElements: totalPages * size, totalPages };
+}
+
+function withoutQuery(route: string) {
+  return route.split('?')[0] ?? route;
+}
+
 export function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((r) => {
@@ -69,7 +79,10 @@ export function installFakeBackend() {
     /** The user that a login with PASSWORD opens a session for. */
     account: CUSTOMER as object,
     requests,
-    /** Answers the next request to the route, e.g. "POST /auth/login", in the given way. */
+    /**
+     * Answers the next request to the route, e.g. "POST /auth/login", in the given way. A route
+     * without a query string stands for every query, unless there is an answer for that query.
+     */
     once(route: string, handler: Handler) {
       once.set(route, [...(once.get(route) ?? []), handler]);
     },
@@ -78,6 +91,12 @@ export function installFakeBackend() {
     },
     to(route: string) {
       return requests.filter((request) => request.route === route);
+    },
+    /** The query strings of the requests to a path, e.g. "GET /products", in their order. */
+    queriesTo(route: string) {
+      return requests
+        .filter((request) => withoutQuery(request.route) === route)
+        .map((request) => new URLSearchParams(request.route.split('?')[1]));
     },
     uninstall() {
       vi.unstubAllGlobals();
@@ -112,6 +131,8 @@ export function installFakeBackend() {
       deleteCsrfCookie();
       return new Response(null, { status: 204 });
     },
+    'GET /campaigns/active': () => json(pageOf([])),
+    'GET /products': () => json(pageOf([])),
   };
 
   function answer(request: RecordedRequest): Response | Promise<Response> {
@@ -122,11 +143,14 @@ export function installFakeBackend() {
     ) {
       return problem(403, 'CSRF_TOKEN_INVALID');
     }
-    const custom = once.get(request.route)?.shift() ?? always.get(request.route);
-    if (custom) {
-      return custom(request);
-    }
-    return defaults[request.route]?.(request) ?? problem(404, 'RESOURCE_NOT_FOUND');
+    const path = withoutQuery(request.route);
+    const handler =
+      once.get(request.route)?.shift() ??
+      once.get(path)?.shift() ??
+      always.get(request.route) ??
+      always.get(path) ??
+      defaults[path];
+    return handler?.(request) ?? problem(404, 'RESOURCE_NOT_FOUND');
   }
 
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {

@@ -1,0 +1,74 @@
+import type { ReactNode } from 'react';
+import { Link } from 'react-router';
+
+import { Skeleton } from '../../../shared/components/Skeleton';
+import { ProductTile } from './ProductTile';
+
+interface CatalogCardProps {
+  product: { id: string; sku: string; name: string };
+  /** On the tile, for example the discount. */
+  badge?: ReactNode;
+  /** Price and conditions. */
+  children: ReactNode;
+  /** Controls below the content. They stay usable although the rest of the card is one link. */
+  action?: ReactNode;
+}
+
+const CARD = 'flex rounded-panel bg-surface p-2 shadow-card sm:flex-col';
+/** Higher where three cards share a tablet: the badge and the initials need the room. */
+const TILE = 'w-26 rounded-20 sm:h-30 sm:w-full md:max-lg:h-33';
+const CONTENT = 'flex min-w-0 flex-1 flex-col px-3 py-2 sm:pt-4 sm:pb-3';
+
+/** The cards of products and campaign offers: rows on a phone, a grid from sm on. */
+export function CatalogGrid({ children }: { children: ReactNode }) {
+  return (
+    <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 md:gap-5 lg:grid-cols-4">
+      {children}
+    </ul>
+  );
+}
+
+export function CatalogCard({ product, badge, children, action }: CatalogCardProps) {
+  return (
+    <li
+      className={`${CARD} relative transition-shadow hover:shadow-floating has-[h3_a:focus-visible]:outline-2 has-[h3_a:focus-visible]:outline-offset-2 has-[h3_a:focus-visible]:outline-accent motion-reduce:transition-none`}
+    >
+      <ProductTile name={product.name} size="md" className={TILE} badge={badge} />
+      <div className={CONTENT}>
+        <h3 className="leading-snug font-semibold text-pretty wrap-anywhere">
+          {/* The link covers the card; its focus ring is drawn around the card. */}
+          <Link
+            to={`/products/${product.id}`}
+            className="line-clamp-4 outline-none after:absolute after:inset-0 after:rounded-panel"
+          >
+            {product.name}
+          </Link>
+        </h3>
+        <p className="mt-1 text-body-sm text-content-muted wrap-anywhere">{product.sku}</p>
+        <div className="mt-auto pt-3">{children}</div>
+        {action !== undefined && <div className="relative mt-4">{action}</div>}
+      </div>
+    </li>
+  );
+}
+
+/** Loading cards of the same size; lines is the number of text lines below the price. */
+export function CatalogSkeleton({ cards, lines }: { cards: number; lines: number }) {
+  return (
+    <CatalogGrid>
+      {Array.from({ length: cards }, (_, card) => (
+        <li key={card} className={CARD}>
+          <Skeleton className={TILE} />
+          <div className={CONTENT}>
+            <Skeleton className="h-5 w-4/5" />
+            <Skeleton className="mt-2 h-3 w-2/5" />
+            <Skeleton className="mt-6 h-6 w-1/2" />
+            {Array.from({ length: lines }, (_line, line) => (
+              <Skeleton key={line} className="mt-1.5 h-4 w-3/4" />
+            ))}
+          </div>
+        </li>
+      ))}
+    </CatalogGrid>
+  );
+}

@@ -53,6 +53,12 @@ describe('single source of design tokens', () => {
     ).toEqual([]);
   });
 
+  it('never weakens a text colour with an opacity, which the contrasts below would not notice', () => {
+    expect(filesMatching(/\btext-[a-z][a-z-]*\/[\d[(]/)).toEqual([]);
+    // Fading in from nothing is fine; staying half transparent is not.
+    expect(filesMatching(/\bopacity-(?:[1-9]\d?|\[|\()(?!\d)/)).toEqual([]);
+  });
+
   it.each(Object.entries(blocks))('defines every token once in the %s block', (_name, tokens) => {
     const names = tokens.map(([name]) => name);
     expect(names).toEqual([...new Set(names)]);
@@ -88,6 +94,14 @@ describe('areas', () => {
     ['content-muted', 'canvas', 4.5],
     ['content-muted', 'surface', 4.5],
     ['on-accent', 'accent', 4.5],
+    ['on-accent', 'accent-hover', 4.5],
+    ['accent', 'surface', 4.5],
+    ['accent', 'canvas', 4.5],
+    ['accent', 'accent-soft', 4.5],
+    ['on-inverse', 'inverse', 4.5],
+    ['on-inverse-accent', 'inverse', 4.5],
+    ['line-strong', 'surface', 3],
+    ['line-strong', 'canvas', 3],
     ['focus', 'canvas', 3],
     ['focus', 'surface', 3],
   ];

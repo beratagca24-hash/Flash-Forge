@@ -30,11 +30,13 @@
   --color-pure-white: #ffffff;
   --color-ink-black: #000000;
   --color-faint-border: #ebebeb;
-  --color-muted-gray: #787574; /* AA on white only, not on canvas-mist */
+  --color-muted-gray: #787574; /* text: AA on white only, not on canvas-mist */
   --color-cool-stone: #cccccc;
   --color-warm-fog: #acb0aa;
   --color-brand-violet: #5433eb;
+  --color-violet-deep: #4524db;
   --color-violet-wash: #c0b5f3;
+  --color-violet-mist: #efecfd;
   --color-slate-ink: #332f2d;
   --color-ash-veil: #665a54;
 
@@ -51,6 +53,8 @@
   --text-body--line-height: 1.33;
   --text-body-lg: 1rem; /* 16px */
   --text-body-lg--line-height: 1.33;
+  --text-display: 2.5rem; /* 40px */
+  --text-display--line-height: 1.1;
 
   /* Layout */
   --container-page: 75rem; /* 1200px: max-w-page */
@@ -80,9 +84,15 @@
   --color-surface: var(--area-surface);
   --color-content: var(--area-content);
   --color-content-muted: var(--area-content-muted);
-  --color-line: var(--area-line);
+  --color-line: var(--area-line); /* decorative only: too weak for the edge of a control */
+  --color-line-strong: var(--area-line-strong);
   --color-accent: var(--area-accent);
+  --color-accent-hover: var(--area-accent-hover);
+  --color-accent-soft: var(--area-accent-soft);
   --color-on-accent: var(--area-on-accent);
+  --color-inverse: var(--area-inverse);
+  --color-on-inverse: var(--area-on-inverse);
+  --color-on-inverse-accent: var(--area-on-inverse-accent);
 
   /* Admin only (FrontendArchitecture §2.2). Always pair the colour with a text or an icon. */
   --color-success: var(--area-success);
@@ -92,6 +102,8 @@
 
   --text-title: var(--area-title-size);
   --text-title--line-height: 1.2;
+  --text-heading: var(--area-heading-size);
+  --text-heading--line-height: 1.25;
   --radius-control: var(--area-control-radius);
   --radius-panel: var(--area-panel-radius);
 }
@@ -104,11 +116,18 @@
     --area-content: var(--color-ink-black);
     --area-content-muted: var(--color-ash-veil);
     --area-line: var(--color-faint-border);
+    --area-line-strong: var(--color-muted-gray);
     --area-accent: var(--color-brand-violet);
+    --area-accent-hover: var(--color-violet-deep);
+    --area-accent-soft: var(--color-violet-mist);
     --area-on-accent: var(--color-pure-white);
+    --area-inverse: var(--color-slate-ink);
+    --area-on-inverse: var(--color-pure-white);
+    --area-on-inverse-accent: var(--color-violet-wash);
     --area-focus: var(--color-brand-violet);
     --area-text-size: var(--text-body-lg);
     --area-title-size: 1.75rem;
+    --area-heading-size: 1.25rem;
     --area-control-radius: var(--radius-pill);
     --area-panel-radius: var(--radius-28);
   }
@@ -119,11 +138,18 @@
     --area-content: var(--color-slate-ink);
     --area-content-muted: var(--color-ash-veil);
     --area-line: var(--color-faint-border);
+    --area-line-strong: var(--color-muted-gray);
     --area-accent: var(--color-brand-violet);
+    --area-accent-hover: var(--color-violet-deep);
+    --area-accent-soft: var(--color-violet-mist);
     --area-on-accent: var(--color-pure-white);
+    --area-inverse: var(--color-slate-ink);
+    --area-on-inverse: var(--color-pure-white);
+    --area-on-inverse-accent: var(--color-violet-wash);
     --area-focus: var(--color-brand-violet);
     --area-text-size: var(--text-body);
     --area-title-size: 1.25rem;
+    --area-heading-size: 1rem;
     --area-control-radius: var(--radius-8);
     --area-panel-radius: var(--radius-8);
     --area-success: #166534;

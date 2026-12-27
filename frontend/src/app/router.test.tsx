@@ -55,9 +55,9 @@ describe('storefront', () => {
   it('shows the home page in the storefront layout', async () => {
     renderAt('/');
 
-    expect(await findPageHeading('Ana sayfa')).toBeInTheDocument();
+    expect(await findPageHeading('Aktif kampanyalar')).toBeInTheDocument();
     expectStorefrontLayout();
-    expect(document.title).toBe('Ana sayfa | FlashForge');
+    expect(document.title).toBe('Aktif kampanyalar | FlashForge');
   });
 
   it.each(['/olmayan-sayfa', '/a/b/c', '/administrator'])(
@@ -75,7 +75,7 @@ describe('storefront', () => {
 
     await userEvent.click(await screen.findByRole('link', { name: 'Ana sayfaya dön' }));
 
-    expect(await findPageHeading('Ana sayfa')).toBeInTheDocument();
+    expect(await findPageHeading('Aktif kampanyalar')).toBeInTheDocument();
     expect(screen.getByRole('main')).toHaveFocus();
   });
 });

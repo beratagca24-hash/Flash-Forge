@@ -1374,6 +1374,41 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-27 — FE-003: Storefront layout, ürün ve kampanya ekranları
+
+### Görevler
+- `FE-003` — Status: TODO → DONE
+  - Yapılan: ana sayfa (aktif kampanyalar), kampanya detayı, ürün listesi (arama, sıralama, sayfalama) ve ürün detayı. Hepsi gerçek public endpoint'lere bağlı. Tasarım özeti, tasarım sistemi ve ekran tasarımları `documents/Design/` altında (`DesignBrief.md`, `DesignSystem.md`, `StorefrontScreens.md`).
+  - Ortak parçalar: `QueryView` (yükleniyor, boş, hata, eski veri ve tekrar durumlarını her ekranda aynı gösterir), buton, form alanı, sayfalama, fiyat, tarih ve geri sayım bileşenleri. `503 SERVICE_BUSY` sonrası tekrar `Retry-After` kadar bekler.
+  - İzole tarayıcı yığını: `tests/e2e/` (`flashforge-e2e`, `127.0.0.1:18081`, `demo` profili, her açılışta rastgele parola, bellekte PostgreSQL). `@playwright/test` 1.66.1 eklendi.
+  - Doğrulama: `npm ci`, `typecheck`, `lint` (0 uyarı), `npm test` (18 dosya, 375 test), `build` → hepsi çıkış kodu 0. `npm run visual:capture` → 51 geçti, 153 PNG.
+  - Görsel QA (`qa-expert`, 9 boyutlu rubrik; eşik: her boyut ≥ 4, ortalama ≥ 4,2, açık engelleyici veya yüksek bulgu yok):
+
+    | Tur | Ortalama | Sonuç | Bulgular |
+    |---|---|---|---|
+    | 1 | 4,45 | Kaldı | UI-01 – UI-18 |
+    | 2 | 4,76 | Kaldı | UI-19 (engelleyici: bildirim metni örtüyor), UI-20 (yüksek: yeni aramada eski sonuç), UI-21 – UI-24 |
+    | 3 | 4,90 | Geçti | UI-25 (orta), UI-26 ve UI-27 (düşük) |
+
+  - 3. turdaki üç bulgu da puanlamadan sonra düzeltildi ve görüntüler yenilendi; bu son düzeltme yeniden puanlanmadı.
+  - Ekran görüntüleri: `frontend/screenshots/storefront/` (Git dışında; `npm run visual:capture` ile yeniden üretilir).
+
+### Kararlar
+- Arayüz dili Türkçe (`FrontendArchitecture.md` §11, ACCEPTED). Para yalnızca gösterilir, sayıya çevrilip hesaplanmaz; indirim yüzdesi aşağı yuvarlanır.
+- Varsayım: kalan süre, tarayıcının saatine değil yanıtlardaki `Date` başlığına göre hesaplanır; böylece yanlış ayarlı bir cihaz saati kampanyayı erken bitirmez.
+- Varsayım: sayfa boyutu kampanyalarda 9, ürünlerde 12.
+- Ürün görseli alanı API'de yoktur; ürün adının baş harflerini taşıyan nötr yer tutucu kullanılır.
+- Playwright `trace` kapalıdır: trace dosyaları ve HTML raporu giriş isteğindeki parolayı kaydeder.
+
+### Engeller ve riskler
+- Çok uzun ürün adı veya açıklaması yeni ürün detayı düzeninde görüntülenmedi.
+- OneDrive, `node_modules` dosyalarını kısa süre kilitleyebiliyor: `npm ci` iki kez `EBUSY` ile düştü, tekrarında geçti.
+
+### Sonraki adımlar
+- FE-005 (Admin layout ve temel tablolar).
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

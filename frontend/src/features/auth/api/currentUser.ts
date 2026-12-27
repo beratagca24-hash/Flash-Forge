@@ -35,8 +35,6 @@ export const currentUserQuery = queryOptions({
   staleTime: Infinity,
   gcTime: Infinity,
   refetchOnWindowFocus: 'always',
-  // Offline, fail with an error the user can see instead of waiting silently.
-  networkMode: 'always',
 });
 
 export function useCurrentUser() {

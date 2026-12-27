@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+
+import type { DecimalString } from '../api/types';
+import { discountPercent, formatMoney } from './money';
+
+describe('formatMoney', () => {
+  it.each<[DecimalString, string, string]>([
+    ['1299.90', 'TRY', '₺1.299,90'],
+    ['0.05', 'TRY', '₺0,05'],
+    ['5', 'TRY', '₺5,00'],
+    ['1299.90', 'USD', '$1.299,90'],
+    // More digits than a JavaScript number can hold.
+    ['12345678901234567.89', 'TRY', '₺12.345.678.901.234.567,89'],
+  ])('writes %s %s as %s', (amount, currency, expected) => {
+    expect(formatMoney({ amount, currency })).toBe(expected);
+  });
+});
+
+describe('discountPercent', () => {
+  it.each<[DecimalString, DecimalString, number]>([
+    ['100.00', '75.00', 25],
+    ['100', '75.00', 25],
+    ['1299.90', '899.90', 30], // 30.77
+    ['100.00', '0.01', 99], // 99.99
+    ['1.00', '0.71', 29], // floating point would give 29.000000000000004
+    ['1.10', '0.99', 10], // floating point would give 10.000000000000009
+    ['9999999999.99', '4999999999.99', 50],
+  ])('of %s to %s is %s, rounded down', (regular, sale, expected) => {
+    expect(discountPercent(regular, sale)).toBe(expected);
+  });
+
+  it.each<[string, DecimalString, DecimalString]>([
+    ['there is none', '100.00', '100.00'],
+    ['it is below one percent', '100.00', '99.01'],
+    ['the sale price is higher', '100.00', '120.00'],
+    ['the product is free', '0.00', '0.00'],
+  ])('is null when %s', (_reason, regular, sale) => {
+    expect(discountPercent(regular, sale)).toBeNull();
+  });
+});

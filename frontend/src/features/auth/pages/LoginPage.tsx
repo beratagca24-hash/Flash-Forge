@@ -1,9 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { type SubmitEvent, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type SubmitEvent, useEffect, useRef, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
 
 import { describeError } from '../../../shared/api/errorMessage';
 import { ApiError } from '../../../shared/api/errors';
+import { Button } from '../../../shared/components/Button';
+import { ErrorText } from '../../../shared/components/ErrorText';
+import { TextField } from '../../../shared/components/fields';
+import { Skeleton } from '../../../shared/components/Skeleton';
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
 import { useCurrentUser } from '../api/currentUser';
 import { login } from '../api/session';
@@ -27,7 +31,36 @@ export function LoginPage() {
       <Navigate to={destinationAfterLogin(searchParams.get(RETURN_PARAM), user.role)} replace />
     );
   }
-  return isFormOpen ? <LoginForm /> : <p role="status">Oturum kontrol ediliyor…</p>;
+  return <LoginCard>{isFormOpen ? <LoginForm /> : <FormSkeleton />}</LoginCard>;
+}
+
+function LoginCard({ children }: { children: ReactNode }) {
+  return (
+    <section className="mx-auto max-w-md rounded-panel bg-surface p-6 shadow-card md:p-8">
+      <h1 className="text-title font-semibold tracking-tight">Giriş yap</h1>
+      <div className="mt-6">{children}</div>
+    </section>
+  );
+}
+
+/** While the session is checked: a user who is already logged in never needs the form. */
+function FormSkeleton() {
+  return (
+    <>
+      <p role="status" className="sr-only">
+        Oturum kontrol ediliyor…
+      </p>
+      <div className="flex flex-col gap-5">
+        {['email', 'password'].map((field) => (
+          <div key={field}>
+            <Skeleton className="h-5.25 w-16" />
+            <Skeleton className="mt-1 h-12 rounded-control" />
+          </div>
+        ))}
+        <Skeleton className="h-12 rounded-control" />
+      </div>
+    </>
+  );
 }
 
 interface LoginErrors {
@@ -82,77 +115,38 @@ function LoginForm() {
   }
 
   return (
-    <section className="mx-auto max-w-md rounded-panel bg-surface p-6 shadow-card md:p-8">
-      <h1 className="text-title font-semibold tracking-tight">Giriş yap</h1>
-      {/* method="post": without JavaScript the browser must not put the password into the URL. */}
-      <form
-        method="post"
-        noValidate
-        onSubmit={(event) => void handleSubmit(event)}
-        className="mt-6 flex flex-col gap-5"
-      >
-        <div role="alert" className="font-semibold empty:hidden">
-          {errors.form}
-        </div>
-        <TextField
-          ref={emailRef}
-          label="E-posta"
-          name="email"
-          type="email"
-          autoComplete="username"
-          error={errors.email}
-        />
-        <TextField
-          ref={passwordRef}
-          label="Parola"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          error={errors.password}
-        />
-        <button
-          type="submit"
-          aria-disabled={isPending}
-          className="cursor-pointer rounded-control bg-accent px-5 py-2.5 text-on-accent aria-disabled:cursor-progress"
-        >
-          {isPending ? 'Giriş yapılıyor…' : 'Giriş yap'}
-        </button>
-      </form>
-    </section>
-  );
-}
-
-interface TextFieldProps {
-  ref: React.Ref<HTMLInputElement>;
-  label: string;
-  name: string;
-  type: 'email' | 'password';
-  autoComplete: string;
-  error: string | undefined;
-}
-
-function TextField({ ref, label, name, type, autoComplete, error }: TextFieldProps) {
-  const errorId = `${name}-error`;
-  return (
-    <div>
-      <label htmlFor={name}>{label}</label>
-      <input
-        ref={ref}
-        id={name}
-        name={name}
-        type={type}
-        autoComplete={autoComplete}
+    // method="post": without JavaScript the browser must not put the password into the URL.
+    <form
+      method="post"
+      noValidate
+      onSubmit={(event) => void handleSubmit(event)}
+      className="flex flex-col gap-5"
+    >
+      <div role="alert" className="rounded-17 bg-canvas px-4 py-3 text-body empty:hidden">
+        {errors.form !== undefined && <ErrorText>{errors.form}</ErrorText>}
+      </div>
+      <TextField
+        ref={emailRef}
+        label="E-posta"
+        name="email"
+        type="email"
+        autoComplete="username"
         aria-required
-        aria-invalid={error !== undefined}
-        aria-describedby={error === undefined ? undefined : errorId}
-        className="mt-1 block w-full rounded-control border border-content-muted bg-surface px-5 py-2.5"
+        error={errors.email}
       />
-      {error !== undefined && (
-        <p id={errorId} className="mt-1 text-body">
-          {error}
-        </p>
-      )}
-    </div>
+      <TextField
+        ref={passwordRef}
+        label="Parola"
+        name="password"
+        type="password"
+        autoComplete="current-password"
+        aria-required
+        error={errors.password}
+      />
+      <Button type="submit" aria-disabled={isPending} className="min-h-12">
+        {isPending ? 'Giriş yapılıyor…' : 'Giriş yap'}
+      </Button>
+    </form>
   );
 }
 

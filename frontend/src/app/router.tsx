@@ -4,7 +4,10 @@ import { DashboardPage } from '../features/admin/pages/DashboardPage';
 import { RequireRole } from '../features/auth/components/RequireRole';
 import { LoginPage } from '../features/auth/pages/LoginPage';
 import { ADMIN_HOME } from '../features/auth/returnAddress';
+import { CampaignPage } from '../features/storefront/pages/CampaignPage';
 import { HomePage } from '../features/storefront/pages/HomePage';
+import { ProductPage } from '../features/storefront/pages/ProductPage';
+import { ProductsPage } from '../features/storefront/pages/ProductsPage';
 import { AdminLayout } from './layouts/AdminLayout';
 import { StorefrontLayout } from './layouts/StorefrontLayout';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -26,6 +29,9 @@ export const routes: RouteObject[] = [
         errorElement: <RouteErrorPage homeTo="/" />,
         children: [
           { index: true, element: <HomePage /> },
+          { path: 'campaigns/:campaignId', element: <CampaignPage /> },
+          { path: 'products', element: <ProductsPage /> },
+          { path: 'products/:productId', element: <ProductPage /> },
           { path: 'login', element: <LoginPage /> },
           { path: '*', element: <NotFoundPage homeTo="/" /> },
         ],

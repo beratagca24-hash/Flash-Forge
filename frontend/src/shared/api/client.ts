@@ -7,6 +7,7 @@ import {
   RequestAbortedError,
   RequestTimeoutError,
 } from './errors';
+import { serverClock } from './serverClock';
 import { getCurrentSession, reportSessionEnded } from './sessionEvents';
 
 const API_BASE_PATH = '/api/v1';
@@ -106,8 +107,10 @@ async function sendOnce(request: PreparedRequest, limits: RequestLimits): Promis
 
   let response: Response;
   let text: string;
+  const sentAt = Date.now();
   try {
     response = await fetch(request.url, init);
+    serverClock.synchronize(response.headers.get('Date'), sentAt);
     text = await response.text();
   } catch (cause) {
     limits.throwIfReached(cause);

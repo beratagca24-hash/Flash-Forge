@@ -1,18 +1,23 @@
 # FlashForge — Tasarım Referansları ve Token Kaynakları
 
-**Son güncelleme:** 27.12.2026 (FE-002: `theme.css` frontend'e taşındı; önceki: PL-003)
+**Son güncelleme:** 27.12.2026 (FE-003: tasarım özeti, tasarım sistemi ve Storefront ekranları; önceki: FE-002)
 **İlgili kararlar:** `FrontendArchitecture.md` §2.3 ve §12, ADR-004
 
-Bu klasör frontend'in görsel referansını tutar. Buradaki hiçbir dosya frontend mimarisini veya framework seçimini belirlemez.
+Bu klasör frontend'in tasarım belgelerini ve görsel referansını tutar. Buradaki hiçbir dosya frontend mimarisini veya framework seçimini belirlemez.
 
 ## Dosyalar ve rolleri
 
 | Dosya | Rol | Uygulama tarafından yüklenir mi? |
 |---|---|---|
+| `DesignBrief.md` | Tasarım özeti ve yönü: kullanıcılar, ton, yerleşim modeli, reddedilen seçenekler | Hayır |
+| `DesignSystem.md` | **Storefront ve Admin için geçerli kurallar:** token rolleri, bileşenler ve durumları, para/tarih/süre/dil kuralları | Hayır |
+| `StorefrontScreens.md` | Storefront ekranları: içerik, 360/768/1280 yerleşimi, durumlar, ekran görüntüsü kataloğu | Hayır |
 | `DESIGN.md` | Storefront için görsel stil referansı (renk rolleri, bileşen örnekleri, yapılacaklar ve yapılmayacaklar) | Hayır |
 | `tokens.json` | **Kaynak token:** token'ların araçtan bağımsız, yapılandırılmış referans/export dosyası | Hayır |
 | `frontend/src/styles/theme.css` (bu klasörde değil) | **Çalışma zamanı token'ı:** Tailwind CSS v4 `@theme` tanımları; frontend temasının tek kaynağı | Evet |
 | `variables.css` | Aynı değerlerin `:root` ile yazılmış eski export'u; yalnızca referans | **Hayır, hiçbir zaman** |
+
+`DESIGN.md` ile `DesignSystem.md` ayrılırsa `DesignSystem.md` geçerlidir; bilinen sapmalar orada (§5) yazılıdır.
 
 ## Kaynak token ile çalışma zamanı token'ı arasındaki fark
 
@@ -48,6 +53,7 @@ Bu klasör frontend'in görsel referansını tutar. Buradaki hiçbir dosya front
 | Referans (`tokens.json`, `variables.css`) | Çalışma zamanı (`theme.css`) |
 |---|---|
 | `shop-violet` | `--color-brand-violet` |
+| `violet-deep`, `violet-mist`, `display` (FE-003'te eklendi; referansta yoktur) | `--color-violet-deep`, `--color-violet-mist`, `--text-display` |
 | `gt-standard`, `shopify-sans` | `--font-sans` (Inter, ardından sistem fontları) |
 | `leading-*` | `--text-*--line-height` |
 | `spacing-N` (px) | Tailwind'in sayısal utility'leri: N / 4 (ör. 16px → `p-4`) |

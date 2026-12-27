@@ -1,14 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 
 import { describeError } from '../../../shared/api/errorMessage';
+import { Button, ButtonLink } from '../../../shared/components/Button';
+import { ErrorText } from '../../../shared/components/ErrorText';
+import { AlertIcon } from '../../../shared/components/icons';
 import { useCurrentUser } from '../api/currentUser';
 import { forgetUser, requestLogout } from '../api/session';
 import { loginPath } from '../returnAddress';
-
-const CONTROL =
-  'cursor-pointer rounded-control border border-content-muted px-4 py-1.5 whitespace-nowrap hover:bg-canvas';
 
 /** The user's name with a logout button, or a login link. */
 export function AccountMenu() {
@@ -17,19 +17,23 @@ export function AccountMenu() {
 
   if (user === undefined) {
     return isError ? (
-      <div className="flex flex-wrap items-center gap-element text-body">
-        <p role="alert">Oturum bilgisi alınamadı.</p>
-        <button type="button" onClick={() => void refetch()} className={CONTROL}>
-          Yeniden dene
-        </button>
+      <div className="flex items-center gap-element text-body">
+        {/* Without room for the sentence the button has to explain itself. */}
+        <p role="alert" className="max-lg:sr-only">
+          Oturum bilgisi alınamadı.
+        </p>
+        <Button variant="secondary" onClick={() => void refetch()} className="text-body">
+          <AlertIcon />
+          Oturumu yenile
+        </Button>
       </div>
     ) : null;
   }
   if (user === null) {
     return location.pathname === '/login' ? null : (
-      <Link to={loginPath(location)} className={`${CONTROL} text-body`}>
+      <ButtonLink to={loginPath(location)} variant="secondary" className="text-body">
         Giriş yap
-      </Link>
+      </ButtonLink>
     );
   }
   return <LoggedIn displayName={user.displayName} />;
@@ -68,19 +72,19 @@ function LoggedIn({ displayName }: { displayName: string }) {
 
   return (
     <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-element gap-y-1 text-body">
-      <span className="max-w-40 truncate md:max-w-80" title={displayName}>
+      <span className="max-w-40 truncate max-sm:sr-only lg:max-w-60" title={displayName}>
         {displayName}
       </span>
-      <button
-        type="button"
+      <Button
+        variant="secondary"
         onClick={() => void handleLogout()}
         aria-disabled={isPending}
-        className={CONTROL}
+        className="text-body"
       >
         {isPending ? 'Çıkış yapılıyor…' : 'Çıkış yap'}
-      </button>
-      <div role="alert" className="basis-full text-right empty:hidden">
-        {error}
+      </Button>
+      <div role="alert" className="flex basis-full justify-end empty:hidden">
+        {error !== null && <ErrorText>{error}</ErrorText>}
       </div>
     </div>
   );

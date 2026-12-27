@@ -335,8 +335,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 - [x] **FE-002 — Tailwind theme token'larını tek kaynağa indir**
   - Priority: P1 | Status: DONE (27.12.2026): tek kaynak `frontend/src/styles/theme.css` (`documents/Design/`'dan taşındı); `variables.css` yüklenmiyor. Kanıt: `theme.test.ts` ve build çıktısında arama (0 sonuç); 91 test, `typecheck`, `lint`, `build` exit 0 | Dependencies: FE-001, PL-003
   - Kabul kriterleri: `theme.css` çalışma zamanı kaynağıdır; tekrarlanan token dosyası yüklenmez.
-- [ ] **FE-003 — Storefront layout ve ürün/kampanya ekranlarını geliştir**
-  - Priority: P1 | Status: TODO | Dependencies: FE-002, CAT-002, CAM-002, CAM-004
+- [x] **FE-003 — Storefront layout ve ürün/kampanya ekranlarını geliştir**
+  - Priority: P1 | Status: DONE (27.12.2026): `/`, `/campaigns/:campaignId`, `/products`, `/products/:productId`; yalnızca public endpoint'ler; her ekranda loading, empty, error (`code` + `correlationId`) ve `503` için `Retry-After`'a uyan tekrar. 375 frontend testi, `typecheck`, `lint`, `build` exit 0; gerçek backend'e karşı 51 durum × 360/768/1280 ekran görüntüsü; bağımsız görsel QA 3. turda geçti (4,90/5; `ProjectLog.md` 27.12.2026) | Dependencies: FE-002, CAT-002, CAM-002, CAM-004
   - Kabul kriterleri: Responsive ürün ve kampanya sayfaları; loading, empty ve error durumları.
 - [ ] **FE-004 — Rezervasyon ve checkout akışını geliştir**
   - Priority: P0 | Status: TODO | Dependencies: FE-003, FE-007, RES-001, RES-002, ORD-001, ORD-002, SEC-003

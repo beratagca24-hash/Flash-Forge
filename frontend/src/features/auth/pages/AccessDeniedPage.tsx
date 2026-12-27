@@ -1,5 +1,6 @@
-import { Link } from 'react-router';
-
+import { ButtonLink } from '../../../shared/components/Button';
+import { AlertIcon } from '../../../shared/components/icons';
+import { MessagePanel } from '../../../shared/components/MessagePanel';
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
 
 export function AccessDeniedPage() {
@@ -7,18 +8,14 @@ export function AccessDeniedPage() {
 
   return (
     <main className="mx-auto max-w-page p-4 md:p-8">
-      <section className="rounded-panel bg-surface p-6 shadow-card md:p-8">
-        <h1 className="text-title font-semibold tracking-tight">Erişim izni yok</h1>
-        <p className="mt-element text-content-muted">
-          Hesabınızın bu sayfayı görüntüleme yetkisi bulunmuyor.
-        </p>
-        <Link
-          to="/"
-          className="mt-6 inline-block rounded-control bg-accent px-5 py-2.5 text-on-accent"
-        >
-          Ana sayfaya dön
-        </Link>
-      </section>
+      <MessagePanel
+        title="Erişim izni yok"
+        headingLevel={1}
+        icon={<AlertIcon className="size-6" />}
+        actions={<ButtonLink to="/">Ana sayfaya dön</ButtonLink>}
+      >
+        <p>Hesabınızın bu sayfayı görüntüleme yetkisi bulunmuyor.</p>
+      </MessagePanel>
     </main>
   );
 }

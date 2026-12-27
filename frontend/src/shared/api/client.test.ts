@@ -9,6 +9,7 @@ import {
   RequestAbortedError,
   RequestTimeoutError,
 } from './errors';
+import { serverClock } from './serverClock';
 import type { DecimalString, Money } from './types';
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -122,6 +123,30 @@ describe('requests', () => {
   ])('rejects the path "%s" without sending anything', async (path) => {
     await expect(apiRequest(path)).rejects.toThrow(TypeError);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('the clock of the server', () => {
+  const HOUR = 3_600_000;
+
+  /** How far the estimate is ahead of the clock of the device. */
+  const lead = () => serverClock.now() - Date.now();
+  const inOneHour = () => new Date(Date.now() + HOUR).toUTCString();
+
+  afterEach(() => {
+    serverClock.synchronize(new Date().toUTCString(), Date.now());
+  });
+
+  it.each([
+    ['a successful answer', () => jsonResponse({}, { headers: { Date: inOneHour() } })],
+    ['a problem', () => problemResponse(503, '{"code":"SERVICE_BUSY"}', { Date: inOneHour() })],
+  ])('is taken from %s', async (_name, response) => {
+    expect(Math.abs(lead())).toBeLessThan(2_000);
+    fetchMock.mockResolvedValue(response());
+
+    await apiRequest('/x').catch(() => undefined);
+
+    expect(Math.abs(lead() - HOUR)).toBeLessThan(2_000);
   });
 });
 

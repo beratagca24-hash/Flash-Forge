@@ -1,8 +1,8 @@
 # FlashForge — Frontend Architecture
 
 **Doküman durumu:** Taslak / Planlama  
-**Sürüm:** 0.2  
-**Son güncelleme:** 21.12.2026  
+**Sürüm:** 0.3  
+**Son güncelleme:** 27.12.2026 (FE-003: Storefront ekranları, para ve zaman kuralları, arayüz dili)  
 **Dokümantasyon dili:** Türkçe
 
 ## 1. Amaç
@@ -32,12 +32,12 @@ Storefront, verilen Shop referansından esinlenecektir:
 - Açık ve ferah canvas.
 - Beyaz yüzeyler ve yumuşak gölgeler.
 - Mor/violet ana marka vurgusu (`#5433eb`).
-- Ürün görselini öne çıkaran kartlar.
+- Adı ve fiyatı öne çıkaran ürün kartları. API ürün veya kampanya görseli vermez; yerinde nötr, kodla çizilmiş bir karo durur.
 - Büyük ama kontrollü border-radius değerleri.
 - Pill biçimli arama ve aksiyon kontrolleri.
-- Ürün keşfi ve kampanya görselleri için responsive grid.
+- Ürünler ve kampanyalar için responsive grid.
 
-Bu bir görsel referanstır; Shop markasının birebir kopyası yapılmayacaktır. FlashForge'un kendi logosu, metinleri ve ürün görselleri kullanılacaktır.
+Bu bir görsel referanstır; Shop markasının birebir kopyası yapılmayacaktır. FlashForge'un kendi logosu ve metinleri kullanılır.
 
 ### 2.2 Admin Dashboard görsel dili
 
@@ -91,6 +91,7 @@ Sürüm aileleri 21.12.2026 tarihinde kontrol edilmiştir. Tam patch sürümleri
 /
 ├── /                         Storefront ana sayfa
 ├── /login                    Giriş (müşteri ve admin)
+├── /products                 Ürün listesi (arama, sıralama)
 ├── /products/:productId      Ürün detay sayfası
 ├── /campaigns/:campaignId    Flash sale kampanya sayfası
 ├── /checkout                 Rezervasyon/satın alma akışı
@@ -146,27 +147,31 @@ frontend/
 │   │   ├── api/
 │   │   │   ├── client.ts
 │   │   │   ├── errors.ts
+│   │   │   ├── serverClock.ts  # Sunucu saati tahmini (§5.4)
 │   │   │   └── types.ts
-│   │   ├── components/
+│   │   ├── components/         # Alanlar arası bileşenler (DesignSystem.md §2)
 │   │   ├── hooks/
-│   │   ├── lib/
-│   │   └── types/
+│   │   └── lib/                # Para, tarih, süre gibi saf fonksiyonlar
 │   │
 │   ├── styles/
 │   │   ├── index.css           # Giriş: Tailwind + theme.css, temel stiller
 │   │   └── theme.css           # Tek token kaynağı (alan token'ları dahil)
 │   │
-│   ├── assets/
 │   └── main.tsx
 │
-├── tests/
+├── tests/                      # Vitest: ortak kurulum ve sahte backend
+├── e2e/
+│   ├── support/                # Gerçek backend için API istemcisi ve Admin yardımcıları
+│   ├── tests/                  # Playwright E2E testleri (TEST-007)
+│   └── visual/                 # Ekran görüntüsü kataloğu (npm run visual:capture)
 ├── package.json
 ├── package-lock.json
+├── playwright.config.ts
 ├── tsconfig.json
 └── vite.config.ts
 ```
 
-Özellik bazlı klasörleme tercih edilir. Bir feature'a ait sayfa, bileşen, hook ve API kodu mümkün olduğunca kendi feature klasöründe tutulur. Çok erken aşamada aşırı genel `components` veya `utils` klasörleri oluşturulmaz.
+Özellik bazlı klasörleme tercih edilir. Bir feature'a ait sayfa, bileşen, hook ve API kodu mümkün olduğunca kendi feature klasöründe tutulur. Çok erken aşamada aşırı genel `components` veya `utils` klasörleri oluşturulmaz. Testler, test ettikleri kodun yanındadır; klasörler ilk dosyalarıyla birlikte açılır.
 
 ## 5. State ve veri akışı
 
@@ -197,6 +202,20 @@ Modal açık/kapalı durumu, seçili filtre, geçici form değerleri ve sekme se
 - API sözleşmesi Spring Boot tarafında OpenAPI ile yayımlanacaktır.
 - API şeması kararlı hâle gelince TypeScript tip üretimi için güncel ve bakımı sürdürülen araçlar yeniden değerlendirilecektir.
 - `openapi-typescript` şu an otomatik kod üretimi için seçilmemiştir; proje bakım moduna alındığını duyurduğu için yeni projede doğrudan bağımlılık yapılmayacaktır.
+
+### 5.4 Para ve zaman
+
+Biçimler `documents/Design/DesignSystem.md` §3'tedir. Teknik kurallar:
+
+- **Para:** API tutarı ondalık string gönderir ve string kalır (`DecimalString`). `Intl.NumberFormat('tr-TR')` string'i doğrudan alır; tutar hiçbir yerde JavaScript sayısına çevrilmez. İndirim yüzdesi `BigInt` ile tam hesaplanır ve aşağı yuvarlanır (`shared/lib/money.ts`).
+- **Tarih:** API UTC gönderir; `tr-TR` biçiminde ve kullanıcının saat diliminde gösterilir.
+- **Kalan süre:** `startsAt` ve `endsAt` ile **sunucu saatinden** hesaplanır. İstemci saati yanlış olabilir; API istemcisi her yanıtın `Date` header'ıyla sunucu saatini tahmin eder (`shared/api/serverClock.ts`). Tahmin sunucudan ileri gitmez, bu yüzden sayaç erken bitmez.
+- **Durum:** `effectiveStatus` her zaman sunucudan gelir. Sayaç sıfıra inince veri yeniden istenir; yeni durum gelene kadar arayüz sürenin dolduğunu ve durumun güncellendiğini yazar, kendisi durum üretmez.
+- **Yenileme:** Kampanya sorguları yalnızca başlangıç ve bitiş anında yeniden istenir (durum değişene kadar 2 sn, hatadan sonra 15 sn arayla). Sürekli polling yoktur.
+
+### 5.5 Liste adresi
+
+Arama, sıralama ve sayfa adreste tutulur (`/products?q=…&sort=unitPrice,desc&page=2`): bağlantı paylaşılabilir, geri tuşu çalışır. Adreste sayfa 1'den, API'de 0'dan başlar. Varsayılan değer adrese yazılmaz; geçersiz değer varsayılana düşer. Sayfa veya sıralama değişirken önceki sonuç ekranda kalır; arama veya filtre değişince kalmaz, çünkü sayısı ve ürünleri yeni aramaya ait değildir (`DesignSystem.md` §4). Admin listeleri de bu kuralları kullanır.
 
 ## 6. Güvenlik sınırları
 
@@ -292,13 +311,13 @@ Kullanıcıya teknik stack trace gösterilmez. Admin tarafında gerekli hata ayr
 - WebSocket/SSE ile gerçek zamanlı güncelleme.
 - Büyük bir UI component framework'ü.
 - Gelişmiş chart/table kütüphaneleri (gereksinim oluşana kadar).
-- Çoklu dil altyapısı (arayüz dili kararı ayrıca verilecek).
+- Çoklu dil altyapısı: arayüz yalnızca Türkçedir (§11).
 
 ## 11. Açık kararlar
 
 | Konu | Geçici yaklaşım | Durum |
 |---|---|---|
-| Arayüz dili | Türkçe başlangıç önerisi; kesin değil | PENDING |
+| Arayüz dili | Türkçe; tek dil, çoklu dil altyapısı yok | ACCEPTED (27.12.2026, proje sahibinin genel onayıyla) |
 | Authentication | Session cookie + CSRF header, aynı origin (§6.1, ADR-012) | ACCEPTED |
 | Idempotency anahtarı | Eylem başına bir UUID; tekrarlarda aynı anahtar (§6.2) | PROPOSED |
 | API tip üretimi | İlk aşamada typed API client; OpenAPI sonrası yeniden değerlendirme | PENDING |
@@ -312,8 +331,11 @@ Kullanıcıya teknik stack trace gösterilmez. Admin tarafında gerekli hata ayr
 ```text
 documents/
 └── Design/
-    ├── DESIGN.md          # Storefront görsel referansı
-    └── tokens.json        # Kaynak token referansı
+    ├── DESIGN.md             # Storefront görsel referansı
+    ├── DesignBrief.md        # Tasarım özeti ve yönü
+    ├── DesignSystem.md       # Token anlamları, bileşenler, içerik kuralları
+    ├── StorefrontScreens.md  # Storefront ekranları ve durumları
+    └── tokens.json           # Kaynak token referansı
 
 frontend/
 └── src/
