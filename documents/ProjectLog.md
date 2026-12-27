@@ -1613,6 +1613,25 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-28 — DOC-001: README kurulum ve demo adımları
+
+### Görevler
+- `DOC-001` — Status: TODO → DONE
+  - Yapılan: README'nin kurulum bölümü baştan yazıldı: gereksinimler, `.env`, veritabanı, backend ve ilk hesaplar, frontend, ilk satış, testler, gözlemlenebilirlik, yük testleri, kapatma. Durum, yol haritası, klasör ağacı ve test sayıları güncellendi.
+  - Doğrulama: Adımlar temiz bir klonda (`7b042a4`), ayrı bir Compose projesiyle uygulandı; geliştirme volume'üne dokunulmadı. Veritabanı, `demo` profiliyle backend, `npm ci` ve geliştirme sunucusu açıldı. İlk satış, geliştirme sunucusunun `/api` proxy'si üzerinden API istekleriyle yapıldı: ürün, stok, kampanya, yayınlama, rezervasyon, sipariş; sonuç `CONFIRMED` / `SUCCEEDED`. Gözlemlenebilirlik profilinde Grafana dashboard'u, Prometheus hedefi ve Tempo'daki trace'ler görüldü.
+  - Sınır: Arayüz adımları elle tıklanmadı; aynı adımları TEST-007'nin yönetim ve satın alma testleri tarayıcıda yapar.
+
+### Kararlar
+- İlk `ADMIN` hesabı için yeni kod gerekmedi: `demo` profili hesapları `.env`'deki parolalarla oluşturur ve parola boşsa backend başlamaz. Depoda varsayılan parola yoktur.
+
+### Engeller ve riskler
+- Frontend için yayınlanan bir imaj yoktur; arayüz kaynak koddan çalıştırılır.
+
+### Sonraki adımlar
+- MVP görevleri tamamlandı. Kapsam dışı kalanlar: ADV-001 – ADV-003.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

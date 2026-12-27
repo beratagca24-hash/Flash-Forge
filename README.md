@@ -10,7 +10,7 @@
 ![Maven](https://img.shields.io/badge/Maven-3.9.16-C71A36?style=for-the-badge&logo=apachemaven&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 ![Testcontainers](https://img.shields.io/badge/Testcontainers-Entegrasyon%20Testi-291A3F?style=for-the-badge)
-![Testler](https://img.shields.io/badge/Test-2110%20IT%20%2B%20332%20unit%20%2B%20502%20frontend-brightgreen?style=for-the-badge)
+![Testler](https://img.shields.io/badge/Test-2111%20IT%20%2B%20332%20unit%20%2B%20654%20frontend%20%2B%2021%20E2E-brightgreen?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/beratagca24-hash/Flash-Forge/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/beratagca24-hash/Flash-Forge/actions/workflows/ci.yml)
 [![Build](https://img.shields.io/github/actions/workflow/status/beratagca24-hash/Flash-Forge/publish-package.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=Build)](https://github.com/beratagca24-hash/Flash-Forge/actions/workflows/publish-package.yml)
 [![Paket](https://img.shields.io/badge/GHCR-flash--forge-2496ED?style=for-the-badge&logo=github&logoColor=white)](https://github.com/beratagca24-hash/Flash-Forge/pkgs/container/flash-forge)
@@ -27,11 +27,11 @@
 
 ## 🚀 Projenin Amacı
 
-Flaş satışlarda sınırlı sayıdaki bir ürüne çok sayıda istek aynı anda ulaşır. Stoğu önce okuyup sonra güncelleyen bir yaklaşım bu durumda **overselling**'e, yani mevcut olmayan ürünün satılmasına yol açar. FlashForge'un temel amacı bunu yapısal olarak engellemektir: stoğun tek doğruluk kaynağı PostgreSQL'dir, stok ayırma tek bir atomik SQL ifadesiyle yapılır ve veritabanı kısıtları ikinci savunma hattını oluşturur. Uygulama Java ve Spring Boot ile modüler monolit olarak geliştirilmektedir.
+Flaş satışlarda sınırlı sayıdaki bir ürüne çok sayıda istek aynı anda ulaşır. Stoğu önce okuyup sonra güncelleyen bir yaklaşım bu durumda **overselling**'e, yani mevcut olmayan ürünün satılmasına yol açar. FlashForge'un temel amacı bunu yapısal olarak engellemektir: stoğun tek doğruluk kaynağı PostgreSQL'dir, stok ayırma tek bir atomik SQL ifadesiyle yapılır ve veritabanı kısıtları ikinci savunma hattını oluşturur. Uygulama Java ve Spring Boot ile yazılmış bir modüler monolittir; arayüzü React iledir.
 
 Proje, bir flaş satışın şu sorunlarını hedefler:
 
-| Sorun | Planlanan / uygulanan yaklaşım | Durum |
+| Sorun | Yaklaşım | Durum |
 |---|---|---|
 | Overselling ve eşzamanlılık | Koşullu atomik `UPDATE` + DB kısıtları | ✅ Uygulandı |
 | Tekrarlanan istekler | Idempotency key: başarılı sonuç 24 saat saklanır | ✅ Uygulandı |
@@ -42,7 +42,7 @@ Proje, bir flaş satışın şu sorunlarını hedefler:
 
 FlashForge eğitim ve portfolyo amaçlıdır: ödeme simüle edilir; gerçek para, kart bilgisi veya kullanıcı verisi kullanılmaz.
 
-> **⚠️ Önemli Not:** Proje geliştirme aşamasındadır ve **production-ready değildir**. Backend; kimlik doğrulama, katalog ve kampanya yönetimi, idempotent rezervasyon, sipariş, simüle ödeme, Outbox dispatcher, mutabakat ve müşteri limitini kapsar (Phase 1–3'ün büyük bölümü). HTTP üzerinden `/api/v1/auth/*`, `/api/v1/admin/products`, `/api/v1/admin/campaigns`, `/api/v1/admin/events/{eventId}/replay`, `/api/v1/reservations` ve `/api/v1/orders` ile `GET /actuator/health` kullanılabilir. Frontend'de giriş/oturum/CSRF, Storefront'un kampanya, ürün, rezervasyon ve sipariş ekranları ile yönetim ekranları (listeler, ürün, kampanya ve stok işlemleri, olay replay'i ve mutabakat tetikleme) hazırdır.
+> **⚠️ Önemli Not:** MVP tamamlandı, ancak proje **production-ready değildir**: tek uygulama kopyasıyla çalışır, ödeme simüledir. Müşteri tarafında kampanya, ürün, rezervasyon ve sipariş ekranları; yönetim tarafında ürün, stok ve kampanya işlemleri, kayıt listeleri, olay replay'i ve ödeme mutabakatı vardır. API uçları: [`documents/ApiSpecification.md`](documents/ApiSpecification.md).
 
 ---
 
@@ -58,7 +58,7 @@ FlashForge eğitim ve portfolyo amaçlıdır: ödeme simüle edilir; gerçek par
 - 🚦 **Ayrı bağlantı havuzları ve sınırlı retry** — HTTP (20), worker (4) ve simülatör (2) havuzları kendi kilit ve sorgu zaman aşımlarıyla çalışır; deadlock ve kilit zaman aşımı en fazla 3 denemeyle tekrarlanır, yük altında `503 SERVICE_BUSY` döner.
 - ❤️ **Dar tutulan operasyon yüzeyi** — Actuator'da yalnızca `health` açıktır ve ayrıntı göstermez; bu davranış testle doğrulanır.
 
-> 1.000 istek testi bir **doğruluk testidir**, performans ölçümü değildir. İlk k6 benchmark baseline'ı (tek dizüstü bilgisayar, hedef değil ölçüm): [`documents/PerformanceBaseline.md`](documents/PerformanceBaseline.md); senaryolar [`tests/performance/`](tests/performance/).
+> 1.000 istek testi bir **doğruluk testidir**, performans ölçümü değildir. Yük testi ölçümleri ve hedefleri: [`documents/PerformanceBaseline.md`](documents/PerformanceBaseline.md). Bütün test sonuçları: [`documents/TestReport.md`](documents/TestReport.md).
 
 ---
 
@@ -85,7 +85,8 @@ UPDATE inventory
 | Migration | Flyway |
 | Transaction politikası | READ COMMITTED, `rollbackFor = Exception.class` |
 | Build | Maven Wrapper 3.3.4 → Maven 3.9.16 |
-| Test | JUnit, AssertJ, Surefire (unit), Failsafe (entegrasyon), Testcontainers |
+| Frontend | React 19.3.1, TypeScript 7.1.2, Vite 8.4.6, Tailwind CSS 4.3.5, React Router 8.5.5, TanStack Query 5.108.10 |
+| Test | JUnit, AssertJ, Surefire (unit), Failsafe (entegrasyon), Testcontainers, Vitest, Playwright |
 | Yerel altyapı | Docker Compose |
 | Tasarım dokümantasyonu | Mimari, veritabanı, API ve test belgeleri + 12 ADR ([`documents/`](documents/)) |
 
@@ -117,8 +118,9 @@ Aşağıdaki kurallar kabul edilmiştir. Rezervasyon, sipariş, ödeme ve limit 
 
 - ✅ **Phase 1:** Backend temeli ve envanter eşzamanlılık motoru.
 - ✅ **Phase 2:** Kimlik doğrulama, katalog ve kampanya yönetimi, rezervasyon, expiry worker.
-- 🔄 **Phase 3:** Sipariş, simüle ödeme, Outbox dispatcher, mutabakat ve müşteri kotası tamamlandı; kalan: kampanya/ödeme yük ve güvenilirlik testleri, envanter yönetimi, operasyon uçları.
-- 🕓 **Frontend:** React + TypeScript + Vite + Tailwind CSS ile Storefront ve Admin arayüzleri. İskelet, tema, giriş/oturum ve Storefront (kampanya, ürün, rezervasyon, sipariş) ile yönetim listeleri, temel işlemleri ve operasyon işlemleri (olay replay'i, mutabakat tetikleme) tamamlandı.
+- ✅ **Phase 3:** Sipariş, simüle ödeme, Outbox dispatcher, mutabakat, müşteri kotası, operasyon uçları, gözlemlenebilirlik, yük ve kesinti testleri.
+- ✅ **Frontend:** Storefront ve Admin arayüzleri (React, TypeScript, Vite, Tailwind CSS), component ve tarayıcı testleri.
+- 🕓 **MVP dışı:** Redis, Kafka ve birden fazla uygulama kopyası (ADV-001 – ADV-003).
 
 Ayrıntılar: [ProjectToDoList.md](documents/ProjectToDoList.md).
 
@@ -128,7 +130,7 @@ Ayrıntılar: [ProjectToDoList.md](documents/ProjectToDoList.md).
 
 ```text
 Flash-Forge/
-├── .github/workflows/publish-package.yml     # Test, ardından imajı GHCR'ye yayınlama
+├── .github/workflows/                        # ci.yml (testler), publish-package.yml (imaj), benchmark.yml (elle)
 ├── backend/                                  # Spring Boot uygulaması
 │   ├── .mvn/wrapper/                         # Maven Wrapper ayarları (sürüm ve SHA-256)
 │   ├── src/main/java/com/flashforge/
@@ -155,12 +157,13 @@ Flash-Forge/
 │   │       ├── V8__set_products_updated_at.sql             # Ürün güncelleme zamanı trigger'ı
 │   │       ├── V9__set_campaigns_updated_at.sql            # Kampanya güncelleme zamanı trigger'ı
 │   │       ├── V10__require_positive_sale_price.sql        # Kampanya fiyatı sıfırdan büyük olmalı
-│       ├── V11__create_reservations.sql                # Rezervasyon ve kalemleri
-│       ├── V12__create_orders.sql                      # Sipariş ve kalemleri
-│       ├── V13__create_payment_attempts.sql            # Ödeme denemeleri
-│       ├── V14__create_payment_simulator_schema.sql    # Simülatör şeması
-│       ├── V15__create_order_number_sequence.sql       # Sipariş numarası dizisi
-│       └── V16__create_customer_campaign_quotas.sql    # Müşteri başına kampanya kotası
+│   │       ├── V11__create_reservations.sql                # Rezervasyon ve kalemleri
+│   │       ├── V12__create_orders.sql                      # Sipariş ve kalemleri
+│   │       ├── V13__create_payment_attempts.sql            # Ödeme denemeleri
+│   │       ├── V14__create_payment_simulator_schema.sql    # Simülatör şeması
+│   │       ├── V15__create_order_number_sequence.sql       # Sipariş numarası dizisi
+│   │       ├── V16__create_customer_campaign_quotas.sql    # Müşteri başına kampanya kotası
+│   │       └── V17__add_outbox_claimable_index.sql         # Outbox kuyruğu için index
 │   ├── src/test/java/com/flashforge/
 │   │   ├── ApplicationStartupIT.java         # Açılış, migration ve health testleri
 │   │   ├── inventory/application/            # Servis (unit, IT) ve eşzamanlılık testleri
@@ -173,7 +176,7 @@ Flash-Forge/
 ├── frontend/                                 # React + TypeScript + Vite uygulaması (Storefront ve Admin)
 │   ├── src/                                  # Uygulama kodu ve yanındaki testler
 │   ├── tests/                                # Ortak test kurulumu
-│   ├── e2e/                                  # Playwright: yardımcılar ve ekran görüntüsü kataloğu
+│   ├── e2e/                                  # Playwright: tarayıcı testleri ve ekran görüntüsü kataloğu
 │   ├── package.json, package-lock.json       # Sabitlenmiş bağımlılıklar ve script'ler
 │   ├── eslint.config.js, tsconfig*.json      # Lint ve strict TypeScript ayarları
 │   └── vite.config.ts                        # Build, test ve /api proxy ayarları
@@ -188,10 +191,15 @@ Flash-Forge/
 │   ├── ProjectLog.md                         # Karar ve ilerleme günlüğü
 │   ├── Architecture.md                       # Mimari ve durum makinesi
 │   ├── DatabaseDesign.md                     # Veritabanı tasarımı
-│   ├── ApiSpecification.md                   # Planlanan API sözleşmesi
-│   ├── FrontendArchitecture.md               # Planlanan frontend mimarisi
-│   └── TestingStrategy.md                    # Test stratejisi
+│   ├── ApiSpecification.md                   # API sözleşmesi
+│   ├── FrontendArchitecture.md               # Frontend mimarisi
+│   ├── TestingStrategy.md                    # Test stratejisi
+│   ├── TestReport.md                         # Test ve benchmark sonuçları
+│   ├── PerformanceBaseline.md                # Yük testi ölçümleri ve hedefleri
+│   └── DemoScenario.md                       # Demo ve sunum akışı
+├── demo/                                     # Tek komutluk demo (izole yığın)
 ├── infrastructure/observability/            # Prometheus (kurallar), Grafana (provisioning, dashboard), Tempo
+├── tests/e2e/                                # Tarayıcı testlerinin izole yığını
 ├── tests/performance/                        # k6 benchmark senaryoları, izole perf yığını ve invariant kontrolleri
 ├── .dockerignore                             # İmaj build bağlamına girecek dosyalar
 ├── .env.example                              # Ortam değişkeni şablonu
@@ -207,7 +215,16 @@ Flash-Forge/
 
 ## ⚙️ Kurulum ve Devreye Alma
 
-**Gereksinimler:** JDK 25, Docker ve Docker Compose v2, Git. Maven'i ayrıca kurmanız gerekmez; Maven Wrapper indirir.
+**Gereksinimler**
+
+| Araç | Sürüm | Ne için |
+|---|---|---|
+| Docker ve Docker Compose v2 | güncel, çalışır durumda | PostgreSQL, testler, gözlemlenebilirlik |
+| JDK | 25 | Backend. Maven gerekmez; Maven Wrapper indirir |
+| Node.js | 26 (npm ile birlikte) | Frontend |
+| Git ve `bash` | Windows'ta Git Bash | Komutlar; demo, E2E ve yük testi script'leri |
+
+Boş olması gereken portlar: `5432`, `8080`, `8081` ve `5173`; gözlemlenebilirlik için ayrıca `3000`, `9090`, `3200` ve `4318`.
 
 ### 1. Depoyu klonlayın
 
@@ -222,15 +239,15 @@ cd Flash-Forge
 cp .env.example .env          # Windows PowerShell: Copy-Item .env.example .env
 ```
 
-`.env` içindeki `FLASHFORGE_DB_PASSWORD` değerini değiştirin. Docker Compose ve backend aynı dosyayı okur; `.env` Git'e eklenmez.
+`.env` dosyasını açıp parolaları kendiniz belirleyin. Docker Compose ve backend aynı dosyayı okur; dosya Git'e eklenmez.
 
-| Değişken | Varsayılan |
+| Değişken | Ne zaman gerekir |
 |---|---|
-| `FLASHFORGE_DB_HOST` | `localhost` |
-| `FLASHFORGE_DB_PORT` | `5432` |
-| `FLASHFORGE_DB_NAME` | `flashforge` |
-| `FLASHFORGE_DB_USERNAME` | `flashforge` |
-| `FLASHFORGE_DB_PASSWORD` | Yok, zorunlu |
+| `FLASHFORGE_DB_PASSWORD` | Her zaman |
+| `FLASHFORGE_DEMO_CUSTOMER_PASSWORD`, `FLASHFORGE_DEMO_ADMIN_PASSWORD` | Giriş yapabilmek için (4. adım); satırların başındaki `#` işaretini kaldırın |
+| `FLASHFORGE_GRAFANA_ADMIN_PASSWORD` | Grafana için (8. adım) |
+
+`FLASHFORGE_DB_HOST`, `_PORT`, `_NAME` ve `_USERNAME` değerleri olduğu gibi kalabilir. Veritabanı parolası, volume ilk oluşturulurken kaydedilir; sonradan `.env`'de değiştirmek veritabanındaki parolayı değiştirmez.
 
 ### 3. Veritabanını başlatın
 
@@ -238,43 +255,101 @@ cp .env.example .env          # Windows PowerShell: Copy-Item .env.example .env
 docker compose up -d --wait
 ```
 
-PostgreSQL 18.7 ayağa kalkar ve komut healthcheck geçene kadar bekler.
+PostgreSQL 18.7 başlar ve komut healthcheck geçene kadar bekler.
 
 ### 4. Backend'i çalıştırın
 
 ```bash
 cd backend
-./mvnw spring-boot:run        # Windows: .\mvnw.cmd spring-boot:run
+SPRING_PROFILES_ACTIVE=demo ./mvnw spring-boot:run
 ```
 
-Bağımlılıklar ilk çalıştırmada indirilir. Flyway migration'ları uygulama açılışında otomatik uygulanır; ayrı bir migration komutu gerekmez.
+Windows PowerShell'de: `$env:SPRING_PROFILES_ACTIVE='demo'; .\mvnw.cmd spring-boot:run`
 
-### 5. Çalıştığını doğrulayın
+- İlk çalıştırmada bağımlılıklar indirilir. Flyway tabloları açılışta kendisi oluşturur.
+- **İlk hesaplar:** `demo` profili, `.env`'deki parolalarla iki hesap oluşturur: `admin@flashforge.local` (`ADMIN`) ve `customer@flashforge.local` (`CUSTOMER`). Parola boşsa backend başlamaz. Var olan hesaba dokunulmaz.
+- Profil verilmezse backend yine çalışır, ama boş bir veritabanında giriş yapılacak hesap olmaz. `demo` profili yalnızca yerel kullanım içindir.
+- API belgesi için `SPRING_PROFILES_ACTIVE=demo,api-docs` kullanın: http://localhost:8080/swagger-ui.html
+
+Başka bir terminalde kontrol edin; yanıtta `"status":"UP"` görmelisiniz:
 
 ```bash
 curl http://localhost:8080/actuator/health
 ```
 
-Yanıtta `"status":"UP"` görmelisiniz.
+### 5. Frontend'i çalıştırın
 
-### 6. Testleri çalıştırın
-
-```bash
-./mvnw verify                 # backend/ dizininde; Windows: .\mvnw.cmd verify
-```
-
-Unit testler (`*Test`) Surefire, entegrasyon testleri (`*IT`) Failsafe ile çalışır. Entegrasyon testleri Testcontainers ile kendi `postgres:18.7` container'ını açar; Docker'ın çalışıyor olması yeterlidir. H2 kullanılmaz.
-
-### 7. Ortamı kapatın
+Depo kökünde yeni bir terminal açın:
 
 ```bash
-cd ..
-docker compose down           # veriyi de silmek için: docker compose down -v
+cd frontend
+npm ci                        # package-lock.json'daki sürümleri kurar
+npm run dev                   # http://localhost:5173
 ```
+
+Geliştirme sunucusu `/api` isteklerini `http://localhost:8080` adresindeki backend'e yönlendirir; CORS ayarı gerekmez.
+
+### 6. İlk satışı yapın
+
+Yeni veritabanında ürün ve kampanya yoktur; ana sayfa boş görünür.
+
+1. `admin@flashforge.local` ile giriş yapın. *Ürünler → Ürün ekle* ile bir ürün oluşturun. Açılan sayfadaki *Stok ekle* bağlantısı stok ekranına götürür; orada *Stok düzelt* ile adet ve gerekçe girin.
+2. *Kampanyalar → Yeni kampanya* ile bir taslak oluşturun, *Kampanyaya ürün ekle* ile ürünü ve kampanya fiyatını girin, sonra *Yayınla*'ya basın. Satışın hemen başlaması için başlangıcı geçmiş bir zaman seçin.
+3. Çıkış yapın ve `customer@flashforge.local` ile girin. Kampanya sayfasında rezervasyon yapıp siparişi onaylayın.
+
+**Hazır verili demo:** Tek komutla ayrı bir yığın kuran, normal satışı, 300 müşterili aşırı talebi, belirsiz ödemeyi ve veritabanı kesintisini gösteren script'ler:
+
+```bash
+bash demo/demo.sh all         # kurar ve bütün sahneleri çalıştırır
+bash demo/demo.sh down        # yığını kaldırır
+```
+
+Bu yığın geliştirme veritabanına dokunmaz. Arayüzlü demo ve anlatım sırası: [`documents/DemoScenario.md`](documents/DemoScenario.md).
+
+**Ekranlar**
+
+| Adres | Ekran |
+|---|---|
+| `/` | Aktif kampanyalar |
+| `/campaigns/:campaignId` | Kampanya: fiyatlar, müşteri başına sınır, kalan süre, adet ve rezervasyon |
+| `/products` | Ürünler: arama, sıralama, sayfalama |
+| `/products/:productId` | Ürün detayı |
+| `/reservations/:reservationId` | Rezervasyon: kalan süre, toplam, siparişi onaylama (giriş gerekir) |
+| `/orders/:orderId` | Sipariş ve simüle ödemenin durumu (giriş gerekir) |
+| `/login` | Giriş |
+| `/admin/dashboard` | Yönetim (yalnızca `ADMIN`): genel bakış, listelerin sayıları |
+| `/admin/products`, `/admin/products/all` | Satıştaki ürünler, bütün ürünler; `/new` yeni ürün, `/:productId` düzenleme |
+| `/admin/campaigns` | Aktif ve son açılan kampanyalar; `/new` taslak, `/:campaignId` ürünler, yayınlama, bitirme |
+| `/admin/inventory` | Stok listesi ve stok düzeltme |
+| `/admin/reservations`, `/admin/orders`, `/admin/payments`, `/admin/events` | Filtrelenebilir kayıt listeleri |
+
+### 7. Testleri çalıştırın
+
+```bash
+cd backend && ./mvnw verify                       # unit ve integration; Windows PowerShell: .\mvnw.cmd verify
+```
+
+```bash
+cd frontend
+npm run typecheck && npm run lint && npm test && npm run build
+```
+
+- Backend integration testleri kendi `postgres:18.7` container'ını açar; Docker'ın çalışması yeterlidir. H2 kullanılmaz.
+- **Tarayıcı testleri (Playwright):** Gerçek backend ve PostgreSQL'e karşı, ayrı bir yığında çalışır. Depo kökünden:
+
+```bash
+bash tests/e2e/stack.sh up
+cd frontend
+npx playwright install chromium                   # yalnızca ilk seferde
+npm run test:e2e
+cd .. && bash tests/e2e/stack.sh down
+```
+
+Son sonuçların özeti: [`documents/TestReport.md`](documents/TestReport.md).
 
 ### 8. Gözlemlenebilirlik (isteğe bağlı)
 
-Prometheus, Grafana ve Tempo `observability` profiliyle başlar; backend container'ıyla birlikte kullanılır. Önce `.env` dosyasına Grafana admin bilgilerini yazın: `FLASHFORGE_GRAFANA_ADMIN_USER` (varsayılan `admin`) ve `FLASHFORGE_GRAFANA_ADMIN_PASSWORD` (zorunlu; boşsa Grafana başlamaz).
+Prometheus, Grafana ve Tempo `observability` profiliyle, container içindeki backend'le birlikte başlar. 4. adımda başlattığınız backend'i önce `Ctrl+C` ile durdurun; ikisi de `8080` portunu kullanır. `.env`'de `FLASHFORGE_GRAFANA_ADMIN_PASSWORD` boş olmamalıdır. İlk imaj derlemesi birkaç dakika sürer.
 
 ```bash
 docker compose --profile app --profile observability up -d --build --wait
@@ -299,38 +374,17 @@ bash tests/performance/run.sh baseline    # veya rampup, spike, sustained, all
 
 Ayrıntılar: [`tests/performance/README.md`](tests/performance/README.md). Ölçülen ilk sonuçlar: [`documents/PerformanceBaseline.md`](documents/PerformanceBaseline.md).
 
----
+### 10. Ortamı kapatın
 
-### 10. Frontend'i çalıştırın
-
-Gereksinim: Node.js 26 LTS (npm ile birlikte).
+Backend ve frontend'i `Ctrl+C` ile, veritabanını depo kökünden şu komutla durdurun:
 
 ```bash
-cd frontend
-npm ci                        # package-lock.json'daki sürümleri kurar
-npm run dev                   # http://localhost:5173
+docker compose down
 ```
 
-Vite geliştirme sunucusu `/api` isteklerini `http://localhost:8080` adresindeki backend'e yönlendirir (aynı origin, CORS yok); API kullanan ekranlar için backend'in çalışıyor olması gerekir.
+Veri volume'de kalır. `docker compose down -v` veritabanını da **kalıcı olarak siler**.
 
-Giriş yapabilmek için backend'i `demo` profiliyle başlatın: `.env` dosyasında `FLASHFORGE_DEMO_CUSTOMER_PASSWORD` ve `FLASHFORGE_DEMO_ADMIN_PASSWORD` değerlerini verin ve `SPRING_PROFILES_ACTIVE=demo` ortam değişkenini ayarlayın. Hesaplar: `customer@flashforge.local` ve `admin@flashforge.local`.
-
-| Adres | Ekran |
-|---|---|
-| `/` | Aktif kampanyalar |
-| `/campaigns/:campaignId` | Kampanya: fiyatlar, müşteri başına sınır, kalan süre, adet ve rezervasyon |
-| `/products` | Ürünler: arama, sıralama, sayfalama |
-| `/products/:productId` | Ürün detayı |
-| `/reservations/:reservationId` | Rezervasyon: kalan süre, toplam, siparişi onaylama (giriş gerekir) |
-| `/orders/:orderId` | Sipariş ve simüle ödemenin durumu (giriş gerekir) |
-| `/login` | Giriş |
-| `/admin/dashboard` | Yönetim (yalnızca `ADMIN`): genel bakış, listelerin sayıları |
-| `/admin/products`, `/admin/products/all` | Satıştaki ürünler, bütün ürünler; `/new` yeni ürün, `/:productId` düzenleme |
-| `/admin/campaigns` | Aktif ve son açılan kampanyalar; `/new` taslak, `/:campaignId` ürünler, yayınlama, bitirme |
-| `/admin/inventory` | Stok listesi ve stok düzeltme |
-| `/admin/reservations`, `/admin/orders`, `/admin/payments`, `/admin/events` | Filtrelenebilir kayıt listeleri |
-
-Kontroller: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`. Ekran görüntüleri: `npm run visual:capture`; izole yığını (`tests/e2e/`) gerektirir, o yığındaki ürün ve kampanyaları kendi demo verisiyle değiştirir, demo müşteriyle sipariş oluşturur ve sonuçları `frontend/screenshots/` altına yazar (Git dışında).
+---
 
 ## 📦 Paketler (GitHub Container Registry)
 
@@ -347,7 +401,7 @@ Backend, Docker imajı olarak `ghcr.io/beratagca24-hash/flash-forge` adresine ya
 | Paket | Durum |
 |---|---|
 | `ghcr.io/beratagca24-hash/flash-forge` (backend) | ✅ Yayınlanıyor |
-| `ghcr.io/beratagca24-hash/flash-forge-frontend` (Storefront ve Admin) | 🕓 Frontend kodlandığında eklenecek (ENV-003, FE-*) |
+| `ghcr.io/beratagca24-hash/flash-forge-frontend` (Storefront ve Admin) | Yayınlanmıyor; arayüz kaynak koddan çalıştırılır |
 
 PostgreSQL için resmi `postgres:18.7` imajı kullanılır; ayrı bir veritabanı paketi yayınlanmaz.
 
