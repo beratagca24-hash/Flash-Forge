@@ -11,8 +11,9 @@
 # fails.
 #
 # Options (environment): KEEP_STACK=1 keeps the stack after the last scenario; BUILD=1 rebuilds the image;
-# SKIP_WARMUP=1; CUSTOMER_COUNT (3000); any k6 variable of k6/flashforge.js (e.g. SPIKE_CUSTOMERS, RAMP_RATES,
-# SUSTAINED_RATE, SUSTAINED_DURATION) is passed through.
+# SKIP_WARMUP=1; CHECK_TARGETS=1 also fails the run when an MVP target is missed (PL-005,
+# documents/PerformanceBaseline.md §9); CUSTOMER_COUNT (3000); any k6 variable of k6/flashforge.js (e.g.
+# SPIKE_CUSTOMERS, RAMP_RATES, SUSTAINED_RATE, SUSTAINED_DURATION) is passed through.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1 # Git Bash on Windows: keep container paths such as /scripts as they are
 
@@ -43,7 +44,7 @@ export PERF_APP_IMAGE="${PERF_APP_IMAGE:-flashforge-perf:local}"
 # k6 variables that are forwarded when set.
 PASS_THROUGH=(REPLAY_RATIO MAX_ATTEMPTS BULK_STOCK LIMITED_MAX_PER_CUSTOMER SPIKE_CUSTOMERS SPIKE_STOCK
   SPIKE_GATE_SECONDS RAMP_RATES RAMP_STEP_SECONDS BASELINE_RATE BASELINE_DURATION SUSTAINED_RATE
-  SUSTAINED_DURATION MAX_VUS POOL_SAMPLES_PER_SECOND)
+  SUSTAINED_DURATION MAX_VUS POOL_SAMPLES_PER_SECOND CHECK_TARGETS)
 
 psql_perf() { "${COMPOSE[@]}" exec -T postgres psql -X -q -U flashforge -d flashforge "$@"; }
 

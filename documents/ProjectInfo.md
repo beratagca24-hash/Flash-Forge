@@ -149,7 +149,7 @@ Aşağıdaki invariant'lar projenin temel doğruluk koşullarıdır:
 11. Sonucu belirsiz (`UNKNOWN`) veya bekleyen (`PENDING`) bir ödemenin stoğu, kesin bir sonuç (`SUCCEEDED`, `FAILED`, `VOIDED`) olmadan serbest bırakılmaz ya da satışa dönüştürülmez.
 12. Bir müşteri yalnızca kendi rezervasyon ve siparişlerine erişebilir. Müşteri kimliği istemciden değil, oturumdan alınır.
 
-Performans hedefleri (ör. hedef RPS, p95/p99 latency, toparlanma süresi) benchmark ortamı ve donanımı tanımlandıktan sonra sayısal olarak belirlenecektir. Ölçülmemiş bir sonuç başarı iddiası olarak yazılmayacaktır.
+Performans hedefleri (gecikme, throughput, hata ve `503` oranı, outbox gecikmesi, toparlanma süresi) ölçümden türetildi ve 27.12.2026'da kabul edildi (PL-005): sayısal değerler, dayandıkları ölçümler ve ortam `PerformanceBaseline.md` §9'dadır. Hedefler oradaki ortam içindir; başka bir ortamda önce yeni bir baseline ölçülür. Ölçülmemiş bir sonuç başarı iddiası olarak yazılmaz.
 
 ## 8. Başarı ölçümü
 
@@ -190,7 +190,7 @@ Performans hedefleri (ör. hedef RPS, p95/p99 latency, toparlanma süresi) bench
 | Rezervasyon TTL | 10 dk (izinli aralık 1–30) | ACCEPTED |
 | Manuel ödeme operasyonu | Yalnızca mutabakatı tetikleme | ACCEPTED (ADR-006) |
 | Para birimi / yuvarlama | TRY başlangıç senaryosu | TBD |
-| Performans eşikleri | Benchmark ortamından sonra | TBD |
+| Performans eşikleri | Ölçümden türetilmiş MVP hedefleri (`PerformanceBaseline.md` §9) | ACCEPTED (27.12.2026, PL-005) |
 
 Kabul edilen değerlerin alternatifleri ve ödünleşimleri `Architecture.md` §14'tedir.
 

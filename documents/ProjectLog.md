@@ -1332,6 +1332,29 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-27 — PL-005: MVP performans hedefleri
+
+### Görevler
+- `PL-005` — Status: TODO → DONE
+  - Yapılan: 18 sayısal hedef `PerformanceBaseline.md` §9'a yazıldı; her birinin yanında ölçülen değer ve pay gerekçesi var. Ortam ve yük tanımı §2–§3'te zaten hazırdı. `ProjectInfo.md` §7 ve §9, `TestingStrategy.md` §7 ve `tests/performance/README.md` hedeflere bağlandı.
+  - Toparlanma süresi hiç ölçülmemişti; hedef uydurmamak için `tests/performance/recovery.sh` yazıldı ve izole `flashforge-perf` yığınında koşuldu: 11 tur, kesintideki 109 yanıtın hepsi `503` + `Retry-After: 1`; DB kesintisinden sonra en fazla 17,9 sn, uygulama çökmesinden sonra en fazla 13,1 sn. Her turda aynı `Idempotency-Key` tek rezervasyon üretti ve 8 invariant geçti.
+  - `run.sh`'a isteğe bağlı `CHECK_TARGETS=1` eklendi (hedefler k6 eşiği olur).
+  - Doğrulama: `CHECK_TARGETS=1 bash tests/performance/run.sh baseline spike sustained` → çıkış kodu 0 (`20261227-192542`, `20261227-192851`, `20261227-193140`; imaj `eef6a4e`'den). Tüm API p95 25,2 / – / 37,2 ms, spike 500/500, overselling 0, `503` 0. `shellcheck` temiz.
+
+### Kararlar
+- Proje sahibinin genel onayıyla (27.12.2026), ölçümden türetildi; durum ACCEPTED.
+- Hedefler yalnızca `PerformanceBaseline.md` §2'deki ortam içindir ve CI'da kontrol edilmez.
+- Ölçülmeyen büyüklüklere hedef yazılmadı (sipariş/ödeme gecikmesi, 50 it/sn üzeri gecikme, saatler süren yük; §9.5).
+
+### Engeller ve riskler
+- `recovery.sh`'ın ilk denemesinde kesinti sırasındaki bir istek 15 sn içinde yanıt almadı. Sonraki 109 istekte tekrarlamadı (en yavaşı 3,3 sn); kök neden kanıtlanmadı, `PerformanceBaseline.md` §9.3'te kayıtlı.
+- Outbox dispatcher'ı 50 it/sn'de hâlâ üretimin gerisinde kalıyor (60 sn sonra 2.363 açık olay); hedef (≤ 120 sn) karşılanıyor, ama uzun süren yükte büyüyebilir.
+
+### Sonraki adımlar
+- FE-003 (Storefront ekranları).
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

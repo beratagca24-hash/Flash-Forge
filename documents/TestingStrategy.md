@@ -389,7 +389,7 @@ k6 ile farklı trafik profilleri ölçülür:
 - **Ramp-up:** istek hızının kademeli artırılması.
 - **Flash sale spike:** kısa sürede yüksek eşzamanlılık.
 - **Sustained load:** belirli bir süre boyunca kararlı yük.
-- **Recovery:** yük sırasında worker veya simülatör kesintisi sonrası toparlanma.
+- **Recovery:** kesinti sonrası toparlanma. Worker ve simülatör kesintileri §8'deki testlerle, veritabanı kesintisi ve uygulama çökmesi `tests/performance/recovery.sh` ile ölçülür.
 
 **Kaydedilecek sonuçlar:**
 
@@ -405,6 +405,8 @@ k6 ile farklı trafik profilleri ölçülür:
 Benchmark raporu ortam bilgisini her zaman içerir: CPU, RAM, OS, Docker, DB ayarları, havuz ayarları, test profili, veri seti ve commit SHA. Ölçüm yapılmadan RPS veya latency hedefi uydurulmaz. Havuz ve zaman aşımı değerleri (ADR-011) ilk ölçümden sonra gözden geçirilir.
 
 **Uygulama (TEST-008, 25.12.2026):** Baseline, ramp-up, flash sale spike ve sustained senaryoları `tests/performance/` altındadır (k6 `grafana/k6:2.4.0`, izole `flashforge-perf` Compose projesi, tek komut: `bash tests/performance/run.sh <senaryo>`). Her koşu sonunda overselling, invariant 5 ve 6, idempotency ve outbox kontrolleri perf veritabanında çalışır. İlk ölçümler ve ortam bilgisi `PerformanceBaseline.md`'dedir. Throughput, p50/p95/p99, iş reddi ve `503` ayrı ayrı, HTTP/worker havuzları (active, pending, acquire), lock/deadlock retry sayıları, outbox birikmesi ve CPU/bellek raporlanır. Recovery profili TEST-009 kapsamında kalır; stale PENDING kurtarma sayısı sipariş/ödeme yüklenmediği için ölçülmedi.
+
+**MVP hedefleri (PL-005, 27.12.2026, ACCEPTED):** Sayısal hedefler ve dayandıkları ölçümler `PerformanceBaseline.md` §9'dadır. `CHECK_TARGETS=1 bash tests/performance/run.sh baseline spike sustained` gecikme, `503` ve yük hedeflerini k6 eşiği olarak uygular (aşılırsa çıkış kodu ≠ 0); `bash tests/performance/recovery.sh` toparlanma süresini ölçer. İkisi de CI'da koşmaz: hedefler belirli bir ortam içindir ve paylaşılan bir CI makinesinde anlamlı değildir.
 
 ## 8. Chaos / fault injection senaryoları (TEST-009)
 

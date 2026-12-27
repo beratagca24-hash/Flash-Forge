@@ -3,12 +3,13 @@
 **Doküman durumu:** İlk ölçüm (baseline)  
 **Tarih:** 25.12.2026  
 **Commit:** `b1133f1`; imaj bu commit'ten build edildi (`sha256:a51a3c9f5ed8…`). Çalışma ağacında yalnızca test dosyaları ve `.gitignore` değişikti (koşu loglarında `dirty=yes`); backend kodu değişmedi.  
+**Güncelleme (27.12.2026):** MVP hedefleri ve toparlanma ölçümü eklendi (§9, PL-005).  
 **İlgili:** `TestingStrategy.md` §7, `Architecture.md` §9.4 ve §13, ADR-011, PL-005, DOC-003
 
 ## 1. Kapsam ve yorum kuralı
 
 - Bu rapor TEST-008 kapsamındaki dört k6 senaryosunun (baseline, ramp-up, spike, sustained) **gerçekten koşulmuş** ilk sonuçlarını kaydeder.
-- Projede sayısal performans hedefi yoktur (`ProjectInfo.md` §7: "hedefler benchmark ortamı tanımlandıktan sonra"; PL-005 `TODO`). Bu yüzden aşağıdaki sayılar **hedef değil, baseline'dır**; "geçti/kaldı" yorumu yalnızca doğruluk invariant'ları ve sözleşme kontrolleri için yapılır.
+- Bu ölçümler yapıldığında projede sayısal performans hedefi yoktu. §2–§8'deki sayılar **hedef değil, baseline'dır**; "geçti/kaldı" yorumu yalnızca doğruluk invariant'ları ve sözleşme kontrolleri için yapılır. Bu ölçümlerden türetilen MVP hedefleri §9'dadır.
 - Ölçümler tek bir geliştirici dizüstü bilgisayarında, k6 + uygulama + PostgreSQL aynı makinede koşulmuştur. Mutlak değerler bu donanıma özgüdür; asıl değer, darboğazın nerede oluştuğu ve invariant'ların yük altında korunmasıdır.
 - Senaryoların nasıl çalıştırılacağı: `tests/performance/README.md`. Ham sonuçlar `tests/performance/results/` altına yazılır (git'e girmez).
 
@@ -137,3 +138,72 @@ bash tests/performance/run.sh sustained   # varsayılan 50 it/sn, 5 dk, TTL 1 dk
 ```
 
 Her komut izole `flashforge-perf` yığınını kurar, ölçer, invariant'ları kontrol eder ve `down -v` ile kaldırır; geliştirme veritabanına dokunmaz.
+
+## 9. MVP performans hedefleri (PL-005)
+
+**Durum:** ACCEPTED (27.12.2026). Proje sahibinin genel onayıyla (27.12.2026), ölçümden türetildi.
+
+### 9.1 Nasıl okunur?
+
+- **Ortam:** Hedefler yalnızca §2'deki ortam ve §3'teki yük tanımları için geçerlidir. Başka bir donanımda önce baseline yeniden ölçülür, sonra hedefler o ölçümden türetilir.
+- **Dayanak:** "Ölçülen" sütunu önce TEST-008 değerini (25.12.2026, `b1133f1`), ardından 27.12.2026'daki doğrulama koşusunu (`eef6a4e`, aynı makine) verir. Ölçülmemiş hiçbir büyüklüğe hedef yazılmadı (§9.5).
+- **Pay:** Gecikme hedefleri ölçülen değerin yaklaşık 1,4–3 katıdır. Gerekçe: k6, uygulama ve PostgreSQL aynı dizüstü bilgisayarı paylaşır, Docker Desktop/WSL2 değişkenlik ekler ve yalnızca iki koşu vardır. Doğruluk hedeflerinde pay yoktur; tek bir ihlal hedefin kaçırılmasıdır.
+
+### 9.2 Hedefler
+
+| # | Senaryo | Büyüklük | Hedef | Ölçülen (25.12 / 27.12) | Pay gerekçesi |
+|---|---|---|---|---|---|
+| T-01 | Hepsi | Overselling (stoktan fazla satılan adet) | **0** | 0 / 0 | Pay yok: doğruluk koşulu |
+| T-02 | Hepsi | Invariant ihlali (`sql/invariants.sql`, 8 kontrol) | **0** | 0 / 0 | Pay yok |
+| T-03 | Hepsi | Beklenmeyen HTTP durumu ve replay uyuşmazlığı | **0** | 0 / 0 | Pay yok: sözleşme koşulu. İş reddi (`409`) ve `503` buraya girmez |
+| T-04 | Baseline (10 it/sn) | Tüm API p95 / p99 | **≤ 50 / ≤ 100 ms** | 24,4 / 35,2 – 25,2 / 32,3 ms | ~2–3 kat; bu yükte kuyruk yok, sapma makineden gelir |
+| T-05 | Baseline | `POST /reservations` p95 / p99 | **≤ 75 / ≤ 100 ms** | 30,9 / 38,4 – 29,0 / 36,2 ms | ~2,5 kat; aynı gerekçe |
+| T-06 | Sustained (50 it/sn, 5 dk) | Tüm API p95 / p99 | **≤ 75 / ≤ 150 ms** | 35,6 / 53,4 – 37,2 / 54,7 ms | ~2–3 kat |
+| T-07 | Sustained | `POST /reservations` p95 / p99 | **≤ 100 / ≤ 150 ms** | 47,5 / 62,4 – 48,9 / 63,0 ms | ~2–2,5 kat; gecikmenin kırıldığı s3 değerinin (537 ms) belirgin altında |
+| T-08 | Baseline, sustained | Karşılanan yük | **Atlanan iterasyon 0** (sustained'da ≥ 200 API isteği/sn) | 0 / 0; 204 / 204 istek/sn | Pay yok: yük sabittir, sistem ya yetişir ya yetişmez |
+| T-09 | Ramp-up | En yüksek rezervasyon throughput'u | **≥ 100 rezervasyon/sn** | 131,9 / ölçülmedi | ~%25 pay: tavan, sıcak stok satırındaki kilit sırasıdır (§6.1) ve disk hızına duyarlıdır |
+| T-10 | Spike (2.000 müşteri, 500 stok) | Satılan adet | **Tam 500** | 500 / 500 | Pay yok |
+| T-11 | Spike | `POST /reservations` p99 ve burst'ün bitişi | **≤ 10 sn** | 6,7 sn ve 6,8 sn – 7,3 sn ve 7,4 sn | ~1,4 kat; üst sınır frontend'in 10 sn'lik istek zaman aşımıdır: daha geç yanıtı müşteri görmez |
+| T-12 | Baseline, sustained | `503 SERVICE_BUSY` oranı | **0** | 0 / 0 | Pay yok: havuzda bekleyen istek hiç olmadı |
+| T-13 | Spike | `503` ile sonuçlanan mantıksal istek (aynı anahtarla 3 denemeden sonra) | **0** | 0 / 0 (tekil `503` yanıtı da 0) | Tekil `503`'e izin verilir: en uzun havuz beklemesi 2,3–2,4 sn ile 3 sn'lik sınıra yakındır ve `503` + `Retry-After` tasarlanmış davranıştır |
+| T-14 | Baseline, spike | Yük bitince outbox'ın boşalması | **≤ 60 sn** | Açık olay 0 / 0 | Ölçüm penceresi 60 sn'dir; daha kısa süre ölçülmedi |
+| T-15 | Sustained | Koşudan 60 sn sonra en eski açık olayın yaşı | **≤ 120 sn** | 49 sn / 48 sn (açık olay 2.413 / 2.363) | ~2,5 kat; alarmın uyarı eşiğiyle aynı değer (`Architecture.md` §13) |
+| T-16 | Veritabanı kesintisi (10–60 sn) | Kesintideki yanıtlar | **Hepsi `503` + `Retry-After`** | 109 / 109 | Pay yok. Yanıt süresi en fazla 3,3 sn |
+| T-17 | Veritabanı kesintisi | PostgreSQL'in başlatılmasından aynı anahtarlı rezervasyonun başarısına | **≤ 30 sn** | En fazla 17,9 sn (§9.3) | ~1,7 kat: süre kesintinin uzunluğuna göre 2–18 sn arasında değişti |
+| T-18 | Uygulama çökmesi (`SIGKILL`) | Container'ın başlatılmasından aynı anahtarlı rezervasyonun başarısına | **≤ 30 sn** | En fazla 13,1 sn (§9.3) | ~2,3 kat: açılış süresi CPU'ya bağlıdır |
+
+### 9.3 Toparlanma ölçümü
+
+`tests/performance/recovery.sh`, 27.12.2026, commit `eef6a4e`, §2'deki makine. Kesinti boyunca bir müşteri aynı `Idempotency-Key` ile rezervasyon dener; servis dönünce **aynı anahtar** başarılı olana kadar sürer. Süreler `docker compose start` anından başlar.
+
+| Koşu | Kesinti | Tur | DB kesintisi: ilk okuma (en az / ortanca / en çok) | DB kesintisi: aynı anahtarlı yazma | Uygulama çökmesi: ilk okuma | Uygulama çökmesi: aynı anahtarlı yazma |
+|---|---|---|---|---|---|---|
+| `20261227-191410` | 10 sn | 5 | 1,5 / 2,0 / 2,4 sn | 2,0 / 2,8 / 3,1 sn | 10,5 / 11,5 / 12,1 sn | 11,2 / 12,3 / 13,1 sn |
+| `20261227-191224` | 30 sn | 1 | 17,4 sn | 17,9 sn | 9,9 sn | 10,8 sn |
+| `20261227-191758` | 60 sn | 5 | 8,4 / 8,9 / 12,9 sn | 8,9 / 9,4 / 13,4 sn | 9,1 / 9,2 / 9,6 sn | 9,9 / 9,9 / 10,3 sn |
+
+- Her koşunun sonunda invariant'ların tamamı geçti; her anahtar tam bir rezervasyon üretti.
+- Uzun kesintiden sonra toparlanma daha uzun sürer. Bunun bağlantı havuzunun yeniden bağlanma aralığından geldiği düşünülüyor, ancak ayrıca kanıtlanmadı.
+- **Açıklanamayan tek gözlem:** İlk denemede (`20261227-185853`) kesinti sırasındaki bir istek 15 sn içinde yanıt almadı ve koşu bu yüzden başarısız sayıldı. İstek süreleri kaydedilerek yapılan sonraki üç koşuda (109 kesinti isteği) tekrarlamadı; en yavaş yanıt 3,3 sn'ydi. O sırada makinenin duraklamış olması mümkündür (TEST-008'deki 368 sn'lik duraklama gibi, §3), ama kök neden kanıtlanmadı.
+
+### 9.4 Kontrol
+
+```bash
+CHECK_TARGETS=1 bash tests/performance/run.sh baseline spike sustained   # T-01 – T-08, T-10 – T-13
+bash tests/performance/recovery.sh                                       # T-16 – T-18 için ölçüm
+OUTAGE_SECONDS=60 bash tests/performance/recovery.sh
+```
+
+- `CHECK_TARGETS=1`, gecikme, yük ve `503` hedeflerini k6 eşiği yapar; aşılırsa komut başarısız olur. T-14 ve T-15 koşu logundaki outbox satırlarından okunur. T-09 için `run.sh rampup` gerekir.
+- 27.12.2026 doğrulama koşusu (`20261227-192542` baseline, `20261227-192851` spike, `20261227-193140` sustained; imaj `sha256:127cf61778c1…`, commit `eef6a4e`) bu eşiklerle geçti (çıkış kodu `0`). Ramp-up yeniden koşulmadı.
+- Hedefler CI'da kontrol edilmez: paylaşılan CI makinesi §2'deki ortam değildir.
+
+### 9.5 Hedef yazılmayan büyüklükler
+
+| Büyüklük | Neden |
+|---|---|
+| Sipariş ve ödeme akışının gecikmesi | Yük altında ölçülmedi (§7) |
+| 50 it/sn üzerindeki gecikme | Kırılma 50–100 it/sn arasındadır (§4.2); üzerinde gecikme yükün büyüklüğüne bağlıdır, sabit bir hedef anlamlı değildir |
+| Ramp-up tepesinden sonra outbox gecikmesi | Yalnızca açık olay sayısı ölçüldü (60 sn sonra 4.575), yaş ölçülmedi |
+| Uzun süreli (saatler) yük, birden fazla uygulama kopyası | Ölçülmedi; çoklu kopya MVP kapsamında değil (ADV-003) |
+| Giriş (`POST /auth/login`) gecikmesi | Süreyi bilerek seçilen bcrypt maliyeti belirler (§6.6) |

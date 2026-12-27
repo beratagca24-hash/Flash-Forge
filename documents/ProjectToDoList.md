@@ -32,8 +32,8 @@
     - ADR-001 – ADR-012 gözden geçirilmiş ve her biri için kabul veya revize kararı verilmiş.
     - ADR-006 – ADR-012'deki onay noktaları ve `Architecture.md` §14'teki değerler onaylanmış veya değiştirilmiş.
     - Onaylanan ADR'lerin durumu kullanıcı tarafından `ACCEPTED` yapılmış.
-- [ ] **PL-005 — MVP kabul kriterlerini sayısallaştır**
-  - Priority: P0 | Status: TODO | Dependencies: PL-001
+- [x] **PL-005 — MVP kabul kriterlerini sayısallaştır**
+  - Priority: P0 | Status: DONE (27.12.2026): 18 hedef `PerformanceBaseline.md` §9'da (ACCEPTED; ölçümden türetildi). Toparlanma süresi `tests/performance/recovery.sh` ile ölçüldü (11 tur); hedefler `CHECK_TARGETS=1` ile baseline, spike ve sustained'da doğrulandı (çıkış kodu 0) | Dependencies: PL-001
   - Kabul kriterleri: Test ortamı ve benchmark baseline tanımı hazır; hedefler ölçümden sonra yazılacak.
 
 ## 2. Repository ve geliştirme ortamı

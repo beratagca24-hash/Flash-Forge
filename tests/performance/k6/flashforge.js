@@ -1,8 +1,9 @@
 // FlashForge benchmark scenarios (TEST-008). One script, one scenario per run, chosen with SCENARIO:
 //   warmup | baseline | rampup | spike | sustained
 // Run through tests/performance/run.sh, which starts the isolated perf stack, seeds the customers and checks the
-// database invariants afterwards. Thresholds below are sanity checks of the contract (no unexpected status, no
-// replay mismatch), not service level objectives: the project has no numeric performance target yet.
+// database invariants afterwards. The thresholds are sanity checks of the contract (no unexpected status, no replay
+// mismatch). CHECK_TARGETS=1 adds the MVP targets of documents/PerformanceBaseline.md §9 (PL-005), which hold for the
+// reference machine described there only; that is why they are off by default.
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 import exec from 'k6/execution';
@@ -130,6 +131,29 @@ const thresholds = {
 for (const name of reportedNames) {
     thresholds[`http_req_duration{name:${name}}`] = ['max>=0'];
     thresholds[`http_reqs{name:${name}}`] = ['count>=0'];
+}
+// MVP targets (PL-005): derived from the measured baseline, see documents/PerformanceBaseline.md §9.
+const targets = {
+    baseline: {
+        'http_req_duration{kind:api}': ['p(95)<50', 'p(99)<100'],
+        'http_req_duration{name:reserve}': ['p(95)<75', 'p(99)<100'],
+        service_busy_responses: ['count==0'],
+        'dropped_iterations{scenario:baseline}': ['count==0'],
+    },
+    sustained: {
+        'http_req_duration{kind:api}': ['p(95)<75', 'p(99)<150'],
+        'http_req_duration{name:reserve}': ['p(95)<100', 'p(99)<150'],
+        service_busy_responses: ['count==0'],
+        'dropped_iterations{scenario:sustained}': ['count==0'],
+    },
+    spike: {
+        'http_req_duration{name:reserve}': ['p(99)<10000'],
+        spike_completion_ms: ['max<10000'],
+        res_service_busy_final: ['count==0'],
+    },
+};
+if (__ENV.CHECK_TARGETS === '1') {
+    Object.assign(thresholds, targets[SCENARIO] || {});
 }
 if (SCENARIO === 'rampup') {
     for (let i = 1; i <= RAMP_RATES.length; i++) {

@@ -1,6 +1,6 @@
 # FlashForge — k6 benchmark senaryoları (TEST-008)
 
-Bu klasör, backend'i izole ve geçici bir Docker Compose yığınında k6 ile yükleyen senaryoları içerir. Ölçülen ilk sonuçlar ve ortam bilgisi `documents/PerformanceBaseline.md`'dedir. Sayısal performans hedefi (SLO) henüz yoktur (PL-005); sonuçlar baseline olarak kaydedilir.
+Bu klasör, backend'i izole ve geçici bir Docker Compose yığınında k6 ile yükleyen senaryoları içerir. Ölçülen ilk sonuçlar ve ortam bilgisi `documents/PerformanceBaseline.md`'dedir. MVP performans hedefleri aynı raporun §9'undadır (PL-005).
 
 ## Gereksinimler
 
@@ -16,6 +16,9 @@ Depo kökünden:
 bash tests/performance/run.sh baseline     # tek senaryo
 bash tests/performance/run.sh spike rampup # birden fazla, sırayla
 bash tests/performance/run.sh all          # baseline, rampup, spike, sustained
+
+CHECK_TARGETS=1 bash tests/performance/run.sh baseline spike sustained # MVP hedefleriyle (PL-005)
+bash tests/performance/recovery.sh         # toparlanma süresi (PL-005)
 ```
 
 Her senaryo için script şunları yapar:
@@ -47,7 +50,16 @@ Sonuçlar `tests/performance/results/` altına yazılır (git'e girmez): `<runId
 
 **Sınıflandırma (k6 sayaçları):** `res_created`, `res_insufficient_stock`, `res_limit_exceeded`, `res_service_busy_final` (3 denemeden sonra hâlâ `503`), `res_unknown_outcome` (timeout), `res_other_error`; her tekil `503` yanıtı `service_busy_responses`'ta ayrıca sayılır.
 
-**Eşikler** yalnızca sözleşme/invariant kontrolüdür (beklenmeyen durum kodu yok, replay uyuşmazlığı yok, giriş hatası yok); gecikme veya throughput hedefi değildir.
+**Eşikler** varsayılan olarak yalnızca sözleşme/invariant kontrolüdür (beklenmeyen durum kodu yok, replay uyuşmazlığı yok, giriş hatası yok). `CHECK_TARGETS=1` ile `documents/PerformanceBaseline.md` §9'daki gecikme, `503` ve yük hedefleri de eşik olur. Bu hedefler oradaki ortam için geçerlidir; farklı veya meşgul bir makinede aşılmaları hata göstermez.
+
+## Toparlanma ölçümü (`recovery.sh`)
+
+Aynı izole yığında iki arızayı `ROUNDS` (5) kez üretir ve her birinden sonra ilk başarılı okumayı (`GET /products`) ve ilk başarılı yazmayı (arıza sırasında başarısız olan `POST /reservations`, **aynı** `Idempotency-Key` ile) ölçer:
+
+1. **Veritabanı kesintisi:** PostgreSQL `OUTAGE_SECONDS` (10) boyunca durdurulur. Bu sürede gelen her yanıt `503 SERVICE_BUSY` + `Retry-After: 1` olmalıdır. Süre `docker compose start postgres` anından başlar.
+2. **Uygulama çökmesi:** Uygulama container'ı `SIGKILL` ile öldürülür. Süre `docker compose start app` anından başlar.
+
+Sonunda her anahtarın tam bir rezervasyon ürettiği ve aşağıdaki invariant'lar kontrol edilir; bir kontrol başarısız olursa çıkış kodu `1`'dir. `TRACE=1` her isteğin süresini de yazar.
 
 ## Ayarlanabilir değişkenler
 
