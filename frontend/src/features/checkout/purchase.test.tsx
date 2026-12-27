@@ -416,7 +416,8 @@ describe('order page', () => {
     paid('UNKNOWN');
     renderApp(ORDER_PATH);
     await title('Ödeme doğrulanıyor');
-    expect(screen.getByText(/birkaç dakika sürebilir/)).toBeInTheDocument();
+    // A second order would be a second payment.
+    expect(screen.getByText(/birkaç dakika sürebilir.*yeniden sipariş vermeyin/)).toBeInTheDocument();
     expect(requests()).toBe(1);
 
     await pass(14 * SECOND);

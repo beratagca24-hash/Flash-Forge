@@ -1549,6 +1549,25 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-28 — TEST-006: frontend component testleri
+
+### Görevler
+- `TEST-006` — Status: TODO → DONE
+  - Yapılan: Component testleri her ekranla birlikte yazıldı (FE-001 – FE-007). Bu görevde kabul kriterinin ve `TestingStrategy.md` §6'nın her satırı gerçek bir testle eşlendi (kapsam tablosu §6'da). Tek boşluk kapatıldı: `UNKNOWN` ödemede "yeniden sipariş vermeyin" uyarısı artık test ediliyor.
+  - Doğrulama: `npm test` → 28 dosya, 654 test; 0 hata, 0 atlanan. Dağılım: yönetim 116, giriş ve oturum 113, API istemcisi 99, rezervasyon ve sipariş 80, para/tarih/saklama 67, Storefront 56, tema 49, idempotent istek 30, diğer 44.
+  - Testler React Testing Library ile davranışı doğrular; snapshot testi yoktur.
+
+### Kararlar
+- Testler `fetch` seviyesinde sahte backend kullanır (`frontend/tests/fakeBackend.ts`): istemci, CSRF ve tekrar kodu gerçek kalır. Gerçek backend ile uyumu TEST-007 doğrular.
+
+### Engeller ve riskler
+- 28.12.2026'da `auth.test.tsx` içindeki bir test bir kez nedeni bulunmadan düştü. Sonraki bütün tam koşularda geçti.
+
+### Sonraki adımlar
+- TEST-007, DOC-003, DOC-001.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

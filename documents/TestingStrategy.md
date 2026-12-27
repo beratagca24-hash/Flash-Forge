@@ -381,6 +381,22 @@ Her endpoint için uygun kapsamda şunlar test edilir:
 - API hatası, loading, empty ve yetki reddi durumları.
 - Yetkisiz kullanıcının Admin sayfalarına erişim denemesi; backend yetkilendirmesi ayrıca doğrulanır.
 
+### Kapsam eşlemesi (TEST-006, 28.12.2026)
+
+Dosyalar `frontend/src/features/` altındadır, aksi yazılmadıkça.
+
+| Davranış | Testler |
+|---|---|
+| Loading, empty, error ve `503` sonrası kendiliğinden yükleme | `storefront/campaigns.test.tsx`, `storefront/products.test.tsx`, `admin/lists.test.tsx` (yedi listenin hepsi) |
+| Rezervasyon formu doğrulaması | `checkout/reserve.test.tsx` (geçersiz adetler, limit, stok) |
+| Aynı `Idempotency-Key` ile tekrar, çift tıklama | `checkout/reserve.test.tsx`, `checkout/purchase.test.tsx`, `shared/hooks/useIdempotentRequest.test.tsx` |
+| `503` ve `Retry-After` | `shared/api/queryClient.test.ts`, `shared/hooks/useIdempotentRequest.test.tsx`, `checkout/purchase.test.tsx` |
+| `UNKNOWN`, `FAILED`, `VOIDED` mesajları | `checkout/purchase.test.tsx` |
+| Yönetim formları | `admin/products.test.tsx`, `admin/campaigns.test.tsx` |
+| Liste filtreleri, sıralama, sayfalama | `admin/lists.test.tsx` |
+| Olay replay'i ve mutabakat | `admin/operations.test.tsx` (başarı, her ret kodu, kayıp yanıt, çift tıklama) |
+| Giriş, oturum bitişi, rol koruması | `auth/auth.test.tsx`, `auth/returnAddress.test.ts`, `shared/api/csrf.test.ts` |
+
 ## 7. Load ve benchmark planı
 
 k6 ile farklı trafik profilleri ölçülür:

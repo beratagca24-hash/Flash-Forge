@@ -370,8 +370,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 - [x] **TEST-005 — Outbox rollback, retry ve recovery testlerini yaz**
   - Priority: P0 | Status: DONE (23.12.2026): O-01 – O-12, O-14 ve O-17 OUT-001 – OUT-005, PAY-002 ve RES/ORD testleriyle gerçek PostgreSQL üzerinde zaten karşılanıyordu; her kimlik bir testle eşlendi (`TestingStrategy.md` §3.5 kapsam tablosu). Çökme/retry kanıtı: O-04, O-05, O-14 (lease sonrası yeniden claim, eski sahibin yazımı geri alınır), O-07/O-06 (retry, dead letter), O-08 (replay tek etki). Yeni test gerekmedi (mükerrer test yazılmadı). Tam `verify`: 733 integration + 257 unit test, 0 hata/atlama | Dependencies: OUT-005, TEST-002
   - Kabul kriterleri: O-01 – O-12, O-14 ve O-17 testleri gerçek PostgreSQL'de geçer (O-13 kaldırıldı; O-15 ve O-16 PAY-002 kapsamındadır); çökme ve retry senaryolarında kayıp veya çift iş etkisi yok.
-- [ ] **TEST-006 — Frontend component testlerini ekle**
-  - Priority: P1 | Status: TODO | Dependencies: FE-003
+- [x] **TEST-006 — Frontend component testlerini ekle**
+  - Priority: P1 | Status: DONE (28.12.2026): 28 dosya, 654 test, 0 hata/atlama; form, loading, error ve empty state, idempotent tekrar, `503`, ödeme durumları, filtreler, replay ve mutabakat (`TestingStrategy.md` §6 kapsam tablosu) | Dependencies: FE-003
   - Kabul kriterleri: Kritik form, loading, error ve empty state testleri var.
 - [ ] **TEST-007 — Playwright E2E ana akışlarını ekle**
   - Priority: P1 | Status: TODO | Dependencies: FE-004, FE-005
