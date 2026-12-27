@@ -14,6 +14,7 @@
 - **Kimlikler:** UUID kullanılır. Kullanıcıya gösterilen sipariş numarası (`orderNumber`) ayrı bir alandır.
 - **Para:** Tutarlar JSON **string** olarak gönderilir (ör. `"1299.90"`), para birimi ayrı bir `currency` alanındadır. Backend `BigDecimal` kullanır.
 - **Sayılar:** Miktar alanları JSON integer'dır. Ondalıklı sayı (`1.5`, `1.0`) ve string (`"2"`) reddedilir. Jackson'ın sayı ve string dönüştürme (coercion) özellikleri kapatılır.
+- **Enum alanları** yalnızca adıyla verilir (ör. `"INACTIVE"`). Enum'un sıra numarası (`1` veya `"1"`) `400 VALIDATION_FAILED` alır (27.12.2026'ya kadar kabul ediliyordu).
 - **Liste endpoint'leri** sayfalama kullanır (§6).
 - **Kimlik doğrulama:** Tüm `POST /reservations`, `POST /orders`, `GET /reservations/*`, `GET /orders/*` ve `/admin/*` endpoint'leri oturum gerektirir (ADR-012).
 - **Principal:** Müşteri kimliği yalnızca oturumdan alınır. Request içinde `customerId` alanı yoktur; gönderilse bile yok sayılır.

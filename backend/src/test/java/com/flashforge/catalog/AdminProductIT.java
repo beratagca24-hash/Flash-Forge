@@ -125,6 +125,17 @@ class AdminProductIT extends PostgresIntegrationTest {
                 .param("id", id).query(Boolean.class).single()).isTrue();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"1", "\"1\"", "\"inactive\"", "\"DELETED\"", "\"\"", "true"})
+    void aStatusOtherThanAnEnumNameIsRejected(String status) {
+        UUID id = createdId("FF-1001", "10", "TRY");
+
+        assertProblem(admin.patch("/api/v1/admin/products/" + id, "{\"status\":" + status + "}"), 400,
+                "VALIDATION_FAILED");
+        assertThat(jdbcClient.sql("SELECT status FROM products WHERE id = :id").param("id", id)
+                .query(String.class).single()).isEqualTo("ACTIVE");
+    }
+
     @Test
     void anUnknownProductIsNotFound() {
         assertProblem(admin.patch("/api/v1/admin/products/" + UUID.randomUUID(), "{\"name\":\"X\"}"),
