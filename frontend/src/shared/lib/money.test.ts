@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { DecimalString } from '../api/types';
-import { discountPercent, formatMoney } from './money';
+import { compareAmounts, discountPercent, formatAmount, formatMoney, parseAmount } from './money';
 
 describe('formatMoney', () => {
   it.each<[DecimalString, string, string]>([
@@ -36,5 +36,59 @@ describe('discountPercent', () => {
     ['the product is free', '0.00', '0.00'],
   ])('is null when %s', (_reason, regular, sale) => {
     expect(discountPercent(regular, sale)).toBeNull();
+  });
+});
+
+describe('parseAmount', () => {
+  it.each([
+    ['1.299,90', '1299.90'],
+    ['1299,9', '1299.90'],
+    ['1299', '1299.00'],
+    [' 0,05 ', '0.05'],
+    ['007,50', '7.50'],
+    ['1.234.567,89', '1234567.89'],
+    // The largest amount of the API; it must not pass through a number.
+    ['9.999.999.999,99', '9999999999.99'],
+  ])('reads %s as %s', (text, expected) => {
+    expect(parseAmount(text)).toBe(expected);
+  });
+
+  it.each([
+    ['a dot before the cents', '1299.90'],
+    ['a dot at the wrong place', '12.99,90'],
+    ['three decimals', '1,999'],
+    ['a sign', '-5,00'],
+    ['a currency', '5 TL'],
+    ['an exponent', '1e3'],
+    ['nothing before the comma', ',50'],
+    ['nothing after the comma', '5,'],
+    ['too many digits', '10.000.000.000,00'],
+    ['nothing', ''],
+  ])('refuses %s', (_reason, text) => {
+    expect(parseAmount(text)).toBeUndefined();
+  });
+});
+
+describe('formatAmount', () => {
+  it.each<[DecimalString]>([['1299.90'], ['0.05'], ['9999999999.99']])(
+    'writes %s so that it is read back unchanged',
+    (amount) => {
+      expect(parseAmount(formatAmount(amount))).toBe(amount);
+    },
+  );
+
+  it('uses the Turkish form', () => {
+    expect(formatAmount('1299.90')).toBe('1.299,90');
+  });
+});
+
+describe('compareAmounts', () => {
+  it.each<[DecimalString, DecimalString, number]>([
+    ['10.00', '9.99', 1],
+    ['9.99', '10.00', -1],
+    ['5', '5.00', 0],
+    ['9999999999.99', '9999999999.98', 1],
+  ])('compares %s with %s', (a, b, expected) => {
+    expect(compareAmounts(a, b)).toBe(expected);
   });
 });

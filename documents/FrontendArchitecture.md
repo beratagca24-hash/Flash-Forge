@@ -2,7 +2,7 @@
 
 **Doküman durumu:** Taslak / Planlama  
 **Sürüm:** 0.3  
-**Son güncelleme:** 27.12.2026 (FE-003: Storefront ekranları, para ve zaman kuralları, arayüz dili)  
+**Son güncelleme:** 27.12.2026 (FE-005: Admin ekranları, idempotent istek yardımcısı; önceki: FE-003)  
 **Dokümantasyon dili:** Türkçe
 
 ## 1. Amaç
@@ -99,21 +99,23 @@ Sürüm aileleri 21.12.2026 tarihinde kontrol edilmiştir. Tam patch sürümleri
 │
 └── /admin                    Admin Dashboard
     ├── /dashboard            Operasyon özeti
-    ├── /products             Ürün yönetimi
-    ├── /campaigns            Kampanya yönetimi
-    ├── /inventory            Stok görünümü
+    ├── /products             Satıştaki ürünler; /all bütün ürünler, /new yeni, /:productId düzenleme
+    ├── /campaigns            Aktif ve son açılan kampanyalar; /new taslak, /:campaignId yönetim
+    ├── /inventory            Stok listesi ve stok düzeltme
     ├── /reservations         Rezervasyon takibi
     ├── /orders               Sipariş takibi
-    ├── /payments             Ödeme kayıtları; overdue filtresi ve "Mutabakatı tetikle" aksiyonu
-    └── /events               Outbox/event işlem geçmişi
+    ├── /payments             Ödeme kayıtları; overdue filtresi ("Mutabakatı tetikle": FE-006)
+    └── /events               Outbox/event işlem geçmişi (replay: FE-006)
 ```
+
+Admin ekranları FE-005'te kodlandı (`documents/Design/AdminScreens.md`). `/checkout` ve `/orders/:orderId` FE-004'tedir.
 
 Route isimleri API ve ürün gereksinimleri netleşirken değiştirilebilir. Admin sayfalarının varlığı, her işlemin mutlaka MVP'de tamamlanacağı anlamına gelmez; `ProjectToDoList.md` kapsamı belirleyecektir.
 
 ### 4.2 Layout ayrımı
 
 - `StorefrontLayout`: Storefront header/navigation, ana içerik alanı ve footer.
-- `AdminLayout`: Admin sidebar, topbar, breadcrumb, ana içerik alanı.
+- `AdminLayout`: Yan menü (mobilde kayan satır), üst bar, ana içerik alanı.
 - Ortak `AppProviders`: Router, TanStack Query ve gerekli global provider'lar.
 - Her iki layout aynı API istemcisini ve ortak temel UI yardımcılarını kullanır; görsel bileşenleri ihtiyaçlarına göre ayrı tutulur.
 
@@ -140,8 +142,7 @@ frontend/
 │   │   └── admin/
 │   │       ├── pages/
 │   │       ├── components/
-│   │       ├── hooks/
-│   │       └── api/
+│   │       └── api/            # Liste tanımları, durum adları, yazma istekleri
 │   │
 │   ├── shared/
 │   │   ├── api/
@@ -150,8 +151,8 @@ frontend/
 │   │   │   ├── serverClock.ts  # Sunucu saati tahmini (§5.4)
 │   │   │   └── types.ts
 │   │   ├── components/         # Alanlar arası bileşenler (DesignSystem.md §2)
-│   │   ├── hooks/
-│   │   └── lib/                # Para, tarih, süre gibi saf fonksiyonlar
+│   │   ├── hooks/              # useIdempotentRequest, useSingleMutation (§6.2)
+│   │   └── lib/                # Para, tarih, süre gibi saf fonksiyonlar; kullanıcı deposu (§5.2)
 │   │
 │   ├── styles/
 │   │   ├── index.css           # Giriş: Tailwind + theme.css, temel stiller
@@ -192,6 +193,8 @@ Mutation sonrasında ilgili query key'leri invalidate edilir. Admin dashboard'da
 
 Modal açık/kapalı durumu, seçili filtre, geçici form değerleri ve sekme seçimi gibi state React'in yerleşik state/context API'leriyle yönetilir.
 
+**Tarayıcı deposu:** `localStorage`'da yalnızca kolaylık bilgisi ve yalnızca `shared/lib/userStorage.ts` üzerinden tutulur; her şey kullanıcı değişince silinir (§6.1). Şu an tek kullanımı Admin'in son açtığı en fazla 10 kampanyanın kimliğidir (API taslakları listelemez). Kişisel veri, ad veya token yazılmaz; okunan değer UUID olarak doğrulanır.
+
 İlk sürümde Redux veya Zustand kullanılmaz. Global state ihtiyacı kanıtlanırsa ayrıca değerlendirilir.
 
 ### 5.3 HTTP/API istemcisi
@@ -207,15 +210,15 @@ Modal açık/kapalı durumu, seçili filtre, geçici form değerleri ve sekme se
 
 Biçimler `documents/Design/DesignSystem.md` §3'tedir. Teknik kurallar:
 
-- **Para:** API tutarı ondalık string gönderir ve string kalır (`DecimalString`). `Intl.NumberFormat('tr-TR')` string'i doğrudan alır; tutar hiçbir yerde JavaScript sayısına çevrilmez. İndirim yüzdesi `BigInt` ile tam hesaplanır ve aşağı yuvarlanır (`shared/lib/money.ts`).
-- **Tarih:** API UTC gönderir; `tr-TR` biçiminde ve kullanıcının saat diliminde gösterilir.
+- **Para:** API tutarı ondalık string gönderir ve string kalır (`DecimalString`). `Intl.NumberFormat('tr-TR')` string'i doğrudan alır; tutar hiçbir yerde JavaScript sayısına çevrilmez. Girişte `1.299,90` yalnızca metin olarak `1299.90`'a çevrilir (`parseAmount`); `1299.90` belirsiz olduğu için reddedilir. İndirim yüzdesi `BigInt` ile tam hesaplanır ve aşağı yuvarlanır (`shared/lib/money.ts`).
+- **Tarih:** API UTC gönderir; `tr-TR` biçiminde ve kullanıcının saat diliminde gösterilir. `datetime-local` alanları kullanıcının diliminde okunur, API'ye ve adrese ISO anı gider.
 - **Kalan süre:** `startsAt` ve `endsAt` ile **sunucu saatinden** hesaplanır. İstemci saati yanlış olabilir; API istemcisi her yanıtın `Date` header'ıyla sunucu saatini tahmin eder (`shared/api/serverClock.ts`). Tahmin sunucudan ileri gitmez, bu yüzden sayaç erken bitmez.
 - **Durum:** `effectiveStatus` her zaman sunucudan gelir. Sayaç sıfıra inince veri yeniden istenir; yeni durum gelene kadar arayüz sürenin dolduğunu ve durumun güncellendiğini yazar, kendisi durum üretmez.
 - **Yenileme:** Kampanya sorguları yalnızca başlangıç ve bitiş anında yeniden istenir (durum değişene kadar 2 sn, hatadan sonra 15 sn arayla). Sürekli polling yoktur.
 
 ### 5.5 Liste adresi
 
-Arama, sıralama ve sayfa adreste tutulur (`/products?q=…&sort=unitPrice,desc&page=2`): bağlantı paylaşılabilir, geri tuşu çalışır. Adreste sayfa 1'den, API'de 0'dan başlar. Varsayılan değer adrese yazılmaz; geçersiz değer varsayılana düşer. Sayfa veya sıralama değişirken önceki sonuç ekranda kalır; arama veya filtre değişince kalmaz, çünkü sayısı ve ürünleri yeni aramaya ait değildir (`DesignSystem.md` §4). Admin listeleri de bu kuralları kullanır.
+Arama, sıralama ve sayfa adreste tutulur (`/products?q=…&sort=unitPrice,desc&page=2`): bağlantı paylaşılabilir, geri tuşu çalışır. Adreste sayfa 1'den, API'de 0'dan başlar. Varsayılan değer adrese yazılmaz; geçersiz değer varsayılana düşer. Sayfa veya sıralama değişirken önceki sonuç ekranda kalır; arama veya filtre değişince kalmaz, çünkü sayısı ve ürünleri yeni aramaya ait değildir (`DesignSystem.md` §4). Admin listeleri de bu kuralları kullanır: her liste bir `ListDefinition` ile tanımlanır (`features/admin/api/adminList.ts`), filtreler adreste API adlarıyla durur (`/admin/payments?status=UNKNOWN&overdue=true`), listeler birbirine bu adreslerle bağlanır.
 
 ## 6. Güvenlik sınırları
 
@@ -236,7 +239,7 @@ Arama, sıralama ve sayfa adreste tutulur (`/products?q=…&sort=unitPrice,desc&
 - **`401 AUTHENTICATION_REQUIRED`:** Kullanıcı `/login` sayfasına, dönüş adresiyle birlikte yönlendirilir.
 - **`403 CSRF_TOKEN_INVALID`:** CSRF token'ı bir kez yenilenir ve istek bir kez tekrarlanır. Tekrar başarısız olursa hata gösterilir.
 - **Dönüş adresi:** `returnTo` yalnızca uygulama içi bir path olabilir; diğer değerler yok sayılır ve role göre ana sayfaya gidilir (FE-007).
-- **Kullanıcı değişimi:** Giriş, çıkış veya oturum sonunda önbellekteki bütün sorgu verisi silinir. Mutation başarı işleyicileri yanıtı doğrudan önbelleğe yazmaz (FE-007, `userData.ts`).
+- **Kullanıcı değişimi:** Giriş, çıkış veya oturum sonunda önbellekteki bütün sorgu verisi ve kullanıcı deposu (§5.2) silinir; Admin bileşenleri yeni kullanıcı için baştan kurulur. Mutation başarı işleyicileri yanıtı doğrudan önbelleğe yazmaz (FE-007, `userData.ts`).
 - **Mevcut kullanıcı:** `GET /api/v1/auth/me` TanStack Query ile alınır. Rol bilgisi yalnızca menü ve route görünürlüğü için kullanılır.
 
 ### 6.2 Idempotency ve tekrar denemeler
@@ -247,6 +250,13 @@ Arama, sıralama ve sayfa adreste tutulur (`/products?q=…&sort=unitPrice,desc&
   - TanStack Query'nin genel mutation retry'ı kapalıdır; tekrarlar bu kurala göre yönetilir.
 - **Yeni anahtar:** Yalnızca kullanıcı yeni bir eylem başlattığında üretilir (ör. farklı bir ürün veya miktar seçtiğinde).
 - **`409 IDEMPOTENCY_KEY_REUSED`:** Bu bir frontend hatasıdır. Kullanıcıya genel hata gösterilir ve correlation ID loglanır.
+- **Uygulama (`shared/hooks/useIdempotentRequest.ts`):** Üç istek de bu hook'u kullanır; anahtar başka yerde üretilmez.
+  - `submit(içerik)` istek sürerken etkisizdir; çift tıklama tek eylemdir.
+  - Sonuç belirsizken (`isOutcomeUnknown`: ağ hatası, timeout, `5xx`) aynı içerik aynı anahtarla gider. Başka içerik, kesin ret (`4xx`; `401` ve `403` hariç) veya başarı sonrası yeni anahtar üretilir.
+  - `Idempotent-Replayed: true` başarıdır (`data.isReplayed`).
+  - Kullanıcı değişirse tekrar gönderilmez.
+  - Arayüz sonucun bilinmediğini ve yeniden denemenin güvenli olduğunu yazar.
+- **Anahtarsız yazma istekleri** (`shared/hooks/useSingleMutation.ts`): Ürün, kampanya ve teklif istekleri otomatik tekrarlanmaz. Sonuç belirsizse mesaj, yeniden göndermenin etkisini söyler. API kampanya oluşturmada anahtar almadığı için ikinci bir taslak oluşabilir.
 - **Sipariş yanıtı kaybolursa:** `GET /reservations/{id}` çağrısının döndürdüğü `orderId` alanından sipariş bulunur.
 
 ### 6.3 Ödeme durumu gösterimi
@@ -319,7 +329,7 @@ Kullanıcıya teknik stack trace gösterilmez. Admin tarafında gerekli hata ayr
 |---|---|---|
 | Arayüz dili | Türkçe; tek dil, çoklu dil altyapısı yok | ACCEPTED (27.12.2026, proje sahibinin genel onayıyla) |
 | Authentication | Session cookie + CSRF header, aynı origin (§6.1, ADR-012) | ACCEPTED |
-| Idempotency anahtarı | Eylem başına bir UUID; tekrarlarda aynı anahtar (§6.2) | PROPOSED |
+| Idempotency anahtarı | Eylem başına bir UUID; tekrarlarda aynı anahtar (§6.2) | PROPOSED; FE-005'te uygulandı |
 | API tip üretimi | İlk aşamada typed API client; OpenAPI sonrası yeniden değerlendirme | PENDING |
 | Gelişmiş tablo bileşeni | Gereksinim oluşursa TanStack Table | DEFERRED |
 | Gerçek zamanlı Admin verisi | İlk aşamada kontrollü polling | ACCEPTED for MVP |
@@ -335,6 +345,7 @@ documents/
     ├── DesignBrief.md        # Tasarım özeti ve yönü
     ├── DesignSystem.md       # Token anlamları, bileşenler, içerik kuralları
     ├── StorefrontScreens.md  # Storefront ekranları ve durumları
+    ├── AdminScreens.md       # Admin ekranları ve durumları
     └── tokens.json           # Kaynak token referansı
 
 frontend/

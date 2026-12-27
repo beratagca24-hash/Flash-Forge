@@ -1,4 +1,11 @@
-import { ApiError, InvalidResponseError, NetworkError, RequestTimeoutError } from './errors';
+import {
+  ApiError,
+  InvalidResponseError,
+  isOutcomeUnknown,
+  type KnownApiErrorCode,
+  NetworkError,
+  RequestTimeoutError,
+} from './errors';
 
 const UNEXPECTED =
   'Beklenmeyen bir sorun oluştu. Lütfen yeniden deneyin veya birkaç dakika bekleyin.';
@@ -46,4 +53,48 @@ function messageWithoutAnswer(error: unknown): string {
     return 'Sunucu zamanında yanıt vermedi. Lütfen yeniden deneyin.';
   }
   return UNEXPECTED;
+}
+
+/** While a request is repeated automatically. */
+export function describeRetry(reason: unknown): string {
+  return isBusy(reason)
+    ? 'Sistem şu anda yoğun, yeniden deneniyor…'
+    : 'Yanıt alınamadı, yeniden deneniyor…';
+}
+
+export interface WriteErrorTexts {
+  /** For the refusals this write can get, by the code of the error catalogue. */
+  codes?: Partial<Record<KnownApiErrorCode, string>>;
+  /** Follows the cause when nobody knows whether the write was applied: what that means here. */
+  unknownOutcome: string;
+}
+
+const REFUSED: Partial<Record<string, string>> = {
+  ACCESS_DENIED: 'Hesabınızın bu işlem için yetkisi yok.',
+  CSRF_TOKEN_INVALID: 'Güvenlik doğrulaması yapılamadı. Sayfayı yenileyip yeniden deneyin.',
+  VALIDATION_FAILED: 'Girilen bilgiler kabul edilmedi. Alanları kontrol edin.',
+};
+
+/** What a failed write means for the user. Server texts are not shown. */
+export function describeWriteError(error: unknown, texts: WriteErrorTexts): string {
+  if (isOutcomeUnknown(error)) {
+    return `${causeOf(error)} ${texts.unknownOutcome}`;
+  }
+  const code = error instanceof ApiError ? (error.code ?? '') : '';
+  const known: Partial<Record<string, string>> = { ...REFUSED, ...texts.codes };
+  return known[code] ?? summarizeError(error).message;
+}
+
+function causeOf(error: unknown): string {
+  if (error instanceof NetworkError) {
+    return 'Sunucuya ulaşılamadı.';
+  }
+  if (error instanceof RequestTimeoutError) {
+    return 'Sunucu zamanında yanıt vermedi.';
+  }
+  return isBusy(error) ? 'Sistem şu anda yoğun.' : 'Beklenmeyen bir sorun oluştu.';
+}
+
+function isBusy(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'SERVICE_BUSY';
 }

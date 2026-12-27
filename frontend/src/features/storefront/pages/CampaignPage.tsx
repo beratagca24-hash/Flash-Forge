@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router';
 
+import { hasErrorCode } from '../../../shared/api/errors';
 import { Breadcrumb } from '../../../shared/components/Breadcrumb';
 import { ButtonLink } from '../../../shared/components/Button';
 import { MessagePanel } from '../../../shared/components/MessagePanel';
@@ -11,7 +12,7 @@ import { isUuid } from '../../../shared/lib/uuid';
 import { type Campaign, campaignQuery } from '../api/campaigns';
 import { CampaignHeader } from '../components/CampaignHeader';
 import { CatalogGrid, CatalogSkeleton } from '../components/CatalogCard';
-import { CAMPAIGNS, CampaignNotFound, hasCode, InvalidLink } from '../components/missingPages';
+import { CAMPAIGNS, CampaignNotFound, InvalidLink } from '../components/missingPages';
 import { OfferCard } from '../components/OfferCard';
 
 const PRICE_NOTES: Record<Campaign['effectiveStatus'], string> = {
@@ -44,7 +45,7 @@ function CampaignDetails({ campaignId }: { campaignId: string }) {
         errorTitle="Kampanya yüklenemedi"
         errorHeadingLevel={1}
         renderExpectedError={(error) =>
-          hasCode(error, 'CAMPAIGN_NOT_FOUND') ? <CampaignNotFound /> : null
+          hasErrorCode(error, 'CAMPAIGN_NOT_FOUND') ? <CampaignNotFound /> : null
         }
       >
         {(campaign) => (

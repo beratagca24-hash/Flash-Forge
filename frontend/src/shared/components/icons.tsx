@@ -65,3 +65,28 @@ export const LinkIcon = icon(
 export const BoxIcon = icon(
   <path d="M12 3.5 4.5 7.5v9l7.5 4 7.5-4v-9L12 3.5Zm-7.5 4 7.5 4 7.5-4m-7.5 4v9" />,
 );
+export const PlusIcon = icon(<path d="M12 5.5v13M5.5 12h13" />);
+export const CheckIcon = icon(<path d="m5.5 12.5 4.5 4.5 9-10" />);
+export const CrossIcon = icon(<path d="m7 7 10 10M17 7 7 17" />);
+export const BanIcon = icon(
+  <>
+    <circle cx="12" cy="12" r="8" />
+    <path d="m6.5 6.5 11 11" />
+  </>,
+);
+export const WarningIcon = icon(<path d="M12 4.5 3.5 19h17L12 4.5Zm0 5.5v4m0 2.5v.01" />);
+export const PencilIcon = icon(<path d="M5 19v-3.5L15.5 5 19 8.5 8.5 19H5Zm8-11.5 3.5 3.5" />);
+export const FilterIcon = icon(<path d="M4.5 7h15M7.5 12h9m-6 5h3" />);
+export const SortIcon = icon(<path d="m8 10 4-4 4 4M8 14l4 4 4-4" />);
+export const ArrowUpIcon = icon(<path d="M12 18.5v-13M6.5 11 12 5.5 17.5 11" />);
+export const ArrowDownIcon = icon(<path d="M12 5.5v13M6.5 13l5.5 5.5 5.5-5.5" />);
+export const OverviewIcon = icon(
+  <path d="M4.5 4.5h6v7h-6v-7Zm9 0h6v4h-6v-4Zm0 8h6v7h-6v-7Zm-9 3h6v4h-6v-4Z" />,
+);
+export const LayersIcon = icon(<path d="m12 4 8 4-8 4-8-4 8-4Zm-8 8 8 4 8-4M4 16l8 4 8-4" />);
+export const BookmarkIcon = icon(<path d="M7 4.5h10v15l-5-3.5-5 3.5v-15Z" />);
+export const ReceiptIcon = icon(
+  <path d="M6 4v16l2-1.5 2 1.5 2-1.5 2 1.5 2-1.5 2 1.5V4H6Zm3 4.5h6m-6 4h6" />,
+);
+export const CardIcon = icon(<path d="M4 6.5h16v11H4v-11Zm0 4h16M7.5 14.5h3" />);
+export const ActivityIcon = icon(<path d="M4 12h3.5l2.5-6 4 12 2.5-6H20" />);

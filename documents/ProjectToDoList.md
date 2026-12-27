@@ -342,7 +342,7 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
   - Priority: P0 | Status: TODO | Dependencies: FE-003, FE-007, RES-001, RES-002, ORD-001, ORD-002, SEC-003
   - Kabul kriterleri: Uçtan uca akış; tekrar denemelerde aynı `Idempotency-Key`; `503` sonrası tekrar; `UNKNOWN` / `VOIDED` mesajları (`FrontendArchitecture.md` §6).
 - [ ] **FE-005 — Admin layout ve temel tabloları geliştir**
-  - Priority: P1 | Status: TODO | Dependencies: FE-002, FE-007, SEC-002, OPS-001
+  - Priority: P1 | Status: IN_PROGRESS (28.12.2026): yedi liste, genel bakış ve yazma formları hazır; 502 frontend testi, `typecheck`, `lint`, `build` exit 0; görsel QA geçti (4,22–4,56). Kalan: QA bulgularının düzeltilmesi (AD-01 – AD-26) | Dependencies: FE-002, FE-007, SEC-002, OPS-001
   - Kabul kriterleri: Admin route ve layout, navigation, liste/filtre ve durumlar çalışır.
 - [ ] **FE-006 — Admin olay ve operasyon ekranlarını geliştir**
   - Priority: P2 | Status: TODO | Dependencies: FE-005, OUT-005, OPS-002, OPS-005

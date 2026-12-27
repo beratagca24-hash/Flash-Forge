@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router';
 
+import { hasErrorCode } from '../../../shared/api/errors';
 import { Breadcrumb } from '../../../shared/components/Breadcrumb';
 import { TextLink } from '../../../shared/components/Button';
 import { TagIcon } from '../../../shared/components/icons';
@@ -10,7 +11,7 @@ import { Skeleton } from '../../../shared/components/Skeleton';
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
 import { isUuid } from '../../../shared/lib/uuid';
 import { type Product, productQuery } from '../api/products';
-import { hasCode, InvalidLink, ProductNotFound, PRODUCTS } from '../components/missingPages';
+import { InvalidLink, ProductNotFound, PRODUCTS } from '../components/missingPages';
 import { ProductTile } from '../components/ProductTile';
 
 /**
@@ -48,7 +49,7 @@ function ProductDetails({ productId }: { productId: string }) {
         errorTitle="Ürün yüklenemedi"
         errorHeadingLevel={1}
         renderExpectedError={(error) =>
-          hasCode(error, 'PRODUCT_NOT_FOUND') ? <ProductNotFound /> : null
+          hasErrorCode(error, 'PRODUCT_NOT_FOUND') ? <ProductNotFound /> : null
         }
       >
         {(product) => <ProductView product={product} />}

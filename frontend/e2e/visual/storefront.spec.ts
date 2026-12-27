@@ -1,17 +1,24 @@
-import { expect, type Locator, type Page, type Route, test } from '@playwright/test';
+import { type Page, type Route, test } from '@playwright/test';
 
 import { AdminApi } from '../support/admin';
 import { account } from '../support/api';
+import {
+  answerRequest,
+  BUSY,
+  BUSY_NOTICE,
+  type Capture,
+  captureInto,
+  heading,
+  NO_ANSWER,
+  problem,
+  text,
+  UNKNOWN_ID,
+} from './capture';
 import { type DemoData, endActiveCampaigns, prepareCampaigns, prepareProducts } from './demoData';
 
 /** The catalogue of documents/Design/StorefrontScreens.md §6: every screen and state at each width. */
-const VIEWPORTS = [
-  { width: 360, height: 800 },
-  { width: 768, height: 1024 },
-  { width: 1280, height: 800 },
-];
+const capture = captureInto('storefront');
 const HOUR = 3_600_000;
-const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 // One worker, in order: the first group needs a stack without campaigns, the second one with them.
@@ -23,70 +30,6 @@ test.beforeAll(async () => {
   admin = await AdminApi.login();
 });
 test.afterAll(() => admin.close());
-
-interface Capture {
-  path: string;
-  /** Visible exactly when the wanted state is reached. */
-  ready: (page: Page) => Locator;
-  /** Runs before the page is opened, for example to answer a request. */
-  prepare?: (page: Page) => Promise<unknown>;
-  /** Runs after the page is ready; ready is checked again afterwards when this returns a locator. */
-  act?: (page: Page) => Promise<Locator | void>;
-}
-
-/** Defines the test that takes one screenshot per viewport. */
-function capture(screen: string, state: string, describeCapture: () => Capture) {
-  test(`${screen}: ${state}`, async ({ page }) => {
-    const { path, ready, prepare, act } = describeCapture();
-    await prepare?.(page);
-    for (const viewport of VIEWPORTS) {
-      await page.setViewportSize(viewport);
-      await page.goto(path);
-      await ready(page).waitFor();
-      const reached = await act?.(page);
-      await reached?.waitFor();
-      const contentWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-      expect(contentWidth, 'the page must not scroll horizontally').toBe(viewport.width);
-      await page.screenshot({
-        path: `screenshots/storefront/${screen}--${state}--${viewport.width}.png`,
-        fullPage: true,
-      });
-    }
-  });
-}
-
-const heading = (name: string | RegExp) => (page: Page) =>
-  page.getByRole('heading', { name, exact: true });
-const text = (value: string) => (page: Page) => page.getByText(value);
-
-function problem(status: number, code: string, headers: Record<string, string> = {}) {
-  return (route: Route) =>
-    route.fulfill({
-      status,
-      contentType: 'application/problem+json',
-      headers,
-      json: { status, code, correlationId: '3bfc3b8d-6eae-4d36-9d63-8ab8c4db91a1' },
-    });
-}
-
-const BUSY = problem(503, 'SERVICE_BUSY', { 'Retry-After': '30' });
-const NO_ANSWER = () => undefined;
-const BUSY_NOTICE = 'Sistem şu anda yoğun, yeniden deneniyor…';
-
-/** Answers the requests to an API path whose query contains all the given values. */
-function answerRequest(
-  api: string,
-  query: Record<string, string>,
-  answer: (route: Route) => unknown,
-) {
-  return (page: Page) =>
-    page.route(
-      ({ pathname, searchParams }) =>
-        pathname === `/api/v1${api}` &&
-        Object.entries(query).every(([name, value]) => searchParams.get(name) === value),
-      answer,
-    );
-}
 
 const goTo = (link: string, notice: string) => async (page: Page) => {
   await page.getByRole('link', { name: link }).click();

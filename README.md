@@ -10,7 +10,7 @@
 ![Maven](https://img.shields.io/badge/Maven-3.9.16-C71A36?style=for-the-badge&logo=apachemaven&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 ![Testcontainers](https://img.shields.io/badge/Testcontainers-Entegrasyon%20Testi-291A3F?style=for-the-badge)
-![Testler](https://img.shields.io/badge/Test-2110%20IT%20%2B%20332%20unit%20%2B%20375%20frontend-brightgreen?style=for-the-badge)
+![Testler](https://img.shields.io/badge/Test-2110%20IT%20%2B%20332%20unit%20%2B%20502%20frontend-brightgreen?style=for-the-badge)
 [![CI](https://img.shields.io/github/actions/workflow/status/beratagca24-hash/Flash-Forge/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/beratagca24-hash/Flash-Forge/actions/workflows/ci.yml)
 [![Build](https://img.shields.io/github/actions/workflow/status/beratagca24-hash/Flash-Forge/publish-package.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=Build)](https://github.com/beratagca24-hash/Flash-Forge/actions/workflows/publish-package.yml)
 [![Paket](https://img.shields.io/badge/GHCR-flash--forge-2496ED?style=for-the-badge&logo=github&logoColor=white)](https://github.com/beratagca24-hash/Flash-Forge/pkgs/container/flash-forge)
@@ -42,7 +42,7 @@ Proje, bir flaş satışın şu sorunlarını hedefler:
 
 FlashForge eğitim ve portfolyo amaçlıdır: ödeme simüle edilir; gerçek para, kart bilgisi veya kullanıcı verisi kullanılmaz.
 
-> **⚠️ Önemli Not:** Proje geliştirme aşamasındadır ve **production-ready değildir**. Backend; kimlik doğrulama, katalog ve kampanya yönetimi, idempotent rezervasyon, sipariş, simüle ödeme, Outbox dispatcher, mutabakat ve müşteri limitini kapsar (Phase 1–3'ün büyük bölümü). HTTP üzerinden `/api/v1/auth/*`, `/api/v1/admin/products`, `/api/v1/admin/campaigns`, `/api/v1/admin/events/{eventId}/replay`, `/api/v1/reservations` ve `/api/v1/orders` ile `GET /actuator/health` kullanılabilir. Frontend'de giriş/oturum/CSRF ile Storefront'un kampanya ve ürün ekranları hazırdır; rezervasyon, ödeme ve yönetim ekranları henüz yoktur.
+> **⚠️ Önemli Not:** Proje geliştirme aşamasındadır ve **production-ready değildir**. Backend; kimlik doğrulama, katalog ve kampanya yönetimi, idempotent rezervasyon, sipariş, simüle ödeme, Outbox dispatcher, mutabakat ve müşteri limitini kapsar (Phase 1–3'ün büyük bölümü). HTTP üzerinden `/api/v1/auth/*`, `/api/v1/admin/products`, `/api/v1/admin/campaigns`, `/api/v1/admin/events/{eventId}/replay`, `/api/v1/reservations` ve `/api/v1/orders` ile `GET /actuator/health` kullanılabilir. Frontend'de giriş/oturum/CSRF, Storefront'un kampanya ve ürün ekranları ile yönetim ekranları (listeler, ürün, kampanya ve stok işlemleri) hazırdır; müşterinin rezervasyon ve ödeme ekranları ile yönetimdeki olay replay'i ve mutabakat tetikleme henüz yoktur.
 
 ---
 
@@ -118,7 +118,7 @@ Aşağıdaki kurallar kabul edilmiştir. Rezervasyon, sipariş, ödeme ve limit 
 - ✅ **Phase 1:** Backend temeli ve envanter eşzamanlılık motoru.
 - ✅ **Phase 2:** Kimlik doğrulama, katalog ve kampanya yönetimi, rezervasyon, expiry worker.
 - 🔄 **Phase 3:** Sipariş, simüle ödeme, Outbox dispatcher, mutabakat ve müşteri kotası tamamlandı; kalan: kampanya/ödeme yük ve güvenilirlik testleri, envanter yönetimi, operasyon uçları.
-- 🕓 **Frontend:** React + TypeScript + Vite + Tailwind CSS ile Storefront ve Admin arayüzleri. İskelet, tema, giriş/oturum ve Storefront'un kampanya ve ürün ekranları tamamlandı; rezervasyon ve yönetim ekranları sırada (FE-004 – FE-006).
+- 🕓 **Frontend:** React + TypeScript + Vite + Tailwind CSS ile Storefront ve Admin arayüzleri. İskelet, tema, giriş/oturum ve Storefront'un kampanya ve ürün ekranları ile yönetim listeleri ve temel işlemleri tamamlandı; rezervasyon ve sipariş ekranları (FE-004) ile yönetimin operasyon işlemleri (FE-006) sırada.
 
 Ayrıntılar: [ProjectToDoList.md](documents/ProjectToDoList.md).
 
@@ -322,9 +322,13 @@ Giriş yapabilmek için backend'i `demo` profiliyle başlatın: `.env` dosyasın
 | `/products` | Ürünler: arama, sıralama, sayfalama |
 | `/products/:productId` | Ürün detayı |
 | `/login` | Giriş |
-| `/admin` | Yönetim (yalnızca `ADMIN`; ekranları FE-005 ve FE-006'da) |
+| `/admin/dashboard` | Yönetim (yalnızca `ADMIN`): genel bakış, listelerin sayıları |
+| `/admin/products`, `/admin/products/all` | Satıştaki ürünler, bütün ürünler; `/new` yeni ürün, `/:productId` düzenleme |
+| `/admin/campaigns` | Aktif ve son açılan kampanyalar; `/new` taslak, `/:campaignId` ürünler, yayınlama, bitirme |
+| `/admin/inventory` | Stok listesi ve stok düzeltme |
+| `/admin/reservations`, `/admin/orders`, `/admin/payments`, `/admin/events` | Filtrelenebilir kayıt listeleri |
 
-Kontroller: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`. Ekran görüntüleri: `npm run visual:capture`; izole yığını (`tests/e2e/`) gerektirir, o yığındaki ürün ve kampanyaları kendi demo verisiyle değiştirir ve sonuçları `frontend/screenshots/` altına yazar (Git dışında).
+Kontroller: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`. Ekran görüntüleri: `npm run visual:capture`; izole yığını (`tests/e2e/`) gerektirir, o yığındaki ürün ve kampanyaları kendi demo verisiyle değiştirir, demo müşteriyle sipariş oluşturur ve sonuçları `frontend/screenshots/` altına yazar (Git dışında).
 
 ## 📦 Paketler (GitHub Container Registry)
 

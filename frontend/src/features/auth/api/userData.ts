@@ -1,9 +1,12 @@
 import type { Query, QueryClient } from '@tanstack/react-query';
 
+import { clearUserStorage } from '../../../shared/lib/userStorage';
+
 /**
- * Drops everything cached for the previous user, except the user query itself, and cancels running
- * queries. All query data goes, not only data known to be personal, so that a new query cannot be
- * forgotten here. Queries on the visible page are emptied and, if enabled, loaded again.
+ * Drops everything kept for the previous user, in the cache and in the browser's storage, except the
+ * user query itself, and cancels running queries. All query data goes, not only data known to be
+ * personal, so that a new query cannot be forgotten here. Queries on the visible page are emptied
+ * and, if enabled, loaded again.
  *
  * Running mutations are NOT cancelled: clearing the mutation cache only forgets them, and their
  * success handlers still run. A handler must therefore not write its response into the query cache;
@@ -18,4 +21,5 @@ export function clearUserData(queryClient: QueryClient): void {
   });
   void queryClient.resetQueries({ predicate: isUserData });
   queryClient.getMutationCache().clear();
+  clearUserStorage();
 }

@@ -94,3 +94,16 @@ export class RequestTimeoutError extends Error {
 export class RequestAbortedError extends Error {
   override readonly name = 'RequestAbortedError';
 }
+
+export function hasErrorCode(error: unknown, code: KnownApiErrorCode): boolean {
+  return error instanceof ApiError && error.code === code;
+}
+
+/**
+ * Whether a failed write may have been processed all the same: there was no answer, no readable one,
+ * or a server error. SERVICE_BUSY belongs here, because the connection can be lost during the commit
+ * (ApiSpecification.md §7). Only an answer below 500 says that nothing happened.
+ */
+export function isOutcomeUnknown(error: unknown): boolean {
+  return !(error instanceof ApiError && error.status < 500);
+}

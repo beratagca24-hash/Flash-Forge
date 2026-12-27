@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import { deleteCsrfCookie, setCsrfCookie } from '../../../tests/fakeBackend';
-import { apiRequest } from './client';
+import { apiRequest, apiRequestWithHeaders } from './client';
 import {
   ApiError,
   InvalidResponseError,
@@ -271,5 +271,23 @@ describe('requests without a complete response', () => {
     controller.abort();
 
     expect(await failure).toBeInstanceOf(RequestAbortedError);
+  });
+});
+
+describe('apiRequestWithHeaders', () => {
+  it('returns the body together with the headers of the answer', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ orderId: 'o1' }, { status: 201, headers: { 'Idempotent-Replayed': 'true' } }),
+    );
+
+    const answer = await apiRequestWithHeaders<{ orderId: string }>('/orders', {
+      method: 'POST',
+      body: { reservationId: 'r1' },
+      headers: { 'Idempotency-Key': 'key-1' },
+    });
+
+    expect(answer.body).toEqual({ orderId: 'o1' });
+    expect(answer.headers.get('Idempotent-Replayed')).toBe('true');
+    expect(sentRequest().headers.get('Idempotency-Key')).toBe('key-1');
   });
 });

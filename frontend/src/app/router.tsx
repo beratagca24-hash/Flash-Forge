@@ -1,6 +1,17 @@
 import { redirect, type RouteObject } from 'react-router';
 
+import { CampaignListPage } from '../features/admin/pages/CampaignListPage';
 import { DashboardPage } from '../features/admin/pages/DashboardPage';
+import { EditProductPage } from '../features/admin/pages/EditProductPage';
+import { EventsPage } from '../features/admin/pages/EventsPage';
+import { InventoryPage } from '../features/admin/pages/InventoryPage';
+import { ManageCampaignPage } from '../features/admin/pages/ManageCampaignPage';
+import { NewCampaignPage } from '../features/admin/pages/NewCampaignPage';
+import { NewProductPage } from '../features/admin/pages/NewProductPage';
+import { OrdersPage } from '../features/admin/pages/OrdersPage';
+import { PaymentsPage } from '../features/admin/pages/PaymentsPage';
+import { AllProductsPage, ProductsOnSalePage } from '../features/admin/pages/ProductListPages';
+import { ReservationsPage } from '../features/admin/pages/ReservationsPage';
 import { RequireRole } from '../features/auth/components/RequireRole';
 import { LoginPage } from '../features/auth/pages/LoginPage';
 import { ADMIN_HOME } from '../features/auth/returnAddress';
@@ -58,6 +69,18 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, loader: () => redirect(ADMIN_HOME) },
           { path: 'dashboard', element: <DashboardPage /> },
+          { path: 'products', element: <ProductsOnSalePage /> },
+          { path: 'products/all', element: <AllProductsPage /> },
+          { path: 'products/new', element: <NewProductPage /> },
+          { path: 'products/:productId', element: <EditProductPage /> },
+          { path: 'campaigns', element: <CampaignListPage /> },
+          { path: 'campaigns/new', element: <NewCampaignPage /> },
+          { path: 'campaigns/:campaignId', element: <ManageCampaignPage /> },
+          { path: 'inventory', element: <InventoryPage /> },
+          { path: 'reservations', element: <ReservationsPage /> },
+          { path: 'orders', element: <OrdersPage /> },
+          { path: 'payments', element: <PaymentsPage /> },
+          { path: 'events', element: <EventsPage /> },
           { path: '*', element: <NotFoundPage homeTo={ADMIN_HOME} /> },
         ],
       },

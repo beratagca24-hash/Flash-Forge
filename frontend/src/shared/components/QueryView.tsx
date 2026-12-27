@@ -1,8 +1,7 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import { type ReactNode, useRef } from 'react';
 
-import { summarizeError } from '../api/errorMessage';
-import { ApiError } from '../api/errors';
+import { describeRetry, summarizeError } from '../api/errorMessage';
 import { Button } from './Button';
 import { ErrorCodes, ErrorPanel } from './ErrorPanel';
 import { AlertIcon, RefreshIcon } from './icons';
@@ -79,9 +78,7 @@ export function QueryView<T>({
         className="pointer-events-none -mt-8 flex min-h-8 items-center text-body text-content-muted"
       >
         {isFetching && failureReason ? (
-          <Progress>
-            {isBusy(failureReason) ? 'Sistem şu anda yoğun' : 'Yanıt alınamadı'}, yeniden deneniyor…
-          </Progress>
+          <Progress>{describeRetry(failureReason)}</Progress>
         ) : isPlaceholderData ? (
           <Progress>{loadingLabel}</Progress>
         ) : (
@@ -94,17 +91,13 @@ export function QueryView<T>({
 }
 
 /** Appears after a moment, so that it does not flash when the answer is quick. */
-function Progress({ children }: { children: ReactNode }) {
+export function Progress({ children }: { children: ReactNode }) {
   return (
     <p className="flex items-center gap-2 transition-opacity delay-300 motion-reduce:transition-none starting:opacity-0">
       <RefreshIcon className="size-4 text-accent motion-safe:animate-spin" />
       <span>{children}</span>
     </p>
   );
-}
-
-function isBusy(error: Error): boolean {
-  return error instanceof ApiError && error.code === 'SERVICE_BUSY';
 }
 
 interface OutdatedNoticeProps {

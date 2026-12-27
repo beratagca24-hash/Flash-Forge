@@ -1,8 +1,8 @@
 # FlashForge — Tasarım Sistemi
 
 **Durum:** ACCEPTED (27.12.2026, proje sahibinin genel onayıyla)
-**Son güncelleme:** 27.12.2026 (FE-003)
-**Kapsam:** Storefront ve Admin. Değerlerin tek kaynağı `frontend/src/styles/theme.css`'tir; bu belge anlamlarını ve kullanım kurallarını verir. "Admin" işaretli bileşenler FE-005/FE-006'da bu kurallarla kodlanır.
+**Son güncelleme:** 27.12.2026 (FE-005: Admin bileşenleri; önceki: FE-003)
+**Kapsam:** Storefront ve Admin. Değerlerin tek kaynağı `frontend/src/styles/theme.css`'tir; bu belge anlamlarını ve kullanım kurallarını verir. Admin bileşenleri §2.1'dedir.
 
 ## 1. Token'lar
 
@@ -39,6 +39,8 @@ Font: Inter varsa Inter, yoksa sistem fontu. Ağırlık yalnızca 400 ve 600.
 | Gövde | alanın varsayılanı | 16 px | 14 px |
 | Etiket, yardımcı metin | `text-body` | 14 px | 14 px |
 | Rozet, SKU, birim adı | `text-body-sm` | 12 px (alt sınır) | 12 px |
+| Genel bakış sayısı | `text-count` | — | 28 px |
+| Kimlik, hata metni, olay içeriği | `font-mono` | — | 14 / 12 px |
 
 Başlıklarda `font-semibold tracking-tight`. Paragraflarda `leading-normal` (1,5) ve en fazla ~65 karakter. Tutar, tarih ve sayaçta `tabular-nums`.
 
@@ -48,7 +50,8 @@ Başlıklarda `font-semibold tracking-tight`. Paragraflarda `leading-normal` (1,
 - **Radius:** kontrol `rounded-control`, panel ve kart `rounded-panel` (Storefront hap / 28 px; Admin 8 / 8 px), kart içindeki karo 20 px.
 - **Gölge:** kart `shadow-card`, tıklanabilir kartın hover'ı ve "içeriğe atla" bağlantısı `shadow-floating`, arama butonu `shadow-accent`. Kartta gölge varsa çerçeve olmaz.
 - **Dokunma alanı:** Her bağlantı ve kontrol en az 44 px yüksektir, tek satır metin gibi görünenler de. İstisna: `sm` buton (yalnızca Admin).
-- **Kırılma noktaları:** `sm` 640, `md` 768, `lg` 1024. İçerik genişliği `max-w-page` 1200 px; kenar boşluğu 16 px, `md`'den itibaren 32 px.
+- **Form alanı:** yükseklik `min-h-field`, iç boşluk `px-field-x` (Storefront 48 / 20 px; Admin 44 / 12 px).
+- **Kırılma noktaları:** `sm` 640, `md` 768, `lg` 1024, `xl` 1280 (yalnızca Admin tablolarının bütün sütunları). İçerik genişliği `max-w-page` 1200 px; kenar boşluğu 16 px, `md`'den itibaren 32 px.
 - **Hareket:** Yalnızca renk ve gölge geçişi (150 ms), iskelet nabzı ve durum satırı (belirmesi, simgesinin dönüşü). `prefers-reduced-motion` hepsini kapatır.
 
 ## 2. Bileşenler
@@ -57,34 +60,40 @@ Ortak bileşenler `frontend/src/shared/components/`, alana özel olanlar `featur
 
 | Bileşen | Varyant ve boyut | Durumlar ve kurallar |
 |---|---|---|
-| **Buton / buton bağlantı** (`Button`, `ButtonLink`) | `primary` (dolu mor), `secondary` (beyaz, `line-strong` çerçeve), `inverse` (koyu panelde beyaz). Boyut `md` 44 px, `sm` 36 px (yalnızca Admin ve yoğun satırlar). Admin'e `danger` (`danger` dolgu, beyaz metin) FE-005'te eklenir | hover, focus, active; işlem sürerken `aria-disabled` + "…yor" metni, buton yerinde kalır. Bir bölgede en fazla bir `primary`. Kullanılamayan özellik için pasif buton konmaz |
+| **Buton / buton bağlantı** (`Button`, `ButtonLink`) | `primary` (dolu mor), `secondary` (beyaz, `line-strong` çerçeve), `inverse` (koyu panelde beyaz), `danger` (`danger` dolgu, beyaz metin; yalnızca Admin'de geri alınamayan işlemin onayı). Boyut `md` 44 px, `sm` 36 px (yalnızca Admin ve yoğun satırlar) | hover, focus, active; işlem sürerken `aria-disabled` + "…yor" metni, buton yerinde kalır. Bir bölgede en fazla bir `primary`. Kullanılamayan özellik için pasif buton konmaz |
 | **Metin bağlantısı** (`TextLink`) | — | `accent` renkli, altı çizili; tek başına durur, 44 px yüksektir. Listeye giden bağlantı "…a göz at" der ("Ürünlere göz at") |
 | **Rozet** (`Badge`) | `accent` (beyaz zeminde indirim), `solid` (karo üstünde indirim; dolu mor), `neutral` (bitti), `inverse` (koyu panel) | 12 px, hap, metin zorunlu. **Admin durum rozeti:** beyaz zemin, durum renginde metin, ikon ve 1 px çerçeve |
-| **Form alanı** (`TextField`, `SearchField`, `SelectField`) | Metin, arama, seçim | Görünür etiket üstte 14 px; 48 px yükseklik; `line-strong` çerçeve. Hata: alanın altında `ErrorText` (uyarı ikonu + kalın metin), alanda kalın `content` çerçeve, `aria-invalid`, `aria-describedby`. Formun tamamına ait hata alanların üstünde, `canvas` zeminli kutudadır. Storefront'ta hata rengi yoktur; ikon ve çerçeve işaret eder. Zorunlu olmayan alan "(isteğe bağlı)" ile belirtilir. Seçim, yerel `select`'tir; arama alanı kendi mor gönder butonunu taşır |
+| **Form alanı** (`TextField`, `TextAreaField`, `SelectField`, `ChoiceField`, `SearchField`) | Metin, çok satır, seçim, onay kutusu / radyo, arama | Görünür etiket üstte 14 px; `line-strong` çerçeve; altta hata, onun altında ipucu (12 px). Hata: alanın altında `ErrorText` (uyarı ikonu + kalın metin), alanda kalın `content` çerçeve, `aria-invalid`, `aria-describedby`. Formun tamamına ait hata alanların üstünde, `canvas` zeminli kutudadır. Storefront'ta hata rengi yoktur; ikon ve çerçeve işaret eder. Admin'de çerçeve ve metin ayrıca `danger` rengindedir. Salt okunur alan `canvas` zeminlidir. Zorunlu olmayan alan "(isteğe bağlı)" ile belirtilir. Seçim, yerel `select`'tir; arama alanı kendi mor gönder butonunu taşır |
 | **İskelet** (`Skeleton`) | Blok; koyu panelde `isInverse` | Yüklenen içerikle aynı yüzey (koyu panelin iskeleti de koyudur), ızgara ve yükseklik. Yükseklik tipik içeriğe göredir: panel başlığı `md` altında iki satır; uzun ad veya açıklama farkı kabul edilir. `aria-hidden`, yanında bir `role="status"` metni |
 | **Mesaj paneli** (`MessagePanel`) | — | Boş durum, bulunamadı, yetki yok: ikon, başlık, neden, varsa sonraki adım |
 | **Hata paneli** (`ErrorPanel`) | `MessagePanel` üstüne kurulu | `role="alert"`; başlık, ne yapılacağı, "Hata kodu", "Destek kodu", "Yeniden dene". Sunucunun metni gösterilmez |
 | **Sorgu görünümü** (`QueryView`) | Durum satırı, uyarı satırı | §4'teki durumların tümü ve durum satırı kuralı. Sayfa üstünde 32 px (`mb-8`) boşluk bırakır |
-| **Sayfa başlığı** (`PageHeading`) | — | h1 ve isteğe bağlı bir cümle |
+| **Sayfa başlığı** (`PageHeading`) | — | h1, isteğe bağlı bir cümle ve sağda isteğe bağlı eylem (`action`; dar ekranda altta) |
 | **Sayfalama** (`Pagination`) | Mobil: önceki, "Sayfa 2 / 11", sonraki. `md`: sayfa numaraları | Bağlantılardır, adres paylaşılabilir. Tek sayfada görünmez. İlk sayfada "Önceki", son sayfada "Sonraki" çerçevesiz düz metindir (`content-muted`, tam kontrast), bağlantı değildir ve yerini korur. Sayfa değişince odak liste başlığına geçer |
 | **İçerik yolu** (`Breadcrumb`) | — | Yalnızca detay sayfalarında, tek üst düzey |
 | **Fiyat** (`Price`) | `card`, `page` | §3.1 |
-| **Tarih** (`DateTime`) | — | `<time>`; §3.2 |
+| **Tarih** (`DateTime`) | `isShort`: tablolarda "27 Ara 2026 19:43"; tarih ve saat kendi içinde bölünmez | `<time>`; §3.2 |
 | **Geri sayım** (`CountdownPanel`, `CountdownLine`) | Birim kutuları (koyu panel), tek satır | §3.3. Süre dolunca panelde etiket ve kutuların yerini aynı yükseklikte tek kutu alır |
 | **Ürün karosu** (`ProductTile`) | `sm` 12 px, `md` 16 px, `lg` 20 px harf | Alçak, `canvas` zeminli karo; gölgesiz beyaz çipte ürün adının harfle başlayan ilk iki kelimesinin baş harfleri. Harfler yanındaki fiyattan küçüktür ve aynı listede rozetli rozetsiz aynı yerde durur: karo yer tutar, öne çıkmaz. `aria-hidden` |
 | **Katalog kartı** (`CatalogCard`) | `sm` altında yatay satır, üstünde dikey kart | Ad bağlantısı kartın tamamını tıklanabilir yapar; ad dört satırdan uzunsa kısalır, tamamı detaydadır. `action` alanı kart bağlantısının üstünde kalır; rezervasyon eylemi (FE-004) oraya gelir |
 | **İkonlar** (`icons.tsx`) | 24 px ızgara, 1,75 px çizgi | Süs amaçlı, `aria-hidden`; yalnız başına anlam taşımaz |
 
-### 2.1 Admin bileşenleri (FE-005, FE-006 için kurallar)
+### 2.1 Admin bileşenleri
 
-- **Kabuk:** Solda 224 px menü, üstte bar. `md` altında menü üstte yatay satır olur.
-- **Sayfa başlığı:** Solda h1 ve kayıt sayısı, sağda tek birincil eylem.
-- **Filtre çubuğu:** Tablonun üstünde, beyaz panelde; görünür etiketler, "Filtreleri temizle". Filtre, sıralama ve sayfa **adreste** tutulur. Mobilde alanlar alt alta gelir.
-- **Tablo:** Beyaz panel; başlık satırı `canvas` zeminli, 12 px `content-muted`; satır yüksekliği 44 px, satırlar arası `line`. Metin sola, sayı ve tutar sağa hizalı ve `tabular-nums`. Sıralanabilir başlık butondur ve `aria-sort` taşır. Kimlikler kısaltılır, tamamı `title` ve detayda bulunur. `md` altında her satır etiket–değer kartına döner; sayfa yatay kaymaz.
-- **Durum:** Her durum tek bir Türkçe ad, renk ve ikonla eşlenir. `VOIDED` ile `FAILED` ayrı görünür. Overdue `warning` rengi ve "Gecikmiş" metniyle işaretlenir.
-- **Dialog:** Yerel `<dialog>`; 480 px, `md` altında ekran genişliği. Başlık, sonucun açıklaması, "Vazgeç" (`secondary`) ve eylemin fiilini taşıyan buton ("Kampanyayı bitir"). Odak açılınca içeri, kapanınca tetikleyiciye döner; Esc kapatır. Yalnızca geri alınamayan işlemlerde ve kısa formlarda kullanılır.
-- **Form sayfası:** Tek sütun, en fazla 640 px; ilgili alanlar gruplanır; hata özeti üstte, alan hataları alanda. Girilen veri hatada korunur.
-- **KPI kartı:** Etiket, büyük sayı, gerekiyorsa ilgili listeye bağlantı. Eğilim oku yalnızca API veriyorsa.
+`features/admin/components/` altındadır. FE-006 aynı bileşenleri kullanır.
+
+- **Kabuk (`AdminLayout`):** Solda 224 px menü (ikon + ad), üstte bar. Seçili bölüm `accent-soft` zeminli ve kalındır (`aria-current`); alt sayfalarda da seçili kalır. `md` altında menü üstte yatay kayan satır olur: seçili öğe ortaya kayar, sağ kenardaki solma devamını gösterir.
+- **Sayfa başlığı:** Solda h1, sağda tek birincil eylem. Kayıt sayısı başlıkta değil, sonucun üstündeki h2'dedir ("24 sipariş", filtrede "Filtreye uyan 3 sipariş"): her zaman ekrandaki sonuca aittir.
+- **Liste (`AdminList`):** Filtre paneli, sonuç başlığı, tablo ve sayfalama. Filtre, sıralama ve sayfa **adreste** tutulur. Liste bir tanımla (`ListDefinition`: yol, filtreler, izinli sıralamalar) ve sütunlarla kurulur.
+- **Filtre paneli (`FilterPanel`):** Tablonun üstünde, beyaz panelde; görünür etiketler, "Filtrele" ile birlikte uygulanır, "Filtreleri temizle" sonuç başlığının yanındadır. `md` altında "Filtreler (2 etkin)" butonuyla açılır, alanlar alt alta gelir.
+- **Tablo (`DataTable`):** Beyaz panel; başlık satırı `canvas` zeminli, 12 px `content-muted`; satırlar arası `line`. Metin sola, sayı ve tutar sağa hizalı ve `tabular-nums`. Sıralanabilir başlık butondur ve `aria-sort` taşır. İkincil sütunlar `xl`'den itibaren görünür. Satırın sonunda eylem (`sm` buton) ve "Ayrıntılar" (`aria-expanded`) vardır. `md` altında her satır etiket–değer kartına döner, eylemler 44 px olur; sayfa yatay kaymaz.
+- **Kimlik (`ShortId`, `FullId`):** Tabloda ilk 8 karakter ve `title`; ayrıntıda tamamı, tek tıkla seçilir.
+- **Ayrıntı (`Details`, `DetailList`):** Etiket–değer ızgarası (2, `xl`'de 3 sütun; kimlik `lg` altında tam satır) ve ilgili kayıt bağlantıları. Değeri olmayan alan yazılmaz.
+- **Durum (`StatusBadge`):** Her durum tek bir Türkçe ad, renk ve ikonla eşlenir (`api/statuses.ts`). `VOIDED` ile `FAILED` ayrı görünür. Overdue `warning` rengi ve "Gecikmiş" metniyle işaretlenir.
+- **Dialog (`Dialog`):** Yerel `<dialog>`; en fazla 480 px, mobilde kenarlardan 16 px. Başlık, sonucun açıklaması, "Vazgeç" (`secondary`) ve eylemin fiilini taşıyan buton ("Kampanyayı bitir"). Uzun içerik kayar, butonlar görünür kalır. Odak açılınca ilk kontrole, kapanınca tetikleyiciye döner; Esc kapatır, istek sürerken kapatmaz. Yalnızca geri alınamayan işlemlerde ve kısa formlarda kullanılır.
+- **Form sayfası (`FormPanel`, `useFormErrors`):** Tek sütun, en fazla 640 px. Hata özeti üstte, alan hataları alanda; odak ilk hatalı alana, alan yoksa özete geçer. Girilen veri hatada korunur.
+- **Başarı satırı (`SuccessNotice`), sonuç paneli (`CreatedPanel`):** `success` çerçeveli satır veya formun yerini alan panel; odak oraya geçer.
+- **Sayı kartı (Genel bakış):** Etiket, büyük sayı, gerekiyorsa ikonlu kısa durum; kartın tamamı ilgili listeye bağlantıdır. Eğilim oku yalnızca API veriyorsa.
 
 ## 3. İçerik ve biçim kuralları
 
@@ -129,7 +138,7 @@ API verisi gösteren her ekran `QueryView` bileşenini kullanır:
 
 **Durum satırı (Storefront ve Admin):** Yükleme ve tekrar bildirimi, sayfanın `QueryView` üstünde zaten bıraktığı boşluktaki 32 px'lik satırda, sola hizalı görünür. İçeriğin üstünde yüzen bildirim yoktur: satır hiçbir metni örtmez ve ne kadar sürerse sürsün içeriği kaydırmaz. 300 ms gecikmeyle belirir; hızlı yanıtta hiç görünmez.
 
-**Eski veri kuralı:** Ekrandaki başlık, sayı ve boş durum her zaman verinin geldiği isteğe aittir. Önceki sonuç bu yüzden yalnızca sayfa veya sıralama değişirken kalır; arama metni veya filtre değişince yerini iskelet alır. Sorgu tanımında `placeholderData` bunu denetler (`features/storefront/api/products.ts`).
+**Eski veri kuralı:** Ekrandaki başlık, sayı ve boş durum her zaman verinin geldiği isteğe aittir. Önceki sonuç bu yüzden yalnızca sayfa veya sıralama değişirken kalır; arama metni veya filtre değişince yerini iskelet alır. Sorgu tanımında `placeholderData` bunu denetler (`features/storefront/api/products.ts`, `features/admin/api/adminList.ts`).
 
 ## 5. Bilinen sapmalar
 

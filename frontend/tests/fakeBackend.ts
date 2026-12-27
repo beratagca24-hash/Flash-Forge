@@ -133,6 +133,11 @@ export function installFakeBackend() {
     },
     'GET /campaigns/active': () => json(pageOf([])),
     'GET /products': () => json(pageOf([])),
+    'GET /admin/inventory': () => json(pageOf([])),
+    'GET /admin/reservations': () => json(pageOf([])),
+    'GET /admin/orders': () => json(pageOf([])),
+    'GET /admin/payments': () => json(pageOf([])),
+    'GET /admin/events': () => json(pageOf([])),
   };
 
   function answer(request: RecordedRequest): Response | Promise<Response> {

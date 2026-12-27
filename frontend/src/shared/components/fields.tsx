@@ -1,60 +1,135 @@
-import { type ComponentProps, useId } from 'react';
+import { type ComponentProps, type ReactNode, useId } from 'react';
 
 import { ErrorText } from './ErrorText';
 import { ChevronDownIcon, SearchIcon } from './icons';
 
 const CONTROL =
-  'block min-h-12 w-full rounded-control border border-line-strong bg-surface px-5 text-content aria-invalid:border-content aria-invalid:ring-1 aria-invalid:ring-content';
+  'block min-h-field w-full rounded-control border border-line-strong bg-surface px-field-x text-content aria-invalid:border-content aria-invalid:ring-1 aria-invalid:ring-content in-data-[area=admin]:aria-invalid:border-danger in-data-[area=admin]:aria-invalid:ring-danger [&[readonly]]:bg-canvas';
 
-interface Labelled {
+interface FieldProps {
   label: string;
+  /** Undefined: the value is fine. */
+  error?: string | undefined;
+  /** What the user has to know before typing. */
+  hint?: ReactNode;
+  isOptional?: boolean;
 }
 
-interface TextFieldProps extends Omit<ComponentProps<'input'>, 'id'>, Labelled {
-  name: string;
-  error: string | undefined;
+interface FrameProps extends FieldProps {
+  id: string;
+  className?: string | undefined;
+  children: ReactNode;
 }
 
-export function TextField({ label, name, error, ...props }: TextFieldProps) {
-  const errorId = `${name}-error`;
+/** Label above, then the control, its error and its hint. */
+function FieldFrame({ id, label, error, hint, isOptional, className, children }: FrameProps) {
   return (
-    <div>
-      <label htmlFor={name} className="text-body">
+    <div className={className}>
+      <label htmlFor={id} className="text-body">
         {label}
+        {isOptional && <span className="text-content-muted"> (isteğe bağlı)</span>}
       </label>
-      <input
-        id={name}
-        name={name}
-        aria-invalid={error !== undefined}
-        aria-describedby={error === undefined ? undefined : errorId}
-        className={`${CONTROL} mt-1`}
-        {...props}
-      />
+      <div className="relative mt-1">{children}</div>
       {error !== undefined && (
-        <p id={errorId} className="mt-1.5 text-body">
+        <p id={`${id}-error`} className="mt-1.5 text-body">
           <ErrorText>{error}</ErrorText>
+        </p>
+      )}
+      {hint !== undefined && (
+        <p id={`${id}-hint`} className="mt-1.5 text-body-sm leading-normal text-content-muted">
+          {hint}
         </p>
       )}
     </div>
   );
 }
 
-export function SelectField({
+/** Connects the control with its error and hint for screen readers. */
+function description(id: string, { error, hint }: FieldProps) {
+  const ids = [error !== undefined && `${id}-error`, hint !== undefined && `${id}-hint`];
+  return {
+    'aria-invalid': error !== undefined,
+    'aria-describedby': ids.filter(Boolean).join(' ') || undefined,
+  };
+}
+
+export function TextField({
   label,
+  error,
+  hint,
+  isOptional,
   className,
   ...props
-}: Omit<ComponentProps<'select'>, 'id'> & Labelled) {
+}: Omit<ComponentProps<'input'>, 'id'> & FieldProps) {
   const id = useId();
+  const frame = { label, error, hint, isOptional };
   return (
-    <div className={className}>
-      <label htmlFor={id} className="text-body">
-        {label}
-      </label>
-      <div className="relative mt-1">
-        <select id={id} className={`${CONTROL} cursor-pointer appearance-none pr-11`} {...props} />
-        <ChevronDownIcon className="pointer-events-none absolute top-3.5 right-4 size-5" />
-      </div>
-    </div>
+    <FieldFrame id={id} className={className} {...frame}>
+      <input id={id} className={CONTROL} {...description(id, frame)} {...props} />
+    </FieldFrame>
+  );
+}
+
+export function TextAreaField({
+  label,
+  error,
+  hint,
+  isOptional,
+  className,
+  ...props
+}: Omit<ComponentProps<'textarea'>, 'id'> & FieldProps) {
+  const id = useId();
+  const frame = { label, error, hint, isOptional };
+  return (
+    <FieldFrame id={id} className={className} {...frame}>
+      <textarea
+        id={id}
+        rows={3}
+        className={`${CONTROL} py-2.5 leading-normal`}
+        {...description(id, frame)}
+        {...props}
+      />
+    </FieldFrame>
+  );
+}
+
+export function SelectField({
+  label,
+  error,
+  hint,
+  isOptional,
+  className,
+  ...props
+}: Omit<ComponentProps<'select'>, 'id'> & FieldProps) {
+  const id = useId();
+  const frame = { label, error, hint, isOptional };
+  return (
+    <FieldFrame id={id} className={className} {...frame}>
+      <select
+        id={id}
+        className={`${CONTROL} cursor-pointer appearance-none pr-11`}
+        {...description(id, frame)}
+        {...props}
+      />
+      <ChevronDownIcon className="pointer-events-none absolute inset-y-0 right-4 my-auto size-5" />
+    </FieldFrame>
+  );
+}
+
+/** A choice with its text beside the box; the whole line can be clicked. */
+export function ChoiceField({
+  type,
+  children,
+  className = '',
+  ...props
+}: Omit<ComponentProps<'input'>, 'id' | 'type'> & { type: 'checkbox' | 'radio' }) {
+  return (
+    <label
+      className={`inline-flex min-h-11 cursor-pointer items-center gap-2.5 text-body ${className}`}
+    >
+      <input type={type} className="size-4.5 shrink-0 cursor-pointer accent-accent" {...props} />
+      {children}
+    </label>
   );
 }
 
@@ -64,29 +139,25 @@ export function SearchField({
   buttonLabel,
   className,
   ...props
-}: Omit<ComponentProps<'input'>, 'id' | 'type'> & Labelled & { buttonLabel: string }) {
+}: Omit<ComponentProps<'input'>, 'id' | 'type'> &
+  Pick<FieldProps, 'label'> & { buttonLabel: string }) {
   const id = useId();
   return (
-    <div className={className}>
-      <label htmlFor={id} className="text-body">
-        {label}
-      </label>
-      <div className="relative mt-1">
-        {/* The browser's own clear button is hidden: it looks different in every browser. */}
-        <input
-          id={id}
-          type="search"
-          className={`${CONTROL} appearance-none pr-14 placeholder:text-content-muted [&::-webkit-search-cancel-button]:hidden`}
-          {...props}
-        />
-        <button
-          type="submit"
-          aria-label={buttonLabel}
-          className="absolute top-0.5 right-0.5 grid size-11 cursor-pointer place-items-center rounded-pill bg-accent text-on-accent shadow-accent transition-colors hover:bg-accent-hover motion-reduce:transition-none"
-        >
-          <SearchIcon />
-        </button>
-      </div>
-    </div>
+    <FieldFrame id={id} label={label} className={className}>
+      {/* The browser's own clear button is hidden: it looks different in every browser. */}
+      <input
+        id={id}
+        type="search"
+        className={`${CONTROL} appearance-none pr-14 placeholder:text-content-muted [&::-webkit-search-cancel-button]:hidden`}
+        {...props}
+      />
+      <button
+        type="submit"
+        aria-label={buttonLabel}
+        className="absolute top-0.5 right-0.5 grid size-11 cursor-pointer place-items-center rounded-pill bg-accent text-on-accent shadow-accent transition-colors hover:bg-accent-hover motion-reduce:transition-none"
+      >
+        <SearchIcon />
+      </button>
+    </FieldFrame>
   );
 }

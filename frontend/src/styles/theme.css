@@ -53,6 +53,8 @@
   --text-body--line-height: 1.33;
   --text-body-lg: 1rem; /* 16px */
   --text-body-lg--line-height: 1.33;
+  --text-count: 1.75rem; /* 28px: the numbers of the admin overview */
+  --text-count--line-height: 1.1;
   --text-display: 2.5rem; /* 40px */
   --text-display--line-height: 1.1;
 
@@ -104,6 +106,8 @@
   --text-title--line-height: 1.2;
   --text-heading: var(--area-heading-size);
   --text-heading--line-height: 1.25;
+  --spacing-field: var(--area-field-height); /* min-h-field */
+  --spacing-field-x: var(--area-field-padding); /* px-field-x */
   --radius-control: var(--area-control-radius);
   --radius-panel: var(--area-panel-radius);
 }
@@ -128,6 +132,8 @@
     --area-text-size: var(--text-body-lg);
     --area-title-size: 1.75rem;
     --area-heading-size: 1.25rem;
+    --area-field-height: 3rem;
+    --area-field-padding: 1.25rem;
     --area-control-radius: var(--radius-pill);
     --area-panel-radius: var(--radius-28);
   }
@@ -150,6 +156,8 @@
     --area-text-size: var(--text-body);
     --area-title-size: 1.25rem;
     --area-heading-size: 1rem;
+    --area-field-height: 2.75rem;
+    --area-field-padding: 0.75rem;
     --area-control-radius: var(--radius-8);
     --area-panel-radius: var(--radius-8);
     --area-success: #166534;

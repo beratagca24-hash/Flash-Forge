@@ -37,6 +37,11 @@ interface PreparedRequest {
   body: string | undefined;
 }
 
+export interface ApiAnswer<T> {
+  body: T;
+  headers: Headers;
+}
+
 /**
  * Calls the backend and returns the parsed JSON body, or undefined for 204 No Content.
  *
@@ -44,13 +49,21 @@ interface PreparedRequest {
  * @throws ApiError, InvalidResponseError, NetworkError, RequestTimeoutError or RequestAbortedError
  */
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  return (await apiRequestWithHeaders<T>(path, options)).body;
+}
+
+/** The same with the headers of the answer, for example Idempotent-Replayed. */
+export async function apiRequestWithHeaders<T>(
+  path: string,
+  options: ApiRequestOptions = {},
+): Promise<ApiAnswer<T>> {
   const { signal, timeoutMs = DEFAULT_TIMEOUT_MS, endsSessionOn401 = true } = options;
   const request = prepareRequest(path, options);
   const limits = new RequestLimits(signal, timeoutMs);
   const session = getCurrentSession();
   try {
     const send = request.method === 'GET' ? sendOnce : sendWrite;
-    return (await send(request, limits)) as T;
+    return (await send(request, limits)) as ApiAnswer<T>;
   } catch (error) {
     if (endsSessionOn401 && hasCode(error, 401, 'AUTHENTICATION_REQUIRED')) {
       reportSessionEnded(session);
@@ -73,7 +86,10 @@ export function refreshCsrfToken(): Promise<void> {
  * Sends a state-changing request with the CSRF token. When the backend rejects the token, which it
  * does before processing anything, the token is refreshed and the same request repeated, once.
  */
-async function sendWrite(request: PreparedRequest, limits: RequestLimits): Promise<unknown> {
+async function sendWrite(
+  request: PreparedRequest,
+  limits: RequestLimits,
+): Promise<ApiAnswer<unknown>> {
   if (readCsrfToken() === undefined) {
     await limits.apply(refreshCsrfToken());
   }
@@ -89,7 +105,10 @@ async function sendWrite(request: PreparedRequest, limits: RequestLimits): Promi
 }
 
 /** One HTTP exchange. The limits cover the response body as well. */
-async function sendOnce(request: PreparedRequest, limits: RequestLimits): Promise<unknown> {
+async function sendOnce(
+  request: PreparedRequest,
+  limits: RequestLimits,
+): Promise<ApiAnswer<unknown>> {
   const headers = new Headers(request.headers);
   const csrfToken = request.method === 'GET' ? undefined : readCsrfToken();
   if (csrfToken !== undefined) {
@@ -120,11 +139,12 @@ async function sendOnce(request: PreparedRequest, limits: RequestLimits): Promis
   if (!response.ok) {
     throw toApiError(response, text);
   }
+  const { headers: answerHeaders } = response;
   if (response.status === 204) {
-    return undefined;
+    return { body: undefined, headers: answerHeaders };
   }
   try {
-    return JSON.parse(text) as unknown;
+    return { body: JSON.parse(text) as unknown, headers: answerHeaders };
   } catch (cause) {
     throw new InvalidResponseError(response.status, correlationIdHeader(response), { cause });
   }

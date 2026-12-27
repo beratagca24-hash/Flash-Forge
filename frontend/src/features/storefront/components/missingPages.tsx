@@ -1,4 +1,3 @@
-import { ApiError, type KnownApiErrorCode } from '../../../shared/api/errors';
 import { Breadcrumb } from '../../../shared/components/Breadcrumb';
 import { ButtonLink } from '../../../shared/components/Button';
 import { ClockIcon, LinkIcon } from '../../../shared/components/icons';
@@ -7,10 +6,6 @@ import { MessagePanel } from '../../../shared/components/MessagePanel';
 /** The lists above the detail pages, for the breadcrumb. */
 export const CAMPAIGNS = { to: '/', label: 'Kampanyalar' };
 export const PRODUCTS = { to: '/products', label: 'Ürünler' };
-
-export function hasCode(error: Error, code: KnownApiErrorCode): boolean {
-  return error instanceof ApiError && error.code === code;
-}
 
 export function CampaignNotFound() {
   return (

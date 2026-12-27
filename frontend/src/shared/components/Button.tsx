@@ -2,8 +2,8 @@ import type { ComponentProps } from 'react';
 import { Link } from 'react-router';
 
 interface ButtonStyle {
-  /** At most one primary per region; inverse is for the dark campaign panel. */
-  variant?: 'primary' | 'secondary' | 'inverse';
+  /** At most one primary per region; inverse is for the dark campaign panel; danger: Admin only. */
+  variant?: 'primary' | 'secondary' | 'inverse' | 'danger';
   /** sm is below the 44px touch target and only for dense rows next to other controls. */
   size?: 'md' | 'sm';
 }
@@ -11,6 +11,8 @@ interface ButtonStyle {
 const VARIANTS = {
   primary: 'bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-hover',
   secondary: 'border border-line-strong bg-surface text-content hover:bg-canvas active:bg-canvas',
+  /** For what cannot be undone. The darker hover is a layer, so that it needs no colour of its own. */
+  danger: 'bg-danger text-on-accent hover:brightness-90 active:brightness-90',
   inverse: 'bg-on-inverse text-inverse hover:bg-accent-soft focus-visible:outline-on-inverse',
 };
 const SIZES = {

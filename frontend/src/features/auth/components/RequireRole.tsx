@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
 
 import { ErrorPanel } from '../../../shared/components/ErrorPanel';
@@ -40,5 +40,11 @@ export function RequireRole({ role, children }: { role: Role; children: ReactNod
   if (user === null) {
     return <Navigate to={loginPath(location)} replace />;
   }
-  return user.role === role ? children : <AccessDeniedPage />;
+  // A new user, also one who logged in through another tab, starts with fresh components: forms and
+  // messages of the previous one must not stay.
+  return user.role === role ? (
+    <Fragment key={user.id}>{children}</Fragment>
+  ) : (
+    <AccessDeniedPage />
+  );
 }

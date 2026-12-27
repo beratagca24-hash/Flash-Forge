@@ -1409,6 +1409,30 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-28 — FE-005: Admin layout, liste ekranları ve temel yazma aksiyonları
+
+### Görevler
+- `FE-005` — Status: TODO → IN_PROGRESS
+  - Yapılan: Admin menüsü ve genel bakış; ürün, stok, kampanya, rezervasyon, sipariş, ödeme ve olay listeleri. Filtre, sıralama ve sayfa adreste tutulur ve backend'in `ListDefinition` değerleriyle sınırlıdır. Yazma aksiyonları: ürün oluşturma ve güncelleme, stok düzeltme, kampanya oluşturma, düzenleme, yayınlama ve bitirme, kampanyaya ürün ekleme.
+  - `Idempotency-Key` kuralları tek yerde: `shared/hooks/useIdempotentRequest.ts`. Ağ hatası, timeout ve `502`–`504` sonrası tekrar aynı anahtarı kullanır; yeni eylem yeni anahtar alır; çift tıklama ikinci istek üretmez. FE-004 de bunu kullanacak.
+  - Doğrulama: `npm ci`, `typecheck`, `lint` (0 uyarı), `npm test` (25 dosya, 502 test), `build` → çıkış kodu 0. `visual:capture` 156/156 (Admin 105 durum, 315 PNG; `frontend/screenshots/admin/`, Git dışında).
+  - Görsel QA (`qa-expert`, aynı rubrik): geçti. Engelleyici veya yüksek bulgu yok, her boyut ≥ 4; grup ortalamaları 4,22–4,56 (eşik 4,2).
+  - Kalan: 14 orta ve 12 düşük bulgu. En önemlisi AD-01: "Yayınla", taslak formundaki kaydedilmemiş değişiklikleri uyarmadan yok sayıyor. Düzeltme ayrı commit'le gelecek; DONE o zaman yazılacak.
+
+### Kararlar
+- API'de olmayan veri gösterilmez. Admin için ürün ve kampanya listesi endpoint'i yoktur: ürünler `GET /products` ve `GET /admin/inventory` ile, kampanyalar aktif liste, kimlikle açma ve son açılanlar (tarayıcıda yalnızca kimlikler; oturum kapanınca silinir) ile bulunur. Ekran bunu açıkça söyler.
+- Varsayım: Türkçe tutar girişinde nokta yalnızca binlik ayırıcıdır; `1299.90` belirsiz olduğu için reddedilir.
+
+### Engeller ve riskler
+- API boşlukları (açık madde): Admin ürün ve kampanya listesi, taslağın eklenmiş ürünlerinin okunması, satışta olmayan ürünün fiyat ve açıklaması, sipariş ve rezervasyonun kendi kimliğiyle filtrelenmesi.
+- `VALIDATION_FAILED` hatalı alanı bildirmez; form hatayı en olası alana yazar.
+- Kampanya oluşturma `Idempotency-Key` almaz: kayıp yanıttan sonra tekrar, ikinci bir taslak üretebilir. Form bunu söyler.
+
+### Sonraki adımlar
+- FE-005 görsel QA düzeltmeleri, FE-004, FE-006.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

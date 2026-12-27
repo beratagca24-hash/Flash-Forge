@@ -6,19 +6,22 @@ import { defineConfig } from '@playwright/test';
 /**
  * Browser tests against the real backend and a real PostgreSQL (TEST-007). Start the isolated stack first:
  * bash tests/e2e/stack.sh up (repository root). It writes the generated passwords to tests/e2e/.env.e2e.
+ * E2E_STACK=<name> selects another stack; with its own E2E_WEB_PORT it can be tested at the same time.
  *
  * The "visual" project takes the screenshots for the visual assessment and checks nothing else, so it is not part
  * of `npm run test:e2e`; see package.json.
  */
-const stackEnvironment = fileURLToPath(new URL('../tests/e2e/.env.e2e', import.meta.url));
+const STACK = process.env.E2E_STACK ?? 'e2e';
+const stackEnvironment = fileURLToPath(new URL(`../tests/e2e/.env.${STACK}`, import.meta.url));
 if (existsSync(stackEnvironment)) {
   process.loadEnvFile(stackEnvironment);
 }
 
-const PORT = 4174;
+const PORT = Number(process.env.E2E_WEB_PORT ?? '4174');
+const BUILD = `dist/${STACK}`;
 
 export default defineConfig({
-  outputDir: './test-results',
+  outputDir: `./test-results/${STACK}`,
   forbidOnly: true,
   // A flaky test has to be fixed, not repeated until it passes.
   retries: 0,
@@ -37,11 +40,12 @@ export default defineConfig({
   },
   projects: [
     { name: 'e2e', testDir: './e2e/tests', use: { browserName: 'chromium' } },
-    { name: 'visual', testDir: './e2e/visual', use: { browserName: 'chromium' } },
+    // One worker: each catalogue sets up the campaigns of the whole stack for itself.
+    { name: 'visual', testDir: './e2e/visual', workers: 1, use: { browserName: 'chromium' } },
   ],
   webServer: {
     // The production build, served with the same /api proxy as in development.
-    command: `npm run build && npm run preview -- --port ${PORT} --strictPort`,
+    command: `npm run build -- --outDir ${BUILD} && npm run preview -- --outDir ${BUILD} --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: false,
     timeout: 120_000,

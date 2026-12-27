@@ -56,6 +56,12 @@ export class ApiClient {
     return (response.status() === 204 ? undefined : await response.json()) as T;
   }
 
+  /** The cookies of this session, to open the application in a browser as the same user. */
+  async sessionCookies(): Promise<{ name: string; value: string }[]> {
+    const { cookies } = await this.context.storageState();
+    return cookies.map(({ name, value }) => ({ name, value }));
+  }
+
   async close(): Promise<void> {
     await this.context.dispose();
   }

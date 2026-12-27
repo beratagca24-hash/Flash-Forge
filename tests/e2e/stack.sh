@@ -4,14 +4,17 @@
 #   tests/e2e/stack.sh up     builds the backend image from the working tree, starts a fresh stack
 #   tests/e2e/stack.sh down   removes the stack; its database lives in memory and goes with it
 #
-# The passwords are generated for each start and written to tests/e2e/.env.e2e (git-ignored), where the Playwright
+# A second stack beside the first one: E2E_STACK=<name> with its own E2E_APP_PORT and, for Playwright, E2E_WEB_PORT.
+#
+# The passwords are generated for each start and written to tests/e2e/.env.<stack> (git-ignored), where the Playwright
 # configuration reads them. The development stack and its database are never touched.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && { pwd -W 2>/dev/null || pwd; })"
-ENV_FILE="$DIR/.env.e2e"
-COMPOSE=(docker compose -p flashforge-e2e -f "$DIR/compose.e2e.yaml")
+STACK="${E2E_STACK:-e2e}"
+ENV_FILE="$DIR/.env.$STACK"
+COMPOSE=(docker compose -p "flashforge-$STACK" -f "$DIR/compose.e2e.yaml")
 
 random_secret() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 

@@ -1,6 +1,6 @@
 # FlashForge — Tasarım Referansları ve Token Kaynakları
 
-**Son güncelleme:** 27.12.2026 (FE-003: tasarım özeti, tasarım sistemi ve Storefront ekranları; önceki: FE-002)
+**Son güncelleme:** 27.12.2026 (FE-005: Admin ekranları; önceki: FE-003)
 **İlgili kararlar:** `FrontendArchitecture.md` §2.3 ve §12, ADR-004
 
 Bu klasör frontend'in tasarım belgelerini ve görsel referansını tutar. Buradaki hiçbir dosya frontend mimarisini veya framework seçimini belirlemez.
@@ -12,6 +12,7 @@ Bu klasör frontend'in tasarım belgelerini ve görsel referansını tutar. Bura
 | `DesignBrief.md` | Tasarım özeti ve yönü: kullanıcılar, ton, yerleşim modeli, reddedilen seçenekler | Hayır |
 | `DesignSystem.md` | **Storefront ve Admin için geçerli kurallar:** token rolleri, bileşenler ve durumları, para/tarih/süre/dil kuralları | Hayır |
 | `StorefrontScreens.md` | Storefront ekranları: içerik, 360/768/1280 yerleşimi, durumlar, ekran görüntüsü kataloğu | Hayır |
+| `AdminScreens.md` | Admin ekranları: içerik, 360/768/1280 yerleşimi, durumlar, ekran görüntüsü kataloğu | Hayır |
 | `DESIGN.md` | Storefront için görsel stil referansı (renk rolleri, bileşen örnekleri, yapılacaklar ve yapılmayacaklar) | Hayır |
 | `tokens.json` | **Kaynak token:** token'ların araçtan bağımsız, yapılandırılmış referans/export dosyası | Hayır |
 | `frontend/src/styles/theme.css` (bu klasörde değil) | **Çalışma zamanı token'ı:** Tailwind CSS v4 `@theme` tanımları; frontend temasının tek kaynağı | Evet |
