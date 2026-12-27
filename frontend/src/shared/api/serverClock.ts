@@ -12,9 +12,16 @@ const HEADER_PRECISION_MS = 1000;
  */
 export class ServerClock {
   private offsetMs = 0;
+  private readonly listeners = new Set<() => void>();
 
   now(): number {
     return Date.now() + this.offsetMs;
+  }
+
+  /** Reports a new estimate, for example after the clock of the device has jumped. */
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
   }
 
   /**
@@ -31,6 +38,7 @@ export class ServerClock {
     const latest = earliest + HEADER_PRECISION_MS + Math.max(0, receivedAt - sentAt);
     if (this.offsetMs < earliest || this.offsetMs > latest) {
       this.offsetMs = earliest;
+      this.listeners.forEach((listener) => listener());
     }
   }
 }

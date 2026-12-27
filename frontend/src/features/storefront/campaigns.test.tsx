@@ -273,6 +273,7 @@ describe('campaign page', () => {
         offers: [
           offer('Kulaklık'),
           offer('Kablo', { productId: 'p2', maxQuantityPerCustomer: null }),
+          offer('Adaptör', { productId: 'p3', maxQuantityPerCustomer: 8 }),
         ],
       }),
     );
@@ -281,18 +282,20 @@ describe('campaign page', () => {
     expect(document.title).toBe('Kış indirimi | FlashForge');
     expect(status()).toBe('Aktif');
     expect(screen.getByRole('timer', { name: 'Kampanyanın bitmesine' })).toBeInTheDocument();
-    const [first, second] = within(
-      screen.getByRole('region', { name: 'Kampanya ürünleri (2)' }),
+    const [first, second, third] = within(
+      screen.getByRole('region', { name: 'Kampanya ürünleri (3)' }),
     ).getAllByRole('listitem');
     expect(first).toHaveTextContent(/₺899,90.*Normal fiyat ₺1\.299,90/);
     expect(first).toHaveTextContent('%30 indirim');
     expect(first).toHaveTextContent('Müşteri başına en fazla 2 adet');
-    expect(second).toHaveTextContent('Müşteri başına sınır yok');
+    expect(first).not.toHaveTextContent('Tek seferde');
+    expect(second).toHaveTextContent(/Müşteri başına sınır yok\s*Tek seferde en fazla 5 adet/);
+    expect(third).toHaveTextContent(/en fazla 8 adet\s*Tek seferde en fazla 5 adet/);
     expect(screen.getByRole('link', { name: 'Kulaklık' })).toHaveAttribute(
       'href',
       '/products/7b84b7a2-8f17-4d93-ae3c-9cf7a1d128d1',
     );
-    // Reserving is not possible yet, so nothing may look as if it were.
+    // An anonymous visitor cannot reserve, so nothing may look as if it were possible.
     expect(within(screen.getByRole('main')).queryByRole('button')).not.toBeInTheDocument();
   });
 

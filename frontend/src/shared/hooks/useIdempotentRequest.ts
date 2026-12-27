@@ -1,30 +1,46 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { apiRequestWithHeaders } from '../api/client';
 import {
   ApiError,
+  hasErrorCode,
   InvalidResponseError,
   isOutcomeUnknown,
   RequestAbortedError,
 } from '../api/errors';
 import { isTransient, MAX_RETRIES, retryDelay } from '../api/retry';
 import { getCurrentSession } from '../api/sessionEvents';
+import { readTabStorage, writeTabStorage } from '../lib/userStorage';
+import { isUuid } from '../lib/uuid';
 import { useSingleMutation } from './useSingleMutation';
 
 /** One action of the user, which may take several requests. */
 interface Action {
   key: string;
-  /** What is asked for. Other content is another action. */
-  content: string;
+  /** What is asked for, sent unchanged with every repetition. Other content is another action. */
+  path: string;
+  body: unknown;
   session: number;
+  startedAt: number;
+  /** A request of it had no usable answer, so the action may have been applied. */
+  isUncertain: boolean;
 }
 
 interface IdempotentRequestOptions<TContent, TResult> {
   /** The POST request for what the user entered; path below /api/v1. */
-  request: (content: TContent) => { path: string; body: unknown };
+  request: (content: TContent) => PostRequest;
   /** Also runs for a replayed answer. It must not write into the query cache (clearUserData). */
   onSuccess?: (result: TResult, content: TContent) => void;
   onError?: (error: Error) => void;
+  /** Keeps an action without a known outcome when the user leaves the page and comes back. */
+  remember?: Remember<TContent>;
+}
+
+interface Remember<TContent> {
+  /** Of the form, for this user: "<what>:<user>:<record>". */
+  name: string;
+  /** Checks what was stored; undefined when it is not usable. */
+  restore: (content: unknown) => TContent | undefined;
 }
 
 /**
@@ -33,50 +49,101 @@ interface IdempotentRequestOptions<TContent, TResult> {
  * One action of the user has one key. It is made when the first request starts and used again for
  * every repetition: the automatic ones, at most two after a network error, a timeout or a busy
  * server, and a later submit of the same content while nobody knows whether the action was applied.
- * Other content, or an action the server has answered for good, gets a new key.
+ * Other content, another user, or an action the server has answered for good, gets a new key.
  *
  * submit does nothing while a request is running, so a double click is one action.
+ *
+ * When the user has left the page, the handlers do not run: a late answer must not take the user
+ * away from another page. With "remember", such an answer counts as not seen. The key stays, and the
+ * next submit gets the stored answer.
  */
 export function useIdempotentRequest<TContent, TResult>({
   request,
   onSuccess,
   onError,
+  remember,
 }: IdempotentRequestOptions<TContent, TResult>) {
-  const action = useRef<Action | null>(null);
+  /** Until the first submit of this visit. */
+  const [unfinished, setUnfinished] = useState(() => remember && readUnfinished(remember, request));
+  const [isUndecided, setIsUndecided] = useState(false);
+  const action = useRef<Action | null>(unfinished?.action ?? null);
+  const isOnPage = useRef(false);
 
-  const { submit, isPending, isSuccess, error, failureReason, data, reset } = useSingleMutation({
-    mutationFn: async (content: TContent) => {
-      const { path, body } = request(content);
-      action.current = continueAction(action.current, JSON.stringify([path, body]));
-      const { key, session } = action.current;
-      if (session !== getCurrentSession()) {
-        // Keys belong to a user: for another one, the repetition would be a new action.
-        throw new RequestAbortedError('The user changed before the request was repeated');
-      }
-      const answer = await apiRequestWithHeaders<TResult>(path, {
-        method: 'POST',
-        body,
-        headers: { 'Idempotency-Key': key },
-      });
-      return {
-        result: answer.body,
-        isReplayed: answer.headers.get('Idempotent-Replayed') === 'true',
-      };
-    },
-    retry: (failureCount, failure) => failureCount < MAX_RETRIES && canRepeat(failure),
-    retryDelay,
-    onSuccess: ({ result }, content) => {
-      action.current = null;
-      onSuccess?.(result, content);
-    },
-    onError: (failure) => {
-      if (isFinal(failure)) {
-        action.current = null;
-      }
-      onError?.(failure);
-    },
-  });
+  useEffect(() => {
+    isOnPage.current = true;
+    return () => {
+      isOnPage.current = false;
+    };
+  }, []);
 
+  function forgetAction() {
+    if (remember && readRecord(remember.name)?.key === action.current?.key) {
+      writeTabStorage(remember.name, undefined);
+    }
+    action.current = null;
+  }
+
+  const { submit, status, isPending, isSuccess, error, failureReason, data, reset } =
+    useSingleMutation({
+      // Once per submit, before the first request. So only a submit of the user can start an action,
+      // and a repetition always belongs to the action it repeats.
+      onMutate: (content: TContent) => {
+        setUnfinished(undefined);
+        action.current = continueAction(action.current, request(content));
+        if (remember) {
+          const { key, startedAt } = action.current;
+          writeTabStorage(remember.name, JSON.stringify({ key, content, startedAt }));
+        }
+      },
+      // Not request(content) again: by now the page may show another record.
+      mutationFn: async () => {
+        const current = action.current;
+        if (current?.session !== getCurrentSession()) {
+          // Keys belong to a user: for another one, the repetition would be a new action.
+          throw new RequestAbortedError('The user changed before the request was repeated');
+        }
+        try {
+          const answer = await apiRequestWithHeaders<TResult>(current.path, {
+            method: 'POST',
+            body: current.body,
+            headers: { 'Idempotency-Key': current.key },
+          });
+          return {
+            result: answer.body,
+            isReplayed: answer.headers.get('Idempotent-Replayed') === 'true',
+          };
+        } catch (failure) {
+          current.isUncertain ||= isOutcomeUnknown(failure);
+          throw failure;
+        }
+      },
+      retry: (failureCount, failure) => failureCount < MAX_RETRIES && canRepeat(failure),
+      retryDelay,
+      onSuccess: ({ result }, content) => {
+        if (isOnPage.current) {
+          forgetAction();
+          onSuccess?.(result, content);
+        }
+      },
+      onError: (failure) => {
+        const isDecided = isFinal(failure, action.current?.isUncertain ?? false);
+        setIsUndecided(
+          isOutcomeUnknown(failure) || (failure instanceof ApiError && !isDecided),
+        );
+        if (isDecided) {
+          forgetAction();
+        }
+        if (hasErrorCode(failure, 'IDEMPOTENCY_KEY_REUSED')) {
+          // A defect of this frontend; the ID leads to the log of the server.
+          console.error('Idempotency-Key reused', (failure as ApiError).correlationId);
+        }
+        if (isOnPage.current) {
+          onError?.(failure);
+        }
+      },
+    });
+
+  const restored = status === 'idle' ? unfinished?.content : undefined;
   return {
     submit,
     reset,
@@ -89,22 +156,81 @@ export function useIdempotentRequest<TContent, TResult>({
     /** Why the running request is a repetition; null for the first one. */
     repeatReason: isPending ? failureReason : null,
     /** The action may have been applied. Submitting the same content again is safe. */
-    isOutcomeUnknown: error !== null && isOutcomeUnknown(error),
+    isOutcomeUnknown: restored !== undefined || (error !== null && isUndecided),
+    /** What was asked for on an earlier visit, when its outcome is unknown and nothing was sent since. */
+    restored,
   };
 }
 
-function continueAction(action: Action | null, content: string): Action {
-  return action?.content === content
+interface PostRequest {
+  path: string;
+  body: unknown;
+}
+
+function continueAction(action: Action | null, { path, body }: PostRequest): Action {
+  const session = getCurrentSession();
+  return action?.session === session && isSameRequest(action, { path, body })
     ? action
-    : { key: crypto.randomUUID(), content, session: getCurrentSession() };
+    : { key: crypto.randomUUID(), path, body, session, startedAt: Date.now(), isUncertain: false };
+}
+
+function isSameRequest(one: PostRequest, other: PostRequest): boolean {
+  return one.path === other.path && JSON.stringify(one.body) === JSON.stringify(other.body);
+}
+
+/** The longest a reservation can last. An older action has no effect left that a new one could double. */
+const REMEMBERED_MS = 30 * 60_000;
+
+interface StoredAction {
+  key: string;
+  content: unknown;
+  startedAt: number;
+}
+
+function readRecord(name: string): StoredAction | undefined {
+  let stored: Partial<Record<string, unknown>> | null;
+  try {
+    stored = JSON.parse(readTabStorage(name) ?? 'null') as typeof stored;
+  } catch {
+    return undefined;
+  }
+  const { key, content, startedAt } = stored ?? {};
+  if (typeof key !== 'string' || !isUuid(key) || typeof startedAt !== 'number') {
+    return undefined;
+  }
+  const age = Date.now() - startedAt;
+  return age >= 0 && age < REMEMBERED_MS ? { key, content, startedAt } : undefined;
+}
+
+/** Whether an action of this name has no known outcome yet, in this tab. */
+export function hasUnfinishedAction(name: string): boolean {
+  return readRecord(name) !== undefined;
+}
+
+function readUnfinished<TContent>(
+  { name, restore }: Remember<TContent>,
+  request: (content: TContent) => PostRequest,
+): { action: Action; content: TContent } | undefined {
+  const record = readRecord(name);
+  const content = record && restore(record.content);
+  if (!record || content === undefined) {
+    return undefined;
+  }
+  const { key, startedAt } = record;
+  const session = getCurrentSession();
+  return {
+    action: { key, ...request(content), session, startedAt, isUncertain: true },
+    content,
+  };
 }
 
 /**
- * The action itself was refused. 401 and 403 are about the request only: an earlier one of the same
- * action may have been applied, so its key is kept.
+ * The action was not applied. 401 and 403 are about the request only: when an earlier one of the
+ * same action may have been applied, its key is kept.
  */
-function isFinal(error: Error): boolean {
-  return error instanceof ApiError && error.status < 500 && ![401, 403].includes(error.status);
+function isFinal(error: Error, isUncertain: boolean): boolean {
+  const isRefusal = error instanceof ApiError && error.status < 500;
+  return isRefusal && !(isUncertain && [401, 403].includes(error.status));
 }
 
 /** An unreadable success is repeated as well: the stored answer comes back. */

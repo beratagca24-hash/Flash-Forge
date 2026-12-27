@@ -31,7 +31,7 @@
 FlashForge'da ürün fotoğrafı yoktur; ekranı fotoğraf değil **geri sayım ve fiyat** taşır.
 
 1. **Tek odak:** Her ekranda bir ana öğe vardır. Kampanya ekranlarında bu, koyu yüzeyli kampanya panelidir (geri sayım içinde). Ürün ekranlarında ürün adı ve fiyatıdır.
-2. **Koyu panel yalnızca zamanlı kampanya içindir:** Aktif veya yakında başlayacak kampanya koyu panelde, bitmiş kampanya açık panelde gösterilir. Durum böylece yalnızca renkle değil, metin, rozet ve kompozisyonla da ayrılır.
+2. **Koyu panel yalnızca işleyen bir süre içindir:** Aktif veya yakında başlayacak kampanya ve süresi işleyen rezervasyon koyu panelde, bitmiş kampanya ve kapanmış rezervasyon açık panelde gösterilir. Durum böylece yalnızca renkle değil, metin, rozet ve kompozisyonla da ayrılır.
 3. **Mor yalnızca eylem ve fırsat demektir:** Birincil buton, bağlantı, indirim rozeti, kalan süre. Süsleme için kullanılmaz.
 4. **Görsel yerine tipografik yer tutucu:** Ürün adının baş harfleri nötr bir karoda gösterilir. Sahte fotoğraf veya stok görsel izlenimi vermez; ürünleri ayırt etmeye yarar.
 5. **Dürüst içerik:** API'nin vermediği bilgi gösterilmez (stok sayısı, puan, "X kişi bakıyor"). Kampanya durumu her zaman sunucudan gelir.

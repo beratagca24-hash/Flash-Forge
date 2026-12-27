@@ -13,6 +13,8 @@ interface CountdownProps {
 interface CountdownPanelProps extends CountdownProps {
   /** At zero, for example "Kampanya süresi doldu"; it must not claim a new status. */
   overLabel: string;
+  /** For times below one hour: "00 saat" is left out. */
+  isShort?: boolean;
 }
 
 /**
@@ -23,7 +25,12 @@ interface CountdownPanelProps extends CountdownProps {
  * role="timer" is not a live region, so a screen reader reads the time when the user goes there and
  * not every second.
  */
-export function CountdownPanel({ label, until, overLabel }: CountdownPanelProps) {
+export function CountdownPanel({
+  label,
+  until,
+  overLabel,
+  isShort = false,
+}: CountdownPanelProps) {
   const labelId = useId();
   const remaining = useRemainingTime(until);
   if (remaining === 0) {
@@ -41,9 +48,11 @@ export function CountdownPanel({ label, until, overLabel }: CountdownPanelProps)
         {label}
       </p>
       <div role="timer" aria-labelledby={labelId} className="mt-3 flex gap-2">
-        {splitDuration(remaining).map((part) => (
-          <Unit key={part.unit} {...part} />
-        ))}
+        {splitDuration(remaining)
+          .filter(({ value, unit }) => !(isShort && unit === 'saat' && value === 0))
+          .map((part) => (
+            <Unit key={part.unit} {...part} />
+          ))}
       </div>
     </div>
   );

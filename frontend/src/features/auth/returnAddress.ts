@@ -52,6 +52,11 @@ export function loginPath(from: Pick<Location, 'pathname' | 'search' | 'hash'>):
     : `/login?${RETURN_PARAM}=${encodeURIComponent(path)}`;
 }
 
+/** An offer of a campaign: only its link "Giriş yap ve rezerve et" returns to the ID of a product. */
+export function isReturnToOffer(address: string | null): boolean {
+  return /^\/campaigns\/[^/?#]+#./.test(toInternalPath(address) ?? '');
+}
+
 /** Ignores case, as the router does. */
 function isBelow(pathname: string, parent: string): boolean {
   return `${pathname.toLowerCase()}/`.startsWith(`${parent}/`);

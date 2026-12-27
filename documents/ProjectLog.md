@@ -1480,6 +1480,30 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-28 — FE-004: rezervasyon ve sipariş akışı
+
+### Görevler
+- `FE-004` — Status: TODO → DONE
+  - Yapılan: Kampanya sayfasında adet seçimi ve "Rezerve et"; `/reservations/:reservationId` (kalan süre, toplam, "Siparişi onayla"); `/orders/:orderId` (ödemenin durumu, sonuçlanınca duran sorgulama). İki sayfa da giriş ister ve girişten sonra geri döner.
+  - Idempotency (§6.2): Her kullanıcı eyleminin bir UUID'si var. Ağ hatası, zaman aşımı ve `502`–`504` sonrası en fazla iki otomatik tekrar ve elle tekrar aynı anahtarla gider; `Retry-After` beklenir. `Idempotent-Replayed: true` başarı sayılır.
+  - Bağımsız kod incelemesi (`code-reviewer`): 1 yüksek, 2 orta, 5 düşük bulgu; hepsi düzeltildi. Yüksek olan: sayfa yenilendikten sonra tekrarlanan istek reddedilirse form kilitleniyordu. Orta olanlar: bekleyen tekrar, aynı ürünü satan başka bir kampanyaya gidebiliyordu; başarıdan hemen sonraki tıklama ikinci rezervasyon açabiliyordu. Her düzeltmenin testi, düzeltme geri alınınca düştü.
+  - Görsel QA (`qa-expert`, 129 ekran görüntüsü): geçti, ortalama 4,46, en düşük 4,22 (rezervasyon, 360 px). 16 orta/düşük bulgunun hepsi düzeltildi; sonrasında yeniden puanlanmadı. Görüntüler: `frontend/screenshots/checkout` (132 PNG), `frontend/screenshots/storefront` (153 PNG); Git dışında.
+  - Doğrulama: Commit içeriği ayrı bir klasöre çıkarılıp koşuldu: `typecheck`, `lint` (0 uyarı), `npm test` (27 dosya, 613 test), `build` → çıkış kodu 0.
+
+### Kararlar
+- Varsayım: Sonucu bilinmeyen rezervasyonun anahtarı ve adedi `sessionStorage`'da 30 dakika tutulur (kullanıcı, kampanya ve ürün başına); kayıp bir rezervasyonu bulacak başka bir endpoint yoktur.
+- Varsayım: Ödeme `PENDING` iken 2, 5, sonra 10 saniyede bir sorulur ve 3 dakika sonra "Yenile"ye bırakılır; `UNKNOWN` iken 15 saniyede bir sorulur. Gizli sekmede sorulmaz.
+- Component testlerinde bekleme sınırı 1 saniyeden 4 saniyeye çıkarıldı (`tests/setup.ts`): dosyalar paralel koşarken bir dosyanın ilk ekranı ara sıra 1 saniyeyi aşıyordu.
+
+### Engeller ve riskler
+- Rezervasyon yanıtı kaybolur ve hemen ardından oturum biterse yeni girişte yeni anahtar üretilir; ikinci bir rezervasyon mümkündür. Etkisini müşteri limiti ve rezervasyonun 10 dakikalık süresi sınırlar (`FrontendArchitecture.md` §6.2).
+- Müşterinin sipariş listesi için endpoint yok; sayfa, adresini kaydetmeyi önerir.
+
+### Sonraki adımlar
+- DOC-004, FE-006, TEST-006, TEST-007.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

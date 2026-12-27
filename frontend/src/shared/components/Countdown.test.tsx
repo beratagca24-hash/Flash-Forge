@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { serverClock } from '../api/serverClock';
 import { CountdownLine, CountdownPanel } from './Countdown';
 
 const NOW = Date.parse('2026-12-27T12:00:00Z');
@@ -12,7 +13,10 @@ function pass(milliseconds: number) {
 }
 
 beforeEach(() => vi.useFakeTimers({ now: NOW }));
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  serverClock.synchronize(new Date().toUTCString(), Date.now());
+});
 
 it('counts every second and stops at zero without a word about the result', () => {
   render(<CountdownPanel overLabel="Süre doldu" label="Bitmesine" until={at(2_400)} />);
@@ -60,6 +64,18 @@ it('follows a new time, also after it had stopped', () => {
   pass(1_000);
 
   expect(screen.getByRole('timer')).toHaveTextContent('Bitmesine 0 saat 0 dakika 59 saniye kaldı');
+});
+
+it('goes on when the next answer shows that the clock of the device had jumped ahead', () => {
+  render(<CountdownPanel overLabel="Süre doldu" label="Bitmesine" until={at(60_000)} />);
+  vi.setSystemTime(NOW + 24 * 3_600_000);
+  pass(1_000);
+  expect(screen.queryByRole('timer')).not.toBeInTheDocument();
+
+  act(() => serverClock.synchronize(new Date(NOW + 5_000).toUTCString(), Date.now()));
+  expect(screen.getByRole('timer')).toHaveTextContent('00 saat 00 dakika 55 saniye');
+  pass(1_000);
+  expect(screen.getByRole('timer')).toHaveTextContent('00 saat 00 dakika 54 saniye');
 });
 
 it('leaves out the seconds of more than a day in one line', () => {

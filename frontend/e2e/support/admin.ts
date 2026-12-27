@@ -84,6 +84,11 @@ export class AdminApi {
     return id;
   }
 
+  /** Decides the payments that follow (ApiSpecification.md §5). Set it back to SUCCEED afterwards. */
+  async setPaymentScenario(scenario: 'SUCCEED' | 'FAIL' | 'HOLD'): Promise<void> {
+    await this.client.send('PUT', '/admin/simulator/default-scenario', { body: { scenario } });
+  }
+
   async endCampaign(campaignId: string): Promise<void> {
     await this.client.send('POST', `/admin/campaigns/${campaignId}/end`);
   }

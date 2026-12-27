@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, type SubmitEvent, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type SubmitEvent, useEffect, useId, useRef, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
 
 import { describeError } from '../../../shared/api/errorMessage';
@@ -11,7 +11,7 @@ import { Skeleton } from '../../../shared/components/Skeleton';
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
 import { useCurrentUser } from '../api/currentUser';
 import { login } from '../api/session';
-import { destinationAfterLogin, RETURN_PARAM } from '../returnAddress';
+import { destinationAfterLogin, isReturnToOffer, RETURN_PARAM } from '../returnAddress';
 
 export function LoginPage() {
   useDocumentTitle('Giriş yap');
@@ -31,13 +31,33 @@ export function LoginPage() {
       <Navigate to={destinationAfterLogin(searchParams.get(RETURN_PARAM), user.role)} replace />
     );
   }
-  return <LoginCard>{isFormOpen ? <LoginForm /> : <FormSkeleton />}</LoginCard>;
+  return (
+    <LoginCard
+      reason={
+        isReturnToOffer(searchParams.get(RETURN_PARAM))
+          ? 'Rezervasyon için giriş yapın; sonra seçtiğiniz ürüne dönersiniz.'
+          : undefined
+      }
+    >
+      {isFormOpen ? <LoginForm /> : <FormSkeleton />}
+    </LoginCard>
+  );
 }
 
-function LoginCard({ children }: { children: ReactNode }) {
+function LoginCard({ reason, children }: { reason: string | undefined; children: ReactNode }) {
+  const reasonId = useId();
   return (
-    <section className="mx-auto max-w-md rounded-panel bg-surface p-6 shadow-card md:p-8">
+    <section
+      // The focus goes to the first field, past the reason: with this it is read all the same.
+      role={reason && 'group'}
+      aria-describedby={reason && reasonId}
+      className="mx-auto max-w-md rounded-panel bg-surface p-6 shadow-card md:p-8">
       <h1 className="text-title font-semibold tracking-tight">Giriş yap</h1>
+      {reason !== undefined && (
+        <p id={reasonId} className="mt-2 leading-normal text-content-muted">
+          {reason}
+        </p>
+      )}
       <div className="mt-6">{children}</div>
     </section>
   );

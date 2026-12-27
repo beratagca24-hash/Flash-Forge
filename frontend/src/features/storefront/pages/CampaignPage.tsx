@@ -9,6 +9,7 @@ import { QueryView } from '../../../shared/components/QueryView';
 import { Skeleton } from '../../../shared/components/Skeleton';
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
 import { isUuid } from '../../../shared/lib/uuid';
+import { useOfferActions } from '../../checkout/components/useOfferActions';
 import { type Campaign, campaignQuery } from '../api/campaigns';
 import { CampaignHeader } from '../components/CampaignHeader';
 import { CatalogGrid, CatalogSkeleton } from '../components/CatalogCard';
@@ -23,7 +24,12 @@ const PRICE_NOTES: Record<Campaign['effectiveStatus'], string> = {
 
 export function CampaignPage() {
   const { campaignId } = useParams();
-  return isUuid(campaignId) ? <CampaignDetails campaignId={campaignId} /> : <InvalidCampaignLink />;
+  // The key: what was entered or sent for one campaign must not go on in another.
+  return isUuid(campaignId) ? (
+    <CampaignDetails key={campaignId} campaignId={campaignId} />
+  ) : (
+    <InvalidCampaignLink />
+  );
 }
 
 function InvalidCampaignLink() {
@@ -59,10 +65,13 @@ function CampaignDetails({ campaignId }: { campaignId: string }) {
   );
 }
 
-function Offers({ campaign: { offers, effectiveStatus } }: { campaign: Campaign }) {
+function Offers({ campaign }: { campaign: Campaign }) {
+  const { offers, effectiveStatus } = campaign;
+  const { notice, actionFor } = useOfferActions(campaign);
   if (offers.length === 0) {
     return (
       <div className="mt-8 md:mt-12">
+        {notice}
         <MessagePanel
           title="Bu kampanyada gösterilecek ürün yok"
           headingLevel={2}
@@ -87,9 +96,15 @@ function Offers({ campaign: { offers, effectiveStatus } }: { campaign: Campaign 
         </h2>
         <p className="text-body text-content-muted">{PRICE_NOTES[effectiveStatus]}</p>
       </div>
+      {notice}
       <CatalogGrid>
         {offers.map((offer) => (
-          <OfferCard key={offer.productId} offer={offer} campaignStatus={effectiveStatus} />
+          <OfferCard
+            key={offer.productId}
+            offer={offer}
+            campaignStatus={effectiveStatus}
+            action={actionFor(offer)}
+          />
         ))}
       </CatalogGrid>
     </section>
@@ -116,7 +131,7 @@ function CampaignSkeleton() {
           <Skeleton className="h-6.25 w-52" />
           <Skeleton className="h-4.5 w-60" />
         </div>
-        <CatalogSkeleton cards={4} lines={2} />
+        <CatalogSkeleton cards={4} lines={3} />
       </div>
     </>
   );

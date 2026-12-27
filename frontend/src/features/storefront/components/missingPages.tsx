@@ -32,19 +32,21 @@ export function ProductNotFound() {
   );
 }
 
+const KINDS = { campaign: 'Kampanya', product: 'Ürün', reservation: 'Rezervasyon', order: 'Sipariş' };
+
 /** The address holds something that cannot be the ID of a record. */
-export function InvalidLink({ kind }: { kind: 'campaign' | 'product' }) {
-  const isCampaign = kind === 'campaign';
+export function InvalidLink({ kind }: { kind: keyof typeof KINDS }) {
+  const parent = kind === 'product' ? PRODUCTS : CAMPAIGNS;
   return (
     <>
-      <Breadcrumb parent={isCampaign ? CAMPAIGNS : PRODUCTS} />
+      <Breadcrumb parent={parent} />
       <MessagePanel
-        title={isCampaign ? 'Kampanya bağlantısı geçersiz' : 'Ürün bağlantısı geçersiz'}
+        title={`${KINDS[kind]} bağlantısı geçersiz`}
         headingLevel={1}
         icon={<LinkIcon className="size-6" />}
         actions={
-          <ButtonLink to={isCampaign ? CAMPAIGNS.to : PRODUCTS.to}>
-            {isCampaign ? 'Aktif kampanyalara göz at' : 'Ürünlere göz at'}
+          <ButtonLink to={parent.to}>
+            {kind === 'product' ? 'Ürünlere göz at' : 'Aktif kampanyalara göz at'}
           </ButtonLink>
         }
       >

@@ -24,6 +24,7 @@ interface Content {
 
 let backend: FakeBackend;
 const onSuccess = vi.fn();
+let leavePage: () => void;
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -36,22 +37,27 @@ afterEach(() => {
   backend.uninstall();
   vi.restoreAllMocks();
   vi.useRealTimers();
+  sessionStorage.clear();
   onSuccess.mockReset();
 });
 
-function renderRequest() {
+function renderRequest(remembered = false) {
   const queryClient = createQueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
-  const { result } = renderHook(
+  const { result, unmount } = renderHook(
     () =>
       useIdempotentRequest<Content, { id: string }>({
         request: (body) => ({ path: '/reservations', body }),
         onSuccess,
+        ...(remembered && {
+          remember: { name: 'test', restore: (content: unknown) => content as Content },
+        }),
       }),
     { wrapper },
   );
+  leavePage = unmount;
   return result;
 }
 
@@ -220,6 +226,45 @@ describe('useIdempotentRequest', () => {
     expect(new Set(keys()).size).toBe(1);
   });
 
+  it('says that the outcome is unknown when only the repetition was refused', async () => {
+    backend.once(ROUTE, lost);
+    backend.once(ROUTE, () => problem(403, 'ACCESS_DENIED'));
+    const request = renderRequest();
+    act(() => request.current.submit({ quantity: 1 }));
+    await settle();
+
+    expect(request.current.error).toMatchObject({ code: 'ACCESS_DENIED' });
+    expect(request.current.isOutcomeUnknown).toBe(true);
+  });
+
+  it('repeats what was submitted, also when the page asks for something else by now', async () => {
+    backend.once(ROUTE, lost);
+    backend.once(ROUTE, created);
+    const queryClient = createQueryClient();
+    const { result, rerender } = renderHook(
+      ({ campaignId }) =>
+        useIdempotentRequest<Content, { id: string }>({
+          request: (content) => ({ path: '/reservations', body: { campaignId, ...content } }),
+        }),
+      {
+        initialProps: { campaignId: 'b' },
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        ),
+      },
+    );
+    act(() => result.current.submit({ quantity: 1 }));
+    await pass(100);
+    rerender({ campaignId: 'a' });
+    await settle();
+
+    expect(backend.to(ROUTE).map(({ body }) => body)).toEqual([
+      '{"campaignId":"b","quantity":1}',
+      '{"campaignId":"b","quantity":1}',
+    ]);
+    expect(new Set(keys()).size).toBe(1);
+  });
+
   it('sends a double click once', async () => {
     const answer = deferred<Response>();
     backend.once(ROUTE, () => answer.promise);
@@ -251,4 +296,131 @@ describe('useIdempotentRequest', () => {
     expect(keys()).toHaveLength(1);
     expect(onSuccess).not.toHaveBeenCalled();
   });
+
+  it('starts a new action when the user submits the same content in another session', async () => {
+    backend.once(ROUTE, lost);
+    const request = renderRequest();
+    act(() => request.current.submit({ quantity: 1 }));
+    await pass(500);
+    startNewSession();
+    await settle();
+    expect(request.current.isPending).toBe(false);
+
+    backend.always(ROUTE, created);
+    act(() => request.current.submit({ quantity: 1 }));
+    await settle();
+
+    expect(request.current.isSuccess).toBe(true);
+    expect(onSuccess).toHaveBeenCalledOnce();
+    expect(keys()).toHaveLength(2);
+    expect(new Set(keys()).size).toBe(2);
+  });
+
+  it('logs the correlation ID of a reused key, which is a defect of this frontend', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    backend.once(ROUTE, () => problem(409, 'IDEMPOTENCY_KEY_REUSED'));
+    const request = renderRequest();
+    act(() => request.current.submit({ quantity: 1 }));
+    await settle();
+
+    expect(log).toHaveBeenCalledExactlyOnceWith('Idempotency-Key reused', 'corr-1');
+  });
+
+  it('does not run the handler of a page that the user has left', async () => {
+    const answer = deferred<Response>();
+    backend.once(ROUTE, () => answer.promise);
+    const request = renderRequest();
+    act(() => request.current.submit({ quantity: 1 }));
+    await pass(100);
+
+    leavePage();
+    answer.resolve(created());
+    await settle();
+
+    expect(onSuccess).not.toHaveBeenCalled();
+  });
+});
+
+describe('a remembered action', () => {
+  it.each([
+    ['nobody knows the outcome', lost],
+    ['the answer came after the user had left', created],
+  ])('is continued with its key on the next visit when %s', async (_when, answer) => {
+    const arrival = deferred<undefined>();
+    backend.always(ROUTE, async () => {
+      await arrival.promise;
+      return answer();
+    });
+    const first = renderRequest(true);
+    expect(first.current.restored).toBeUndefined();
+    act(() => first.current.submit({ quantity: 2 }));
+    await pass(100);
+    leavePage();
+    arrival.resolve(undefined);
+    await settle();
+    const sent = keys().length;
+
+    const second = renderRequest(true);
+    expect(second.current.restored).toEqual({ quantity: 2 });
+    expect(second.current.isOutcomeUnknown).toBe(true);
+    backend.always(ROUTE, created);
+    act(() => second.current.submit({ quantity: 2 }));
+    await settle();
+
+    expect(keys()).toHaveLength(sent + 1);
+    expect(new Set(keys()).size).toBe(1);
+    expect(onSuccess).toHaveBeenCalledOnce();
+    expect(renderRequest(true).current.restored).toBeUndefined();
+  });
+
+  it.each([
+    ['applied', created],
+    ['refused', () => problem(409, 'INSUFFICIENT_STOCK')],
+    ['stopped before it began', () => problem(403, 'ACCESS_DENIED')],
+  ])('is forgotten once it was %s', async (_how, answer) => {
+    backend.always(ROUTE, answer);
+    const request = renderRequest(true);
+    act(() => request.current.submit({ quantity: 2 }));
+    await settle();
+
+    expect(sessionStorage).toHaveLength(0);
+    expect(renderRequest(true).current.isOutcomeUnknown).toBe(false);
+  });
+
+  it('ends with the first submit; a refusal leaves nothing to continue', async () => {
+    backend.always(ROUTE, lost);
+    const first = renderRequest(true);
+    act(() => first.current.submit({ quantity: 2 }));
+    await settle();
+    leavePage();
+    const second = renderRequest(true);
+    expect(second.current.restored).toEqual({ quantity: 2 });
+
+    backend.always(ROUTE, () => problem(409, 'INSUFFICIENT_STOCK'));
+    act(() => second.current.submit({ quantity: 2 }));
+    await settle();
+    act(() => second.current.reset());
+    await settle();
+
+    expect(second.current.restored).toBeUndefined();
+    expect(second.current.isOutcomeUnknown).toBe(false);
+  });
+
+  it('is not continued after half an hour, when a reservation cannot exist any more', async () => {
+    backend.always(ROUTE, lost);
+    const request = renderRequest(true);
+    act(() => request.current.submit({ quantity: 2 }));
+    await settle();
+    await pass(30 * 60_000);
+
+    expect(renderRequest(true).current.restored).toBeUndefined();
+  });
+
+  it.each(['no JSON', 'null', '{"key":"x","content":{"quantity":2},"startedAt":0}'])(
+    'ignores the unusable record %s',
+    (record) => {
+      sessionStorage.setItem('flashforge:user:test', record);
+      expect(renderRequest(true).current.restored).toBeUndefined();
+    },
+  );
 });

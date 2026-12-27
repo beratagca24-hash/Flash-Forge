@@ -2,7 +2,7 @@
 
 **Doküman durumu:** Taslak / Planlama  
 **Sürüm:** 0.3  
-**Son güncelleme:** 27.12.2026 (FE-005: Admin ekranları, idempotent istek yardımcısı; önceki: FE-003)  
+**Son güncelleme:** 28.12.2026 (FE-004: rezervasyon ve sipariş; önceki: FE-005)  
 **Dokümantasyon dili:** Türkçe
 
 ## 1. Amaç
@@ -94,8 +94,8 @@ Sürüm aileleri 21.12.2026 tarihinde kontrol edilmiştir. Tam patch sürümleri
 ├── /products                 Ürün listesi (arama, sıralama)
 ├── /products/:productId      Ürün detay sayfası
 ├── /campaigns/:campaignId    Flash sale kampanya sayfası
-├── /checkout                 Rezervasyon/satın alma akışı
-├── /orders/:orderId          Sipariş sonucu ve durumu
+├── /reservations/:reservationId  Rezervasyon ve sipariş onayı (giriş gerekir)
+├── /orders/:orderId          Sipariş ve ödeme durumu (giriş gerekir)
 │
 └── /admin                    Admin Dashboard
     ├── /dashboard            Operasyon özeti
@@ -108,7 +108,7 @@ Sürüm aileleri 21.12.2026 tarihinde kontrol edilmiştir. Tam patch sürümleri
     └── /events               Outbox/event işlem geçmişi (replay: FE-006)
 ```
 
-Admin ekranları FE-005'te kodlandı (`documents/Design/AdminScreens.md`). `/checkout` ve `/orders/:orderId` FE-004'tedir.
+Admin ekranları FE-005'te kodlandı (`documents/Design/AdminScreens.md`). Rezervasyon ve sipariş FE-004'te kodlandı (`documents/Design/StorefrontScreens.md` §7 – §10): adet ve "Rezerve et" kampanya sayfasındadır, ayrı bir `/checkout` adresi yoktur. Müşterinin rezervasyon veya sipariş listesi veren endpoint olmadığı için iki kaydın adresi kalıcıdır.
 
 Route isimleri API ve ürün gereksinimleri netleşirken değiştirilebilir. Admin sayfalarının varlığı, her işlemin mutlaka MVP'de tamamlanacağı anlamına gelmez; `ProjectToDoList.md` kapsamı belirleyecektir.
 
@@ -139,6 +139,7 @@ frontend/
 │   │   │   ├── components/
 │   │   │   ├── hooks/
 │   │   │   └── api/
+│   │   ├── checkout/           # Rezervasyon formu, rezervasyon ve sipariş sayfaları
 │   │   └── admin/
 │   │       ├── pages/
 │   │       ├── components/
@@ -193,7 +194,7 @@ Mutation sonrasında ilgili query key'leri invalidate edilir. Admin dashboard'da
 
 Modal açık/kapalı durumu, seçili filtre, geçici form değerleri ve sekme seçimi gibi state React'in yerleşik state/context API'leriyle yönetilir.
 
-**Tarayıcı deposu:** `localStorage`'da yalnızca kolaylık bilgisi ve yalnızca `shared/lib/userStorage.ts` üzerinden tutulur; her şey kullanıcı değişince silinir (§6.1). Şu an tek kullanımı Admin'in son açtığı en fazla 10 kampanyanın kimliğidir (API taslakları listelemez). Kişisel veri, ad veya token yazılmaz; okunan değer UUID olarak doğrulanır.
+**Tarayıcı deposu:** `localStorage`'da yalnızca kolaylık bilgisi ve yalnızca `shared/lib/userStorage.ts` üzerinden tutulur; her şey kullanıcı değişince silinir (§6.1). Şu an tek kullanımı Admin'in son açtığı en fazla 10 kampanyanın kimliğidir (API taslakları listelemez). Kişisel veri, ad veya token yazılmaz; okunan değer UUID olarak doğrulanır. Aynı dosya `sessionStorage`'da yalnızca sonucu bilinmeyen rezervasyon isteğini tutar (§6.2).
 
 İlk sürümde Redux veya Zustand kullanılmaz. Global state ihtiyacı kanıtlanırsa ayrıca değerlendirilir.
 
@@ -212,9 +213,10 @@ Biçimler `documents/Design/DesignSystem.md` §3'tedir. Teknik kurallar:
 
 - **Para:** API tutarı ondalık string gönderir ve string kalır (`DecimalString`). `Intl.NumberFormat('tr-TR')` string'i doğrudan alır; tutar hiçbir yerde JavaScript sayısına çevrilmez. Girişte `1.299,90` yalnızca metin olarak `1299.90`'a çevrilir (`parseAmount`); `1299.90` belirsiz olduğu için reddedilir. İndirim yüzdesi `BigInt` ile tam hesaplanır ve aşağı yuvarlanır (`shared/lib/money.ts`).
 - **Tarih:** API UTC gönderir; `tr-TR` biçiminde ve kullanıcının saat diliminde gösterilir. `datetime-local` alanları kullanıcının diliminde okunur, API'ye ve adrese ISO anı gider.
-- **Kalan süre:** `startsAt` ve `endsAt` ile **sunucu saatinden** hesaplanır. İstemci saati yanlış olabilir; API istemcisi her yanıtın `Date` header'ıyla sunucu saatini tahmin eder (`shared/api/serverClock.ts`). Tahmin sunucudan ileri gitmez, bu yüzden sayaç erken bitmez.
+- **Kalan süre:** `startsAt`, `endsAt` ve `expiresAt` ile **sunucu saatinden** hesaplanır. İstemci saati yanlış olabilir; API istemcisi her yanıtın `Date` header'ıyla sunucu saatini tahmin eder (`shared/api/serverClock.ts`). Tahmin sunucudan ileri gitmez, bu yüzden sayaç erken bitmez. Cihaz saati ileri atlarsa sayaç, tahmini düzelten ilk yanıtla kaldığı yerden sürer.
 - **Durum:** `effectiveStatus` her zaman sunucudan gelir. Sayaç sıfıra inince veri yeniden istenir; yeni durum gelene kadar arayüz sürenin dolduğunu ve durumun güncellendiğini yazar, kendisi durum üretmez.
-- **Yenileme:** Kampanya sorguları yalnızca başlangıç ve bitiş anında yeniden istenir (durum değişene kadar 2 sn, hatadan sonra 15 sn arayla). Sürekli polling yoktur.
+- **Yenileme (rezervasyon):** Süre dolunca durum değişene kadar 2 sn, 30 sn sonra 15 sn arayla.
+- **Yenileme (kampanya):** Kampanya sorguları yalnızca başlangıç ve bitiş anında yeniden istenir (durum değişene kadar 2 sn, hatadan sonra 15 sn arayla). Sürekli polling yoktur.
 
 ### 5.5 Liste adresi
 
@@ -252,9 +254,21 @@ Arama, sıralama ve sayfa adreste tutulur (`/products?q=…&sort=unitPrice,desc&
 - **`409 IDEMPOTENCY_KEY_REUSED`:** Bu bir frontend hatasıdır. Kullanıcıya genel hata gösterilir ve correlation ID loglanır.
 - **Uygulama (`shared/hooks/useIdempotentRequest.ts`):** Üç istek de bu hook'u kullanır; anahtar başka yerde üretilmez.
   - `submit(içerik)` istek sürerken etkisizdir; çift tıklama tek eylemdir.
-  - Sonuç belirsizken (`isOutcomeUnknown`: ağ hatası, timeout, `5xx`) aynı içerik aynı anahtarla gider. Başka içerik, kesin ret (`4xx`; `401` ve `403` hariç) veya başarı sonrası yeni anahtar üretilir.
+  - Yol ve gövde eylem başlarken saklanır; her tekrar bunları gönderir. Sayfa bu arada başka bir kaydı gösterse de anahtar ile gövde ayrışmaz.
+  - Sonuç belirsizken (`isOutcomeUnknown`: ağ hatası, timeout, `5xx`) aynı içerik aynı anahtarla gider. Başka içerik, kesin ret (`4xx`) veya başarı sonrası yeni anahtar üretilir.
+  - `401` ve `403` yalnızca o isteği reddeder: aynı eylemin önceki isteği yanıtsız kaldıysa sonuç hâlâ belirsizdir ve hook anahtarı korur.
+  - **Sınır (`401`):** Oturum bittiğinde uygulama kullanıcı verisini, saklanan anahtarla birlikte siler (§6.1). "Yanıt kayboldu, sonra `401`" durumunda yeniden giriş yapan kullanıcı yeni bir anahtarla başlar; ilk istek uygulandıysa ikinci bir rezervasyon oluşabilir. Etkisi müşteri limiti ve rezervasyon süresiyle sınırlıdır.
   - `Idempotent-Replayed: true` başarıdır (`data.isReplayed`).
-  - Kullanıcı değişirse tekrar gönderilmez.
+  - Kullanıcı değişirse tekrar gönderilmez; yeni oturumda kullanıcının gönderdiği aynı içerik yeni bir eylemdir.
+  - Sayfadan ayrılan kullanıcının geç gelen yanıtı işlenmez: onu başka sayfadan çekip götürmez.
+  - `409 IDEMPOTENCY_KEY_REUSED` correlation ID ile konsola yazılır.
+- **Sayfadan ayrılıp dönme (rezervasyon):** Müşterinin rezervasyon listesi yoktur; yanıtı görülmeyen bir rezervasyon başka yoldan bulunamaz ve limitini tutar. Bu yüzden anahtar ve adet `sessionStorage`'da kullanıcı, kampanya ve ürün başına tutulur (`remember`); dönüşte form aynı eylemi "Yeniden dene" ile sürdürür.
+  - Sekmeye özeldir: iki sekmedeki iki tıklama iki ayrı eylemdir. Sayfa yenilenince kalır, sekme kapanınca gider.
+  - 30 dakika sonra geçersizdir (rezervasyonun en uzun süresi); başarı, kesin ret ve kullanıcı değişiminde silinir.
+  - Sipariş için gerekmez: `GET /reservations/{id}` siparişin oluşup oluşmadığını söyler ve sunucu ikinci siparişi reddeder.
+  - Saklanan eylem dönüşteki ilk gönderimle biter: kesin ret gelirse form normale döner ve sonraki gönderim yeni anahtar alır.
+- **Başarıdan sonra:** Rezervasyon formu, sonraki sayfa açılana kadar yeni gönderimi kabul etmez. Geri dönülünce form yenidir.
+- **Eski replay yanıtı:** `POST` yanıtından yalnızca kimlik kullanılır; durum her zaman `GET` ile okunur.
   - Arayüz sonucun bilinmediğini ve yeniden denemenin güvenli olduğunu yazar.
 - **Anahtarsız yazma istekleri** (`shared/hooks/useSingleMutation.ts`): Ürün, kampanya ve teklif istekleri otomatik tekrarlanmaz. Sonuç belirsizse mesaj, yeniden göndermenin etkisini söyler. API kampanya oluşturmada anahtar almadığı için ikinci bir taslak oluşabilir.
 - **Sipariş yanıtı kaybolursa:** `GET /reservations/{id}` çağrısının döndürdüğü `orderId` alanından sipariş bulunur.
@@ -263,10 +277,10 @@ Arama, sıralama ve sayfa adreste tutulur (`/products?q=…&sort=unitPrice,desc&
 
 | `paymentStatus` | Kullanıcı mesajı | Davranış |
 |---|---|---|
-| `PENDING` | "Ödeme işleniyor" | Sınırlı polling (ör. 2 sn, artan aralıkla) |
-| `UNKNOWN` | "Ödeme doğrulanıyor; bu işlem birkaç dakika sürebilir" | Daha seyrek polling (ör. 15 sn); kullanıcı sayfadan ayrılabilir |
+| `PENDING` | "Ödeme işleniyor" | Sınırlı polling: 2, 5, 10 sn; 3 dakika sonra durur ve "Yenile" butonu çıkar |
+| `UNKNOWN` | "Ödeme doğrulanıyor; bu işlem birkaç dakika sürebilir" | 15 sn'de bir polling ve "Yenile"; kullanıcı sayfadan ayrılabilir |
 | `SUCCEEDED` | "Sipariş onaylandı" | Polling durur |
-| `FAILED` / `VOIDED` | "Ödeme tamamlanamadı, ücret alınmadı" | Polling durur; "Yeni rezervasyon" aksiyonu |
+| `FAILED` / `VOIDED` | "Ödeme tamamlanamadı, ücret alınmadı" | Polling durur; "Kampanyaya dön" aksiyonu |
 
 Admin ödeme listesi `VOIDED` ile `FAILED` durumlarını ayrı gösterir. Overdue kayıtlar (deadline'ı geçmiş `UNKNOWN`) uyarı rengi ve metinle işaretlenir.
 
@@ -329,7 +343,7 @@ Kullanıcıya teknik stack trace gösterilmez. Admin tarafında gerekli hata ayr
 |---|---|---|
 | Arayüz dili | Türkçe; tek dil, çoklu dil altyapısı yok | ACCEPTED (27.12.2026, proje sahibinin genel onayıyla) |
 | Authentication | Session cookie + CSRF header, aynı origin (§6.1, ADR-012) | ACCEPTED |
-| Idempotency anahtarı | Eylem başına bir UUID; tekrarlarda aynı anahtar (§6.2) | PROPOSED; FE-005'te uygulandı |
+| Idempotency anahtarı | Eylem başına bir UUID; tekrarlarda aynı anahtar (§6.2) | PROPOSED; FE-004 ve FE-005'te uygulandı |
 | API tip üretimi | İlk aşamada typed API client; OpenAPI sonrası yeniden değerlendirme | PENDING |
 | Gelişmiş tablo bileşeni | Gereksinim oluşursa TanStack Table | DEFERRED |
 | Gerçek zamanlı Admin verisi | İlk aşamada kontrollü polling | ACCEPTED for MVP |

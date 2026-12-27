@@ -18,7 +18,7 @@ export interface Capture {
 }
 
 /** Returns the function that defines a test, which takes one screenshot per viewport. */
-export function captureInto(area: 'storefront' | 'admin') {
+export function captureInto(area: 'storefront' | 'admin' | 'checkout' | 'operations') {
   return (screen: string, state: string, describeCapture: () => Capture) => {
     test(`${screen}: ${state}`, async ({ page }) => {
       const { path, ready, prepare, act } = describeCapture();
@@ -72,4 +72,19 @@ export function answerRequest(
         Object.entries(query).every(([name, value]) => searchParams.get(name) === value),
       answer,
     );
+}
+
+/** Lets jumpAhead move the clock of the browser; part of "prepare". */
+export async function installClock(page: Page) {
+  await page.clock.install();
+  let isSilent = false;
+  page.on('framenavigated', () => (isSilent = false));
+  await page.exposeFunction('silenceServer', () => (isSilent = true));
+  await page.route('**/api/v1/**', (route) => (isSilent ? undefined : route.fallback()));
+}
+
+/** Until the next page load the server is silent, because any answer would put the clock right. */
+export async function jumpAhead(page: Page, milliseconds: number) {
+  await page.evaluate('silenceServer()');
+  await page.clock.fastForward(milliseconds);
 }

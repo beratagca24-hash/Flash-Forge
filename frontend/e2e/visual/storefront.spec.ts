@@ -9,6 +9,8 @@ import {
   type Capture,
   captureInto,
   heading,
+  installClock,
+  jumpAhead,
   NO_ANSWER,
   problem,
   text,
@@ -155,12 +157,9 @@ test.describe('with demo data', () => {
   const timeOver = (path: string, passed: number, notice: string) => ({
     path,
     ready: offers,
-    prepare: (page: Page) => page.clock.install(),
+    prepare: installClock,
     act: async (page: Page) => {
-      await page.route('**/api/v1/campaigns/*', NO_ANSWER);
-      await page.clock.fastForward(passed);
-      await page.getByText(notice).waitFor();
-      await page.unroute('**/api/v1/campaigns/*');
+      await jumpAhead(page, passed);
       return page.getByText(notice);
     },
   });

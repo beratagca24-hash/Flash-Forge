@@ -1,8 +1,8 @@
 # FlashForge — Storefront Ekranları
 
 **Durum:** ACCEPTED (27.12.2026, proje sahibinin genel onayıyla)
-**Son güncelleme:** 27.12.2026 (FE-003)
-**Kurallar:** `DesignSystem.md`. Rezervasyon ve ödeme bu belgede yoktur (FE-004).
+**Son güncelleme:** 28.12.2026 (FE-004: rezervasyon ve sipariş, §7 – §10; önceki: FE-003)
+**Kurallar:** `DesignSystem.md`.
 
 ## 1. Bilgi mimarisi
 
@@ -12,8 +12,10 @@
 | `/campaigns/:campaignId` | Kampanya detayı | (Kampanyalar seçili) | `GET /campaigns/{id}` |
 | `/products` | Ürünler | Ürünler | `GET /products` |
 | `/products/:productId` | Ürün detayı | (Ürünler seçili) | `GET /products/{id}` |
+| `/reservations/:reservationId` | Rezervasyon (giriş gerekir) | — | `GET /reservations/{id}`, ürün adı için `GET /products/{id}`; `POST /orders` |
+| `/orders/:orderId` | Sipariş ve ödeme durumu (giriş gerekir) | — | `GET /orders/{id}`, `GET /products/{id}` |
 
-**Ana akış:** Ana sayfa → kampanya → (FE-004: rezervasyon). **Yan akış:** Ürünler → arama/sıralama → ürün detayı.
+**Ana akış:** Ana sayfa → kampanya → adet → rezervasyon → siparişi onayla → sipariş ve ödeme durumu. **Yan akış:** Ürünler → arama/sıralama → ürün detayı.
 
 **Kabuk:** Üst barda marka, iki menü öğesi, hesap (Giriş yap / ad + Çıkış yap). 768 ve 1280'de tek satır; 360'ta marka ile hesap birinci, menü ikinci satırda; klavye sırası her genişlikte görünen sıradır. Kullanıcı adı 360'ta yalnızca ekran okuyucuya verilir. Oturum bilgisi alınamazsa hesabın yerinde uyarı ikonlu "Oturumu yenile" butonu durur (1280'de yanında "Oturum bilgisi alınamadı."); üst bar yükselmez. Alt bilgide marka, tek cümle açıklama ve aynı iki bağlantı.
 
@@ -48,7 +50,7 @@
 
 - **Panel:** içerik yolu üstünde; rozet, ad (h1), başlangıç ve bitiş tarihi, sağda geri sayım.
 - **Ürünler:** "Kampanya ürünleri" (h2) + sayı; katalog kartı: karo, indirim rozeti, ad, fiyat, normal fiyat, "Müşteri başına en fazla N adet" (`null` ise "Müşteri başına sınır yok"; bitmiş kampanyada gösterilmez).
-- **Rezervasyon için yer (FE-004):** kartın altındaki `action` alanı, tam genişlikte. Bugün boştur; pasif buton veya "yakında" metni yoktur.
+- **Rezervasyon:** kartın altındaki `action` alanı, tam genişlikte (§7).
 - **Durum değişimi:** sayaç sıfıra inince yerini "Kampanya süresi doldu, durum güncelleniyor…" (başlangıçta "Başlangıç zamanı geldi, …") alır ve veri yeniden istenir; yeni durum ekran okuyucuya bir kez bildirilir.
 
 | | 360 | 768 | 1280 |
@@ -102,3 +104,86 @@
 | `shell` | `login`, `login-check`, `login-missing`, `login-failed`, `admin-check`, `session-error`, `signed-in`, `not-found` |
 
 Tarayıcı bir yanıtı yalnızca hata ve yoğunluk için taklit eder (`error`, `busy`, `next-page-busy`, `stale`, `session-error`). Yükleme durumlarında isteği yalnızca bekletir (`loading`, `next-page`, `previous-page`, `search-next-page`, `new-search`, `login-check`, `admin-check`, `time-over`, `start-reached`; son ikisi tarayıcı saatini de ileri alır). Diğer her şey gerçek backend'den gelir. `login-failed` uydurma bir e-posta ve parola kullanır.
+
+## 7. Kampanyada rezervasyon (`/campaigns/:campaignId` kartları)
+
+**Göz sırası:** 1) kampanya fiyatı, 2) adet, 3) "Rezerve et".
+
+| Kim | Kartta | Listenin üstünde |
+|---|---|---|
+| Ziyaretçi | "Giriş yap ve rezerve et" (`secondary`). Giriş sayfası nedenini yazar ("Rezervasyon için giriş yapın; sonra seçtiğiniz ürüne dönersiniz."). Girişten sonra aynı kampanyaya döner, odak seçtiği ürünün butonundadır | — |
+| Müşteri | "Adet" (− sayı +) ve "Rezerve et" (`primary`) | — |
+| Yönetici | Kontrol yok | "Bu hesapla rezervasyon yapılamaz. …" |
+| Oturum bilgisi yok (hata) | Kontrol yok | Nedeni ve "Oturumu yenile"nin yeri |
+
+- **Ne zaman:** Yalnızca `effectiveStatus = ACTIVE` iken. Stok sayısı gösterilmez; API vermez.
+- **Adet:** 1 ile `min(5, maxQuantityPerCustomer)` arası; elle de yazılabilir. Sınır 1 ise alan yerine düz "1" durur. Hatalı değer alanda gösterilir ("1 ile 4 arasında bir tam sayı girin."), istek gitmez. Müşteri sınırı yoksa veya 5'ten büyükse kart "Tek seferde en fazla 5 adet" de yazar.
+- **Hizalama:** `sm`'den itibaren aynı satırdaki kartların fiyat ve kontrolleri aynı çizgidedir; bir karttaki mesaj ötekilerin düzenini bozmaz.
+- **Mesajlar:** Kart dardır; en fazla iki kısa cümle. İlki (neden) kalın, ikincisi (öneri) normaldir. Beklenmeyen hatada kodlar butonun altındaki kapalı "Hata ayrıntıları" bölümündedir.
+- **Gönderilirken:** "Rezerve ediliyor…", adet kilitli (`canvas` zemin); rezervasyon sayfası açılana kadar böyle kalır. Tekrar sırasında durum satırı butonun üstündedir.
+- **Sonuç bilinmiyor** (ağ, zaman aşımı, `5xx`): "Sunucuya ulaşılamadı. Yeniden denemek güvenlidir; ikinci bir rezervasyon oluşmaz." Buton "Yeniden dene" olur, adet kilitli kalır. Sayfadan ayrılıp dönen kullanıcı aynı durumu bulur ("2 adetlik önceki isteğinizin sonucu alınamadı. …").
+- **Başarı:** Rezervasyon sayfasına gidilir.
+
+| Ret | Yer | Sonraki adım |
+|---|---|---|
+| `CUSTOMER_LIMIT_EXCEEDED`, `INSUFFICIENT_STOCK` | Kartta | "Bu adetle müşteri sınırı aşılıyor. …", "Stokta 2 adet yok. Daha az adetle yeniden deneyin."; adet 1 ise "Müşteri sınırına ulaştınız. …", "Ürün şu anda tükendi. Biraz sonra yeniden bakabilirsiniz." |
+| `VALIDATION_FAILED`, `ACCESS_DENIED`, `IDEMPOTENCY_KEY_REUSED`, beklenmeyen | Kartta; beklenmeyende "Hata ayrıntıları" | Adedi kontrol, müşteri hesabı, yeniden deneme |
+| `CAMPAIGN_NOT_ACTIVE`, `PRODUCT_NOT_IN_CAMPAIGN`, `PRODUCT_NOT_FOUND` | Listenin üstünde, odak orada: kart kaybolabilir. Kampanya yeniden yüklenir | Aktif kampanyalar veya diğer ürünler |
+| `CAMPAIGN_NOT_FOUND` | Sayfa "Kampanya bulunamadı"ya döner | Aktif kampanyalar |
+| `401` | Giriş sayfası | Girişten sonra aynı ürüne dönüş |
+
+## 8. Rezervasyon (`/reservations/:reservationId`)
+
+**Göz sırası:** 1) kalan süre, 2) toplam ve "Siparişi onayla", 3) ürün.
+
+| Durum | Panel | Başlık | Eylem |
+|---|---|---|---|
+| `ACTIVE` | Koyu, geri sayım (dakika, saniye; "Onay için kalan süre") | "Ürün sizin için ayrıldı" | "Siparişi onayla"; özet kartının altında "Kampanyaya dön" bağlantısı |
+| `ACTIVE`, son dakika | Aynı; metin "Son bir dakika. …", ekran okuyucuya bir kez bildirilir | Aynı | Aynı |
+| `ACTIVE`, süre sunucu saatine göre doldu | Koyu, sayaçsız; "Rezervasyonun son durumu alınıyor…" | "Onay süresi bitti" | Yok; yoldaki istek beklenir |
+| `EXPIRED` | Açık | "Rezervasyonun süresi doldu" | "Kampanyaya dön" |
+| `PAYMENT_PENDING` | Açık | "Bu rezervasyon siparişe dönüştü" | "Siparişi görüntüle" |
+| `CONFIRMED` | Açık | "Sipariş onaylandı" | "Siparişi görüntüle" |
+| `RELEASED` | Açık | "Ödeme tamamlanamadı, ücret alınmadı" | "Kampanyaya dön", "Siparişi görüntüle" |
+
+- **Ürün kartı:** karo, ad, "2 adet × ₺449,90", tutar. API yalnızca ürün kimliğini verir; ad ayrıca yüklenir, yüklenemezse satır adsız kalır ve onay yine çalışır.
+- **Özet kartı:** toplam (rezervasyon fiyatından tam hesaplanır), buton, ödemenin simülasyon olduğu (kart formu yoktur) ve adresle geri dönülebileceği notu.
+- **Onay sonrası:** sipariş sayfası, geçmişte rezervasyonun yerini alır; geri tuşu kampanyaya götürür. Yanıt kaybolur veya başka sekme daha hızlı olursa `orderId` ile yine siparişe gidilir.
+- **Retler:** `RESERVATION_EXPIRED`, `RESERVATION_NOT_ACTIVE` özet kartında; rezervasyon yeniden okunur ve sayfa güncel durumu gösterir. `RESERVATION_NOT_FOUND`: "Rezervasyon bulunamadı".
+- **Süre dolunca** rezervasyon 2 sn, 30 sn sonra 15 sn arayla yeniden istenir.
+- Kaybolan butonun odağı başlığa geçer.
+- **İçerik yolu (rezervasyon ve sipariş):** Kaydın adı yalnızca kayıt yüklenince yazılır; yüklenirken, bulunamayınca ve bağlantı geçersizken yalnızca "Kampanyalar" vardır.
+
+## 9. Sipariş (`/orders/:orderId`)
+
+**Göz sırası:** 1) ödeme durumu (h1), 2) sipariş numarası ve toplam, 3) ürün.
+
+| `paymentStatus` | Başlık | Kontrol | Eylem |
+|---|---|---|---|
+| `PENDING` | "Ödeme işleniyor" | 2, 5, sonra 10 sn arayla, en fazla 3 dakika | Süre dolunca "Yenile" |
+| `UNKNOWN` | "Ödeme doğrulanıyor" | 15 sn arayla | "Yenile" |
+| `SUCCEEDED` | "Sipariş onaylandı" | Durur | "Aktif kampanyalara göz at" |
+| `FAILED`, `VOIDED` | "Ödeme tamamlanamadı, ücret alınmadı" | Durur | "Kampanyaya dön" |
+
+- Panel hep açıktır (geri sayım yoktur). İkon yalnızca başarıda mordur, diğer durumlarda nötrdür. Durum değişimi ekran okuyucuya bildirilir ve sekme başlığında görünür.
+- Gizli sekme sormaz; dönünce hemen sorar. Kontrol başarısız olursa sipariş ekranda kalır, üstünde uyarı satırı ("Yeniden dene") çıkar ve paneldeki "Yenile" gizlenir; kontrol 15 sn arayla sürer.
+- Özet kartında sipariş numarası, ödeme durumu (simülasyon), API'nin `totalAmount` değeri ve "bu sayfanın adresini kaydedin" notu vardır: sipariş listesi veren bir endpoint yoktur. Ödeme tamamlanamadıysa not gösterilmez.
+- `404 ORDER_NOT_FOUND` olmayan ve başkasına ait sipariş için aynıdır: "Sipariş bulunamadı" + siparişi veren hesapla giriş önerisi.
+
+**Rezervasyon ve sipariş yerleşimi:**
+
+| 360 | 768 | 1280 |
+|---|---|---|
+| Alt alta: durum paneli, özet, ürün (`ACTIVE` rezervasyon; DOM sırası da böyledir, "Siparişi onayla" ilk ekranda kalır). Diğer durumlarda ve siparişte: durum paneli, ürün, özet | Panelde metin ve sayaç yan yana; altında ürün ve 288 px özet | Aynı; özet 352 px |
+
+## 10. Satın alma kataloğu
+
+`npx playwright test --project=visual checkout` her satırı üç genişlikte `frontend/screenshots/checkout/` altına kaydeder.
+
+| Ekran | Durumlar |
+|---|---|
+| `offers` | `customer`, `anonymous`, `admin`, `session-error`, `login-return`, `invalid`, `focus`, `sending`, `busy`, `unknown`, `come-back`, `limit`, `sold-out`, `unexpected`, `campaign-over` |
+| `reservation` | `active`, `focus`, `last-minute`, `time-over`, `sending`, `busy`, `unknown`, `refused`, `expired`, `ordered`, `confirmed`, `released`, `without-product`, `not-found`, `invalid`, `loading`, `error` |
+| `order` | `pending`, `still-pending`, `unknown`, `succeeded`, `failed`, `voided`, `stale`, `not-found`, `invalid`, `loading`, `busy`, `error` |
+
+Gerçek backend'den gelenler: müşteri sınırı, tükenen stok, aktif, siparişe dönüşmüş, onaylanmış ve serbest bırakılmış rezervasyon, `SUCCEEDED`, `FAILED`, `UNKNOWN` siparişler. Taklit edilenler: yükleme, yoğunluk, hata ve kopan bağlantı; bir alanı değiştirilen gerçek yanıtlar (`expired`, `voided`, `pending`, `still-pending`, `campaign-over`); `last-minute`, `time-over` ve `still-pending` tarayıcı saatini ileri alır.

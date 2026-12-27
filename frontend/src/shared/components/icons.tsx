@@ -66,6 +66,7 @@ export const BoxIcon = icon(
   <path d="M12 3.5 4.5 7.5v9l7.5 4 7.5-4v-9L12 3.5Zm-7.5 4 7.5 4 7.5-4m-7.5 4v9" />,
 );
 export const PlusIcon = icon(<path d="M12 5.5v13M5.5 12h13" />);
+export const MinusIcon = icon(<path d="M5.5 12h13" />);
 export const CheckIcon = icon(<path d="m5.5 12.5 4.5 4.5 9-10" />);
 export const CrossIcon = icon(<path d="m7 7 10 10M17 7 7 17" />);
 export const BanIcon = icon(

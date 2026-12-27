@@ -12,9 +12,12 @@ import { OrdersPage } from '../features/admin/pages/OrdersPage';
 import { PaymentsPage } from '../features/admin/pages/PaymentsPage';
 import { AllProductsPage, ProductsOnSalePage } from '../features/admin/pages/ProductListPages';
 import { ReservationsPage } from '../features/admin/pages/ReservationsPage';
+import { RequireLogin } from '../features/auth/components/RequireLogin';
 import { RequireRole } from '../features/auth/components/RequireRole';
 import { LoginPage } from '../features/auth/pages/LoginPage';
 import { ADMIN_HOME } from '../features/auth/returnAddress';
+import { OrderPage } from '../features/checkout/pages/OrderPage';
+import { ReservationPage } from '../features/checkout/pages/ReservationPage';
 import { CampaignPage } from '../features/storefront/pages/CampaignPage';
 import { HomePage } from '../features/storefront/pages/HomePage';
 import { ProductPage } from '../features/storefront/pages/ProductPage';
@@ -43,6 +46,13 @@ export const routes: RouteObject[] = [
           { path: 'campaigns/:campaignId', element: <CampaignPage /> },
           { path: 'products', element: <ProductsPage /> },
           { path: 'products/:productId', element: <ProductPage /> },
+          {
+            element: <RequireLogin />,
+            children: [
+              { path: 'reservations/:reservationId', element: <ReservationPage /> },
+              { path: 'orders/:orderId', element: <OrderPage /> },
+            ],
+          },
           { path: 'login', element: <LoginPage /> },
           { path: '*', element: <NotFoundPage homeTo="/" /> },
         ],

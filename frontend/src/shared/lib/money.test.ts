@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import type { DecimalString } from '../api/types';
-import { compareAmounts, discountPercent, formatAmount, formatMoney, parseAmount } from './money';
+import {
+  compareAmounts,
+  discountPercent,
+  formatAmount,
+  formatMoney,
+  parseAmount,
+  totalAmount,
+} from './money';
 
 describe('formatMoney', () => {
   it.each<[DecimalString, string, string]>([
@@ -90,5 +97,22 @@ describe('compareAmounts', () => {
     ['9999999999.99', '9999999999.98', 1],
   ])('compares %s with %s', (a, b, expected) => {
     expect(compareAmounts(a, b)).toBe(expected);
+  });
+});
+
+describe('totalAmount', () => {
+  it.each<[[DecimalString, number][], DecimalString]>([
+    // 899.9 * 3 is 2699.7000000000003 with JavaScript numbers.
+    [[['899.90', 3]], '2699.70'],
+    [[['0.05', 1]], '0.05'],
+    [[['0.10', 5]], '0.50'],
+    [[['5', 2]], '10'],
+    [[['0.1', 1], ['0.25', 2]], '0.60'],
+    [[['12345678901234567.89', 5]], '61728394506172839.45'],
+    [[], '0'],
+  ])('adds %j up to %s', (lines, expected) => {
+    expect(totalAmount(lines.map(([unitPrice, quantity]) => ({ unitPrice, quantity })))).toBe(
+      expected,
+    );
   });
 });

@@ -338,8 +338,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 - [x] **FE-003 — Storefront layout ve ürün/kampanya ekranlarını geliştir**
   - Priority: P1 | Status: DONE (27.12.2026): `/`, `/campaigns/:campaignId`, `/products`, `/products/:productId`; yalnızca public endpoint'ler; her ekranda loading, empty, error (`code` + `correlationId`) ve `503` için `Retry-After`'a uyan tekrar. 375 frontend testi, `typecheck`, `lint`, `build` exit 0; gerçek backend'e karşı 51 durum × 360/768/1280 ekran görüntüsü; bağımsız görsel QA 3. turda geçti (4,90/5; `ProjectLog.md` 27.12.2026) | Dependencies: FE-002, CAT-002, CAM-002, CAM-004
   - Kabul kriterleri: Responsive ürün ve kampanya sayfaları; loading, empty ve error durumları.
-- [ ] **FE-004 — Rezervasyon ve checkout akışını geliştir**
-  - Priority: P0 | Status: TODO | Dependencies: FE-003, FE-007, RES-001, RES-002, ORD-001, ORD-002, SEC-003
+- [x] **FE-004 — Rezervasyon ve checkout akışını geliştir**
+  - Priority: P0 | Status: DONE (28.12.2026): kampanyadan rezervasyon, sipariş ve ödeme durumu; eylem başına bir `Idempotency-Key`, sınırlı tekrar, `UNKNOWN` / `VOIDED` mesajları. Bağımsız inceleme (8 bulgu) ve görsel QA (geçti, 4,46; 16 bulgu) sonrası bulguların hepsi düzeltildi; 613 frontend testi, `typecheck`, `lint`, `build` exit 0 (`ProjectLog.md` 28.12.2026) | Dependencies: FE-003, FE-007, RES-001, RES-002, ORD-001, ORD-002, SEC-003
   - Kabul kriterleri: Uçtan uca akış; tekrar denemelerde aynı `Idempotency-Key`; `503` sonrası tekrar; `UNKNOWN` / `VOIDED` mesajları (`FrontendArchitecture.md` §6).
 - [x] **FE-005 — Admin layout ve temel tabloları geliştir**
   - Priority: P1 | Status: DONE (28.12.2026): genel bakış, yedi liste (filtre, sıralama, sayfalama adreste), ürün, stok ve kampanya yazma işlemleri. `eac56ad` + QA düzeltmeleri; 509 frontend testi, `typecheck`, `lint`, `build` exit 0; görsel QA geçti (4,22–4,56), 26 bulgunun hepsi ele alındı (`ProjectLog.md` 28.12.2026) | Dependencies: FE-002, FE-007, SEC-002, OPS-001

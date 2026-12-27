@@ -17,11 +17,17 @@ export function useRemainingTime(instant: string): number {
       }
     }
     function tick() {
+      window.clearTimeout(timer);
       setNow(serverClock.now());
       scheduleNext();
     }
     scheduleNext();
-    return () => window.clearTimeout(timer);
+    // Also after zero: a clock that was ahead by mistake is put right by the next answer.
+    const unsubscribe = serverClock.subscribe(tick);
+    return () => {
+      unsubscribe();
+      window.clearTimeout(timer);
+    };
   }, [target]);
 
   return Math.max(0, target - now);

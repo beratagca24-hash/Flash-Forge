@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { PersonIcon } from '../../../shared/components/icons';
+import { MAX_QUANTITY } from '../../checkout/api/checkout';
 import type { Campaign, CampaignOffer } from '../api/campaigns';
 import { CatalogCard } from './CatalogCard';
 import { discountBadge, EndedOfferPrice, OfferPrice } from './offerPrice';
@@ -27,12 +28,18 @@ export function OfferCard({ offer, campaignStatus, action }: OfferCardProps) {
       ) : (
         <>
           <OfferPrice offer={offer} />
-          <p className="mt-2.5 flex items-center gap-1.5 text-body-sm text-content-muted">
-            <PersonIcon className="size-4" />
-            {maxQuantityPerCustomer === null
-              ? 'Müşteri başına sınır yok'
-              : `Müşteri başına en fazla ${maxQuantityPerCustomer} adet`}
-          </p>
+          {/* In the grid always two lines high, so that the prices of a row stay level. */}
+          <div className="mt-2.5 text-body-sm text-content-muted sm:min-h-8.5">
+            <p className="flex items-center gap-1.5">
+              <PersonIcon className="size-4" />
+              {maxQuantityPerCustomer === null
+                ? 'Müşteri başına sınır yok'
+                : `Müşteri başına en fazla ${maxQuantityPerCustomer} adet`}
+            </p>
+            {(maxQuantityPerCustomer ?? Infinity) > MAX_QUANTITY && (
+              <p className="mt-0.5 pl-5.5">Tek seferde en fazla {MAX_QUANTITY} adet</p>
+            )}
+          </div>
         </>
       )}
     </CatalogCard>

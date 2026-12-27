@@ -40,6 +40,18 @@ export function formatAmount(amount: DecimalString): string {
   return new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2 }).format(amount);
 }
 
+/** The exact sum of price times quantity. The quantity is a whole number. */
+export function totalAmount(lines: { unitPrice: DecimalString; quantity: number }[]): DecimalString {
+  const scale = Math.max(0, ...lines.map(({ unitPrice }) => fractionDigits(unitPrice)));
+  const total = lines.reduce(
+    (sum, { unitPrice, quantity }) => sum + toUnits(unitPrice, scale) * BigInt(quantity),
+    0n,
+  );
+  const digits = String(total).padStart(scale + 1, '0');
+  const whole = digits.slice(0, digits.length - scale);
+  return (scale === 0 ? whole : `${whole}.${digits.slice(-scale)}`) as DecimalString;
+}
+
 /** Negative, zero or positive, as a sort function returns it. */
 export function compareAmounts(a: DecimalString, b: DecimalString): number {
   const scale = Math.max(fractionDigits(a), fractionDigits(b));
