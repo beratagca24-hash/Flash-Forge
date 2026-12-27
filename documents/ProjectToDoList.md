@@ -394,8 +394,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 - [ ] **DOC-003 — Benchmark ve test raporunu hazırla**
   - Priority: P1 | Status: TODO | Dependencies: TEST-008, TEST-009
   - Kabul kriterleri: Ortam, commit SHA, senaryo, sonuçlar ve sınırlamalar yazılmış.
-- [ ] **DOC-004 — Demo senaryosu ve sunum akışını hazırla**
-  - Priority: P1 | Status: TODO | Dependencies: DOC-001, DOC-003
+- [x] **DOC-004 — Demo senaryosu ve sunum akışını hazırla**
+  - Priority: P1 | Status: DONE (28.12.2026): `demo/demo.sh` (normal akış, aşırı talep, belirsiz ödeme, veritabanı kesintisi) ve `DemoScenario.md`; dört tam koşu, her birinde 68/68 kontrol (`ProjectLog.md` 28.12.2026) | Dependencies: DOC-001, DOC-003
   - Kabul kriterleri: Normal akış, overselling deneyi ve recovery demosu tekrarlanabilir.
 
 ## 13. İleri aşama / opsiyonel işler

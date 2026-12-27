@@ -1,0 +1,38 @@
+# Demo stack (DOC-004): tests/e2e/compose.e2e.yaml plus this file, under its own project name and image tag.
+# Start it with demo/demo.sh. Relative paths start at tests/e2e, the directory of the first Compose file.
+name: flashforge-demo
+
+services:
+  postgres:
+    # The database is in memory (tmpfs) and would be lost if the container stopped. The outage scene therefore stops
+    # only the PostgreSQL process: this loop starts it again as soon as /tmp/outage is gone. "$0" and "$@" are the
+    # command of compose.e2e.yaml.
+    entrypoint:
+      - bash
+      - -c
+      - |
+        trap 'exit 0' TERM INT
+        while true; do
+          if [[ ! -e /tmp/outage ]]; then docker-entrypoint.sh "$$0" "$$@" & wait "$$!"; fi
+          sleep 0.2
+        done
+
+  app:
+    image: flashforge-demo:local
+    environment:
+      # Unlike the browser tests, the demo shows the reconciliation worker. The times are shorter than the defaults
+      # (deadline 15m, first check 30s), so that a payment without an answer is voided during the presentation.
+      FLASHFORGE_PAYMENT_RECONCILIATION_ENABLED: "true"
+      FLASHFORGE_PAYMENT_RECONCILIATION_DEADLINE: 40s
+      FLASHFORGE_PAYMENT_RECONCILIATION_INITIALDELAY: 20s
+
+  # Load of the overselling scene; started with `docker compose run`.
+  k6:
+    profiles: ["k6"]
+    image: grafana/k6:2.4.0
+    volumes:
+      - ../performance/k6:/benchmark:ro
+      - ../../demo/k6:/demo:ro
+    environment:
+      BASE_URL: http://app:8080
+      K6_NO_USAGE_REPORT: "true"

@@ -1504,6 +1504,27 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-28 — DOC-004: demo senaryosu ve sunum akışı
+
+### Görevler
+- `DOC-004` — Status: TODO → DONE
+  - Yapılan: `demo/demo.sh` ve sahneleri; ayrı Compose projesi (`flashforge-demo`, `127.0.0.1:18083`), veritabanı bellekte, parolalar her kurulumda rastgele. Sunum rehberi `documents/DemoScenario.md`.
+  - Sahneler: normal akış (arayüz ve API), 300 müşteri ile 25 stokluk aşırı talep, sonucu belirsiz ödeme ve mutabakat, veritabanı kesintisi. Her sahne sonunda PASS/FAIL tablosu basar; kontrol başarısızsa komut hata koduyla biter.
+  - Doğrulama: `bash demo/demo.sh all` dört kez baştan sona koşuldu; her koşuda 68/68 kontrol, çıkış kodu 0. Aşırı talepte 25 `201` ve 275 `409 INSUFFICIENT_STOCK`; kesintide üç `503` + `Retry-After` ve yaklaşık 6,1–6,2 sn'de toparlanma. Üç kasıtlı bozmada ilgili kontrol FAIL verdi. Rehberdeki ekran metinleri FE-004'ün son koduyla karşılaştırıldı.
+
+### Kararlar
+- Kesinti sahnesi PostgreSQL container'ını değil, içindeki süreci durdurur: veritabanı bellektedir ve container durursa veri gider.
+- "Sağlayıcı ödemeyi geç tamamlar" adımının endpoint'i yoktur; script simülatörün kendi şemasındaki kaydı değiştirir. Rehber bunu açıkça söyler.
+
+### Engeller ve riskler
+- Demo yığınında mutabakat süreleri kısaltılmıştır (son tarih 40 sn, varsayılan 15 dk).
+- Arayüz sahnesi, projenin başka bir Vite önizlemesi açıkken başlamayabilir; çözümü rehberin §6'sındadır.
+
+### Sonraki adımlar
+- FE-006, TEST-006, TEST-007, DOC-003, DOC-001.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

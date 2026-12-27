@@ -1,7 +1,7 @@
 # FlashForge — Proje Dokümantasyonu
 
-**Doküman durumu:** Planlama taslağı  
-**Son güncelleme:** 21.12.2026  
+**Doküman durumu:** MVP ile güncel  
+**Son güncelleme:** 28.12.2026  
 **Dil:** Türkçe
 
 Bu klasör FlashForge projesinin kapsamını, teknoloji seçimlerini, mimarisini, veri modelini, API sözleşmesini, test yaklaşımını ve geliştirme sürecini tanımlar.
@@ -17,10 +17,11 @@ Bu klasör FlashForge projesinin kapsamını, teknoloji seçimlerini, mimarisini
 | `ProjectLog.md` | Tarihsel ilerleme ve durum değişikliği günlüğü |
 | `Architecture.md` | Sistem bileşenleri, modül sınırları ve işlem akışları |
 | `DatabaseDesign.md` | Mantıksal veri modeli, tablolar, ilişkiler ve kısıtlar |
-| `ApiSpecification.md` | REST endpoint taslağı, payload ve hata sözleşmeleri |
+| `ApiSpecification.md` | REST endpoint'leri, payload ve hata sözleşmeleri |
 | `TestingStrategy.md` | Test piramidi, kritik senaryolar ve kalite kapıları |
 | `PerformanceBaseline.md` | k6 benchmark ortamı, ölçülen baseline sonuçları ve darboğazlar (TEST-008) |
 | `FrontendArchitecture.md` | Storefront ve Admin Dashboard frontend mimarisi |
+| `DemoScenario.md` | Tekrarlanabilir demo (`demo/demo.sh`) ve sunum akışı (DOC-004) |
 | `Design/` | Sağlanan görsel referanslar ve tasarım token'ları |
 | `ADR/` | Önemli mimari karar kayıtları |
 
