@@ -1,12 +1,12 @@
 # FlashForge — API Specification
 
-**Doküman durumu:** Taslak / Sözleşme başlangıcı
-**Sürüm:** 0.6
-**Son güncelleme:** 27.12.2026 (simülatör senaryo endpoint'i)
+**Doküman durumu:** Uygulanan sözleşme (28.12.2026'da kodla karşılaştırıldı, §9)
+**Sürüm:** 0.7
+**Son güncelleme:** 28.12.2026 (DOC-002: kodla eşleştirme; önceki: simülatör senaryo endpoint'i)
 **API tipi:** REST + JSON
 **Base path:** `/api/v1`
 
-> Bu belge endpoint ve payload taslağıdır. Nihai OpenAPI sözleşmesi controller ve DTO'lar tasarlandıktan sonra üretilir ve bu belgeyle senkron tutulur. ADR-006–ADR-012'ye dayanan kurallar 21.12.2026 itibarıyla **ACCEPTED**'tır; §10'da ADR'ye bağlı olmayan satırlar PROPOSED kalır.
+> Bu belge uygulanan API'yi, iş kurallarını ve varsayımları anlatır. OpenAPI dokümanı controller ve DTO'lardan üretilir (§9) ve bu belgeyle senkron tutulur. ADR-006–ADR-012'ye dayanan kurallar 21.12.2026 itibarıyla **ACCEPTED**'tır; §10'da ADR'ye bağlı olmayan satırlar PROPOSED kalır.
 
 ## 1. Genel kurallar
 
@@ -315,7 +315,7 @@ Tüm Admin endpoint'leri `ADMIN` rolü gerektirir. Durum değiştiren isteklerde
 | `GET` | `/admin/orders` | Sipariş listesi ve filtreleri | §5.5 |
 | `GET` | `/admin/payments` | Ödeme denemeleri; filtreler: `status`, `overdue=true` | Overdue tanımı: `Architecture.md` §6.10; `overdue` OPS-005 ile geldi (§5.5) |
 | `POST` | `/admin/payments/{paymentAttemptId}/reconcile` | Mutabakatı hemen tetikler (OPS-005) | Aşağıda |
-| `GET` | `/admin/operations/summary` | Operasyon özeti (overdue sayısı dahil) | |
+| ~~`GET`~~ | ~~`/admin/operations/summary`~~ | ~~Operasyon özeti (overdue sayısı dahil)~~ | **Uygulanmadı** (DOC-002, 28.12.2026). Aynı sayılar listelerin `totalElements` alanından okunur (`size=1`; ör. `/admin/payments?overdue=true`); Admin genel bakış ekranı böyle çalışır |
 | `GET` | `/admin/events` | Outbox olay geçmişi | §5.5 |
 | `POST` | `/admin/events/{eventId}/replay` | `DEAD_LETTER` olayını yeniden kuyruğa alır | Diğer durumlarda `409 EVENT_NOT_REPLAYABLE`; audit log |
 
@@ -503,6 +503,9 @@ Problem Details (RFC 9457) biçimi kullanılır. Gövdede `code` ve `correlation
   - **Belgelenenler:** `session` (cookie `SESSION`) ve `csrf` (header `X-XSRF-TOKEN`) security scheme'leri; her operasyonun erişim kuralı `x-access` (`PUBLIC`, `AUTHENTICATED`, `CUSTOMER`, `ADMIN`) ve `security` alanında. Kural ikinci kez yazılmaz, gerçek Spring Security zincirine anonim, `CUSTOMER` ve `ADMIN` için sorulur. Durum değiştiren her metotta CSRF; `POST /reservations`, `POST /orders` ve `POST /admin/inventory/{productId}/adjustments`'ta zorunlu `Idempotency-Key` (desen `^[A-Za-z0-9_-]{1,255}$`) ve `Idempotent-Replayed` yanıt header'ı; `201` dönen dört oluşturmada `Location`; bütün tutarlar `string` (`format: decimal`); hatalar ortak `Problem` şemasıyla (`code` §7 kataloğunun tamamı), her yanıtta olası kodlar açıklamada ve `x-error-codes`'ta; istek gövdelerinin doğrulama kuralları (zorunlu alanlar, uzunluk, desen, alt sınır); liste endpoint'lerinde `page`, `size` (≤ 100), `sort` (izinli değerler kodun `ListDefinition`'ından) ve filtreler.
   - **Drift kontrolü:** `OpenApiDocumentIT` CI'da (`./mvnw verify`) dokümanı çeker; Spring MVC'nin sunduğu her `/api` endpoint'inin belgede olduğunu (iki yönlü), erişim kurallarını, header'ları, şemaları ve liste parametrelerini doğrular.
   - Bu belge (ApiSpecification) yazılı sözleşme olarak kalır; iş kuralı açıklamaları ve varsayımlar burada tutulur.
+- **Kodla karşılaştırma (DOC-002, 28.12.2026):** Uygulama geçici bir yığında `demo,api-docs` profilleriyle çalıştırıldı; `/v3/api-docs` çıktısındaki 29 operasyonun yolu, erişim kuralı, parametreleri, gövdeleri ve hata kodları bu belgeyle karşılaştırıldı.
+  - Belgede olup kodda olmayan tek endpoint `GET /admin/operations/summary` idi (§5'te işaretlendi). Kodda olup belgede olmayan endpoint veya hata kodu yoktur.
+  - OpenAPI, mutabakat yanıtının `outcome` alanında istemciye hiç dönmeyen iki iç değeri (`LEASE_LOST`, `NOT_RECORDED`) gösteriyordu. Şema düzeltildi ve `OpenApiDocumentIT`'e testi eklendi; API'nin davranışı değişmedi.
 
 ## 10. API kararları
 

@@ -27,6 +27,7 @@ import com.flashforge.shared.transaction.TransientDbRetryExecutor;
 import com.flashforge.shared.worker.LeaseTokens;
 import com.flashforge.shared.worker.WorkerLeaseProperties;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -147,7 +148,9 @@ public class ManualReconciliation {
      * @param outcome {@code SUCCEEDED}, {@code FAILED}, {@code VOIDED} or {@code STILL_UNKNOWN}
      * @param nextReconcileAt when reconciliation checks the attempt next; {@code null} once the outcome is definite
      */
-    public record ManualReconciliationView(UUID paymentAttemptId, ReconciliationResult outcome,
+    public record ManualReconciliationView(UUID paymentAttemptId,
+            // The other two results never reach the client: trigger() maps them to STILL_UNKNOWN and to a 409.
+            @Schema(allowableValues = {"SUCCEEDED", "FAILED", "VOIDED", "STILL_UNKNOWN"}) ReconciliationResult outcome,
             Instant nextReconcileAt) {
     }
 }

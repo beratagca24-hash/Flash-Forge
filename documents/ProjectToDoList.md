@@ -388,8 +388,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 - [ ] **DOC-001 — README kurulum ve demo adımlarını yaz**
   - Priority: P1 | Status: TODO | Dependencies: ENV-004
   - Kabul kriterleri: Proje, temiz bir ortamda README adımlarıyla çalıştırılabilir.
-- [ ] **DOC-002 — Architecture/Database/API belgelerini kodla eşleştir**
-  - Priority: P0 | Status: TODO | Dependencies: DB-001, BE-002, DB-009
+- [x] **DOC-002 — Architecture/Database/API belgelerini kodla eşleştir**
+  - Priority: P0 | Status: DONE (28.12.2026): OpenAPI'deki 29 operasyon, gerçek PostgreSQL şeması (`V2`–`V17`), modül paketleri ve `application.yaml` değerleri belgelerle karşılaştırıldı; farklar düzeltildi (`ProjectLog.md` 28.12.2026). Tam `verify`: 332 unit + 2.111 integration, 0 hata | Dependencies: DB-001, BE-002, DB-009
   - Kabul kriterleri: Belgeler gerçek tabloları, modülleri ve endpoint davranışını yansıtır.
 - [ ] **DOC-003 — Benchmark ve test raporunu hazırla**
   - Priority: P1 | Status: TODO | Dependencies: TEST-008, TEST-009

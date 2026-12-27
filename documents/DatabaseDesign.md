@@ -1,11 +1,11 @@
 # FlashForge — Database Design
 
-**Doküman durumu:** Taslak / Mantıksal model
-**Sürüm:** 0.5
-**Son güncelleme:** 21.12.2026 (v0.4: `payment_attempts.authorization_started_at`, `authorize_request_count`; iki tabloda `locked_at`; T6' index'i); 22.12.2026: V12–V14 uygulama kararları (§3.7–§3.9, §3.16, §7.1)
+**Doküman durumu:** Uygulanan şema (Flyway `V2`–`V17`; 28.12.2026'da gerçek şemayla karşılaştırıldı)
+**Sürüm:** 0.6
+**Son güncelleme:** 28.12.2026 (DOC-002: gerçek şemayla eşleştirme); 21.12.2026 (v0.4: `payment_attempts.authorization_started_at`, `authorize_request_count`; iki tabloda `locked_at`; T6' index'i); 22.12.2026: V12–V14 uygulama kararları (§3.7–§3.9, §3.16, §7.1)
 **Primary database:** PostgreSQL
 
-> Bu belge mantıksal tasarımdır; doğrudan production migration değildir. Kolon tipleri, nullable kuralları, silme davranışları ve index'ler migration yazılmadan önce gözden geçirilir ve integration testlerle doğrulanır. ADR-006–ADR-012'ye dayanan kurallar 21.12.2026 itibarıyla **ACCEPTED**'tır.
+> Bu belge şemanın tasarımını ve gerekçesini anlatır; çalışan şemanın kaynağı `backend/src/main/resources/db/migration` altındaki Flyway migration'larıdır. **Karşılaştırma yöntemi (DOC-002):** `V2`–`V17` boş bir PostgreSQL 18.7'ye uygulandı; `information_schema.columns`, `pg_constraint` ve `pg_indexes` çıktısı buradaki tablolarla karşılaştırıldı. Kolon adları, tipleri ve nullable kuralları aynıydı; §4'te iki index ile Spring Session'ın silme kuralı eksikti, eklendi. ADR-006–ADR-012'ye dayanan kurallar 21.12.2026 itibarıyla **ACCEPTED**'tır.
 
 ## 1. Tasarım ilkeleri
 
@@ -448,7 +448,9 @@ Bu şemaya yalnızca simülatörün kendi bağlantı havuzu yazar. Atomik işlem
 | `campaign_products` PK `(campaign_id, product_id)` | |
 | `reservations(expires_at) WHERE status = 'ACTIVE'` | Expiry taraması (T3) |
 | `reservations(customer_id, created_at DESC)` | Müşteri rezervasyon listesi |
+| `reservations(campaign_id)` | FK araması ve RESTRICT kontrolü (`V11`) |
 | `reservation_items(reservation_id)` UNIQUE | MVP tek ürün |
+| `reservation_items(product_id)` | FK araması ve RESTRICT kontrolü (`V11`) |
 | `orders(order_number)` UNIQUE, `orders(reservation_id)` UNIQUE | |
 | `orders(customer_id, created_at DESC)` | Müşteri sipariş listesi |
 | `reservations(id, customer_id)` UNIQUE | `orders` sahiplik FK'sinin hedefi (`V12`) |
@@ -465,7 +467,7 @@ Bu şemaya yalnızca simülatörün kendi bağlantı havuzu yazar. Atomik işlem
 | `outbox_events(next_attempt_at) WHERE status IN ('PENDING','RETRY_SCHEDULED','PROCESSING')` | Outbox claim'i, vade sırasıyla ilk uygun kayıtta durur (`V17`, DB-011, §4.1) |
 | `outbox_events(aggregate_type, aggregate_id)` | Admin olay geçmişi |
 
-- **FK silme politikası:** Tüm FK'ler `ON DELETE RESTRICT`'tir. Geçmiş kayıtlar silinmez.
+- **FK silme politikası:** İş tablolarındaki tüm FK'ler `ON DELETE RESTRICT`'tir. Geçmiş kayıtlar silinmez. Tek istisna Spring Session'ın kendi şemasıdır: `spring_session_attributes`, oturumla birlikte silinir (`ON DELETE CASCADE`, `V4`).
 - **Index tasarımının dayandığı kural:** Tarama sorguları `statement_timestamp()` kullanır. Bu fonksiyon volatile olmadığı için index koşulunda kullanılabilir. `clock_timestamp()` yalnızca kilitli tek satır kararlarında kullanılır.
 - Index kararları DB-011'de `EXPLAIN (ANALYZE, BUFFERS)` ile doğrulandı (§4.1).
 - **Admin listeleri (OPS-001, 23.12.2026):** `GET /admin/{inventory,reservations,orders,payments,events}` filtreleri (`status`, entity ID'leri, `created_at` aralığı) ve sıralamaları (`created_at`, `updated_at`, ...) için yeni index eklenmedi; mevcut index'ler (`customer_id, created_at DESC`, `outbox_events(aggregate_type, aggregate_id)`) bir kısmını karşılar. DB-011 ölçümü ve kararı §4.1'dedir; migration eklenmedi.

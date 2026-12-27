@@ -1,8 +1,8 @@
 # FlashForge — System Architecture
 
-**Doküman durumu:** Taslak / Planlama
-**Sürüm:** 0.4
-**Son güncelleme:** 21.12.2026 (v0.4: PENDING kurtarma aşamaları, `authorization_started_at`, deadline öncesi `NOT_FOUND` → aynı ID ile `authorize`, tek kayıt lease modeli)
+**Doküman durumu:** Uygulanan mimari (28.12.2026'da kodla karşılaştırıldı)
+**Sürüm:** 0.5
+**Son güncelleme:** 28.12.2026 (DOC-002: modül listesi, paketler, sınıf, ayar ve metrik adları kodla karşılaştırıldı); 21.12.2026 (v0.4: PENDING kurtarma aşamaları, `authorization_started_at`, deadline öncesi `NOT_FOUND` → aynı ID ile `authorize`, tek kayıt lease modeli)
 
 > **Karar durumu:** ADR-006–ADR-012 21.12.2026 tarihinde kullanıcı tarafından onaylandı (**ACCEPTED**). §14'teki değerler de 21.12.2026'da onaylandı (PL-004). §13 alarm eşikleri **PROPOSED** olarak kalır.
 
@@ -54,7 +54,7 @@ flowchart TD
 | Payment | Ödeme denemesi, mutabakat, `PaymentGateway` arayüzü | Ödeme başlatma, mutabakat |
 | Outbox | Aynı transaction'da olay kaydı ve olay yaşam döngüsü | Olayı işleme kuyruğuna alma |
 | Identity / Access | Kullanıcı kayıtları, oturum, principal, sahiplik ve rol kontrolü (ADR-012) | Giriş yapma, Admin yetkilendirme |
-| Operations | Yönetim sorguları, audit log, overdue ödeme operasyonları | Overdue ödemeyi mutabakata alma |
+| Operations | Audit log (`AuditLog` arayüzü). Yönetim sorguları ve overdue işlemleri kendi modüllerindedir (aşağıda) | Admin işleminin audit kaydını yazma |
 
 - **Admin liste sorgularının yeri (OPS-001, 23.12.2026):** Operations modülü "yönetim sorguları"nın sahibidir, ama listeler başka modüllerin tablolarını okur. Modül sınırını korumak için (`ProjectRules.md` §2) her liste kendi tablolarının modülündedir: `inventory`, `reservation`, `order`, `payment` ve `outbox` modüllerinin `api` paketlerinde `Admin*Controller`, `application` paketlerinde `*Queries`, `infrastructure` paketlerinde `*ListRepository`. Ortak sayfalama, allowlist ve SQL parçası kuralları `shared.query`'dedir. Stok listesi ürün adını catalog modülünün `ProductCatalog.labels` arayüzünden alır. Operations modülü audit log'u tutmaya devam eder; overdue işlemleri (OPS-005) oraya eklenecektir.
 - **Overdue işlemlerinin yeri (OPS-005, 23.12.2026):** Yukarıdaki "oraya eklenecektir" notu uygulanmadı; aynı modül sınırı ilkesi seçildi. Manuel mutabakat `payment_attempts`'a yazar ve `PaymentReconciler`'ın claim/işleme yolunu kullanır; overdue listesi ve gauge'ları aynı tabloyu okur. Bu yüzden `payment` modülündedir: `payment.api.AdminPaymentController` (`POST .../reconcile`), `payment.application.ManualReconciliation`, `payment.application.PaymentGauges`. Audit kaydı operations modülünün `AuditLog` arayüzüyle yazılır (OUT-005 ve INV-003 ile aynı).
@@ -521,7 +521,7 @@ Simülatör, her `paymentAttemptId` için tek bir satır tutar. Her işlem o sat
   - Senaryo: `scenario_overrides` satırı varsa o, yoksa `flashforge.payment.simulator.default-scenario` (`SUCCEED`). `FAIL` senaryosu kod vermezse `failure_code = flashforge.payment.simulator.default-failure-code` (`CARD_DECLINED`) yazılır (varsayım; `DatabaseDesign.md` §3.16).
   - **İstemci zaman aşımı ve sınıflandırma (varsayım):** Çağrı istemcinin kendi küçük thread havuzunda (`client-threads` 4, kuyruk `client-queue-capacity` 64) çalışır; çağıran en fazla `flashforge.payment.gateway.timeout` (3 sn) bekler. İstek hiç başlamadıysa (kuyruk dolu veya süre dolduğunda hâlâ kuyrukta; başlamamış istek artık başlamaz) → `PaymentRequestNotSentException` → outbox retry (O-12). İstek başladı ama süresinde cevap vermediyse veya simülatörde hata oluştuysa → `PaymentOutcomeUnknownException` → T6. Belirsiz bir hata hiçbir zaman "gönderilmedi" sayılmaz.
   - `X-Correlation-ID` karşılığı: çağıranın MDC'deki correlation ID'si istek thread'inin MDC'sine konur ve iş bitince silinir (O-11).
-  - `PUT /admin/simulator/default-scenario` (`ApiSpecification.md` §5) PAY-001 kabul kriterlerinde olmadığı için uygulanmadı; varsayılan senaryo şimdilik yalnızca konfigürasyonla ve testlerde `PaymentSimulator.setDefaultScenario` ile değişir.
+  - `PUT /admin/simulator/default-scenario` (`ApiSpecification.md` §5) PAY-001'de uygulanmamıştı; 27.12.2026'da eklendi (`SimulatorScenarioController`; yalnızca `demo` ve `test` profillerinde, `prod` ile birlikte açılmaz). Varsayılan senaryo ayrıca konfigürasyonla ve testlerde `PaymentSimulator.setDefaultScenario` ile değişir.
 
 ### 6.8 Outbox worker (OUT-002, OUT-003)
 

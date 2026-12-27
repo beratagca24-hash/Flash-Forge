@@ -252,6 +252,13 @@ class OpenApiDocumentIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void theManualReconciliationSchemaListsOnlyTheOutcomesTheApiReturns() {
+        JsonNode view = document.get("components").get("schemas").get("ManualReconciliationView");
+        assertThat(strings(view.get("properties").get("outcome").get("enum")))
+                .containsExactlyInAnyOrder("SUCCEEDED", "FAILED", "VOIDED", "STILL_UNKNOWN");
+    }
+
+    @Test
     void theProblemSchemaListsTheWholeErrorCatalog() {
         JsonNode problem = document.get("components").get("schemas").get("Problem");
 

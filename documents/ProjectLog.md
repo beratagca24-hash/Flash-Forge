@@ -1433,6 +1433,33 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-28 — DOC-002: Architecture, Database ve API belgelerinin kodla eşleştirilmesi
+
+### Görevler
+- `DOC-002` — Status: TODO → DONE
+  - Yöntem:
+    - **API:** Uygulama geçici bir Compose yığınında `demo,api-docs` profilleriyle çalıştırıldı. `/v3/api-docs` çıktısındaki 29 operasyon (yol, erişim kuralı, parametreler, gövdeler, hata kodları) `ApiSpecification.md` ile karşılaştırıldı.
+    - **Veritabanı:** Flyway `V2`–`V17` uygulanmış PostgreSQL 18.7'deki kolon, kısıt ve index listesi `DatabaseDesign.md` ile karşılaştırıldı.
+    - **Mimari:** Modül ve paket listesi, ayar değerleri (`application.yaml`) ve yedi belgede adı geçen ayar, metrik, sınıf ve kolon adları kodda script'le arandı.
+  - Bulunan ve düzeltilen farklar:
+    - `GET /admin/operations/summary` belgede vardı, kodda yok. "Uygulanmadı" olarak işaretlendi; aynı sayılar liste toplamlarından okunuyor.
+    - `DatabaseDesign.md` §4'te iki index (`reservations(campaign_id)`, `reservation_items(product_id)`) ve Spring Session FK'sinin `ON DELETE CASCADE` kuralı eksikti.
+    - `Architecture.md` §4 Operations modülüne, başka modüllerde bulunan işleri yazıyordu; §6.7 artık var olan simülatör endpoint'ini "uygulanmadı" gösteriyordu.
+    - Üç belgenin başlığı hâlâ "taslak" diyordu.
+    - Kod: OpenAPI, mutabakat yanıtındaki `outcome` alanında istemciye hiç dönmeyen iki iç değeri gösteriyordu. Şema düzeltildi, `OpenApiDocumentIT`'e test eklendi; API davranışı değişmedi.
+  - Doğrulama: `backend/target` silindi, `./mvnw -q -B verify` → çıkış kodu 0; Surefire 332, Failsafe 2.111 test, 0 failure, 0 error, 0 skipped (`failsafe-summary.xml` 28.12.2026 00:10).
+
+### Kararlar
+- `/admin/operations/summary` için kod yazılmadı: genel bakış ekranı onsuz çalışıyor ve hiçbir görev bu endpoint'i istemiyor.
+
+### Engeller ve riskler
+- Karşılaştırma ad, değer ve sözleşme düzeyindedir. Belgelerdeki davranış anlatımları tek tek yeniden sınanmadı; onların kanıtı `TestingStrategy.md`'deki testlerdir.
+
+### Sonraki adımlar
+- FE-005 düzeltmeleri, FE-004, FE-006.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.
