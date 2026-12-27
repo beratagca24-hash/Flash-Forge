@@ -16,12 +16,7 @@ interface Payment {
   status: string;
 }
 
-/** Decides the payments that follow (ApiSpecification.md §5). */
-function setScenario(admin: AdminApi, scenario: 'SUCCEED' | 'FAIL' | 'HOLD'): Promise<unknown> {
-  return admin.client.send('PUT', '/admin/simulator/default-scenario', { body: { scenario } });
-}
-
-async function reserve(
+export async function reserve(
   customer: ApiClient,
   campaignId: string,
   productId: string,
@@ -38,7 +33,7 @@ async function reserve(
   return reservationId;
 }
 
-async function order(customer: ApiClient, reservationId: string): Promise<string> {
+export async function order(customer: ApiClient, reservationId: string): Promise<string> {
   const { orderId } = await customer.send<{ orderId: string }>('POST', '/orders', {
     headers: { 'Idempotency-Key': randomUUID() },
     body: { reservationId },
@@ -47,7 +42,11 @@ async function order(customer: ApiClient, reservationId: string): Promise<string
 }
 
 /** Waits until the simulator has answered, or its answer is known to be missing. */
-async function waitForPayment(admin: AdminApi, orderId: string, status: string): Promise<void> {
+export async function waitForPayment(
+  admin: AdminApi,
+  orderId: string,
+  status: string,
+): Promise<void> {
   const deadline = Date.now() + 45_000;
   while (Date.now() < deadline) {
     const { items } = await admin.client.get<{ items: Payment[] }>(
@@ -80,14 +79,14 @@ export async function prepareAdminData(admin: AdminApi): Promise<AdminData> {
     await buy('FF-SES-101', 1, 'SUCCEEDED');
     await buy('FF-SES-102', 3, 'SUCCEEDED');
     await buy('FF-GYM-111', 2, 'SUCCEEDED');
-    await setScenario(admin, 'FAIL');
+    await admin.setPaymentScenario('FAIL');
     await buy('FF-BLG-122', 1, 'FAILED');
-    await setScenario(admin, 'HOLD');
+    await admin.setPaymentScenario('HOLD');
     unknownOrder = await buy('FF-GYM-110', 2, 'UNKNOWN');
     await reserve(customer, campaign, products['FF-BLG-120'], 2);
     await reserve(customer, campaign, products['FF-BLG-124'], 1);
   } finally {
-    await setScenario(admin, 'SUCCEED');
+    await admin.setPaymentScenario('SUCCEED');
     await customer.close();
   }
 

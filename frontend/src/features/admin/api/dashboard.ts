@@ -13,6 +13,13 @@ const COUNTED = {
   failedOrders: '/admin/orders?status=PAYMENT_FAILED',
   activeReservations: '/admin/reservations?status=ACTIVE',
   payingReservations: '/admin/reservations?status=PAYMENT_PENDING',
+  pendingPayments: '/admin/payments?status=PENDING',
+  succeededPayments: '/admin/payments?status=SUCCEEDED',
+  failedPayments: '/admin/payments?status=FAILED',
+  voidedPayments: '/admin/payments?status=VOIDED',
+  pendingEvents: '/admin/events?status=PENDING',
+  processingEvents: '/admin/events?status=PROCESSING',
+  processedEvents: '/admin/events?status=PROCESSED',
   retriedEvents: '/admin/events?status=RETRY_SCHEDULED',
   activeCampaigns: '/campaigns/active',
   productsOnSale: '/products',
@@ -22,6 +29,8 @@ export type Counts = Record<keyof typeof COUNTED, number>;
 
 export const countsQuery = queryOptions({
   queryKey: ['admin', 'counts'],
+  // Many requests: not all of them again each time the user looks at another tab for a moment.
+  staleTime: 10_000,
   queryFn: async ({ signal }) => {
     const counts = await Promise.all(
       Object.entries(COUNTED).map(async ([name, list]) => {

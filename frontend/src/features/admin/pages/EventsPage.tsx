@@ -1,14 +1,21 @@
-import { ButtonLink } from '../../../shared/components/Button';
+import { useState } from 'react';
+
+import { Button, ButtonLink, TextLink } from '../../../shared/components/Button';
 import { DateTime } from '../../../shared/components/DateTime';
 import { PageHeading } from '../../../shared/components/PageHeading';
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
+import { isUuid } from '../../../shared/lib/uuid';
 import { listAddress } from '../api/adminList';
 import { type AdminEvent, EVENTS } from '../api/records';
 import { AGGREGATE_TYPES, EVENT_STATUSES, EVENT_TYPES, labelOf } from '../api/statuses';
 import { AdminList } from '../components/AdminList';
 import type { Column } from '../components/DataTable';
-import { Details } from '../components/Details';
-import { FullId } from '../components/RecordId';
+import { Details, StateNote } from '../components/Details';
+import { FilterTabs, type FilterView } from '../components/FilterTabs';
+import { SuccessNotice } from '../components/forms';
+import { FullId, ShortId } from '../components/RecordId';
+import { RefreshButton } from '../components/RefreshButton';
+import { ReplayDialog } from '../components/ReplayDialog';
 import { StatusBadge } from '../components/StatusBadge';
 
 /** The API keeps the time of the last attempt after it was made; only these two wait for one. */
@@ -59,11 +66,33 @@ const COLUMNS: Column<AdminEvent>[] = [
   },
 ];
 
+const VIEWS: FilterView[] = [
+  { label: 'Tümü', filters: {} },
+  { label: 'Yeniden denenecek', filters: { status: 'RETRY_SCHEDULED' } },
+  { label: 'İşlenemeyen', filters: { status: 'DEAD_LETTER' } },
+];
+
 export function EventsPage() {
   useDocumentTitle('Olaylar');
+  const [selected, setSelected] = useState<AdminEvent | null>(null);
+  const [replayed, setReplayed] = useState<AdminEvent | null>(null);
+
+  /** The last result goes: after a failure, it would read as the result of this event. */
+  function handleReplay(event: AdminEvent) {
+    setReplayed(null);
+    setSelected(event);
+  }
+
+  function handleDone(event: AdminEvent) {
+    setSelected(null);
+    setReplayed(event);
+  }
+
   return (
     <>
       <PageHeading>Olaylar</PageHeading>
+      {replayed !== null && <ReplayedNotice event={replayed} />}
+      <FilterTabs label="Olay görünümleri" definition={EVENTS} path="/admin/events" views={VIEWS} />
       <AdminList
         definition={EVENTS}
         noun="olay"
@@ -81,17 +110,80 @@ export function EventsPage() {
         secondLine="text"
         rowKey={({ eventId }) => eventId}
         rowName={({ eventType, eventId }) => `${labelOf(EVENT_TYPES, eventType)}, ${eventId}`}
-        details={(event) => <EventDetails event={event} />}
+        details={(event) => <EventDetails event={event} onReplay={() => handleReplay(event)} />}
       />
+      {selected !== null && (
+        <ReplayDialog
+          event={selected}
+          onClose={() => setSelected(null)}
+          onDone={() => handleDone(selected)}
+        />
+      )}
     </>
   );
 }
 
-function EventDetails({ event }: { event: AdminEvent }) {
+/** The event is processed a moment later, so its result has to be looked up. */
+function ReplayedNotice({ event: { eventId, eventType, aggregateId } }: { event: AdminEvent }) {
+  return (
+    <SuccessNotice>
+      <p>
+        <span className="font-semibold">“{labelOf(EVENT_TYPES, eventType)}” kuyruğa alındı.</span>{' '}
+        <ShortId id={eventId} />{' '}
+        Durumu “Bekliyor” oldu; sistem birkaç saniye içinde işler.
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1">
+        <RefreshButton definition={EVENTS} />
+        <TextLink to={listAddress('/admin/events', { aggregateId })}>
+          Kaydın olaylarını göster
+        </TextLink>
+      </div>
+    </SuccessNotice>
+  );
+}
+
+interface EventDetailsProps {
+  event: AdminEvent;
+  onReplay: () => void;
+}
+
+/** What a failure means for the operator; the other states need no explanation. */
+function FailureNote({ event, onReplay }: EventDetailsProps) {
+  const due = nextAttemptAt(event);
+  if (event.status === 'RETRY_SCHEDULED') {
+    return (
+      <StateNote>
+        Son deneme hata verdi. Sistem olayı kendiliğinden yeniden dener
+        {due !== null && (
+          <>
+            {' '}
+            (en erken <DateTime instant={due} />)
+          </>
+        )}
+        ; bir şey yapmanız gerekmez.
+      </StateNote>
+    );
+  }
+  return event.status === 'DEAD_LETTER' ? (
+    <StateNote
+      action={
+        <Button variant="secondary" onClick={onReplay}>
+          Yeniden işle
+        </Button>
+      }
+    >
+      Sistem olayı işleyemedi ve artık denemez. Önce son hatanın nedenini giderin, sonra olayı
+      yeniden işletin.
+    </StateNote>
+  ) : null;
+}
+
+function EventDetails({ event, onReplay }: EventDetailsProps) {
   const { aggregateType, aggregateId, processedAt, lastError } = event;
   const due = nextAttemptAt(event);
   return (
     <Details
+      note={<FailureNote event={event} onReplay={onReplay} />}
       items={[
         { label: 'Olay kimliği', value: <FullId id={event.eventId} />, isId: true },
         {
@@ -137,14 +229,27 @@ function EventDetails({ event }: { event: AdminEvent }) {
   );
 }
 
-/** Reservations and payments cannot be looked up by their own ID, so they have no link. */
-function relatedList({ aggregateType, aggregateId }: AdminEvent) {
+/** The API finds no reservation and no payment by its own ID, but the records that belong to it. */
+function relatedList({ aggregateType, aggregateId, payload }: AdminEvent) {
   switch (aggregateType) {
     case 'ORDER':
       return [
         {
           to: listAddress('/admin/payments', { orderId: aggregateId }),
           label: 'Siparişin ödemesi',
+        },
+      ];
+    case 'PAYMENT': {
+      const orderId = orderIdOf(payload);
+      return orderId === undefined
+        ? []
+        : [{ to: listAddress('/admin/payments', { orderId }), label: 'Ödeme' }];
+    }
+    case 'RESERVATION':
+      return [
+        {
+          to: listAddress('/admin/orders', { reservationId: aggregateId }),
+          label: 'Rezervasyonun siparişi',
         },
       ];
     case 'INVENTORY':
@@ -154,4 +259,10 @@ function relatedList({ aggregateType, aggregateId }: AdminEvent) {
     default:
       return [];
   }
+}
+
+/** Every payment event names its order (Architecture.md §6.9). */
+function orderIdOf(payload: unknown): string | undefined {
+  const { orderId } = (payload ?? {}) as { orderId?: unknown };
+  return typeof orderId === 'string' && isUuid(orderId) ? orderId : undefined;
 }

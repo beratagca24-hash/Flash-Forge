@@ -21,3 +21,9 @@ export function ErrorText({ children, advice }: { children: string; advice?: str
     </span>
   );
 }
+
+/** A message whose first sentence says what happened, and the rest what it means and what to do. */
+export function ErrorMessage({ children }: { children: string }) {
+  const [, cause = children, advice] = /^(.*?[.!?])(?:\s+(.*))?$/s.exec(children) ?? [];
+  return <ErrorText advice={advice}>{cause}</ErrorText>;
+}

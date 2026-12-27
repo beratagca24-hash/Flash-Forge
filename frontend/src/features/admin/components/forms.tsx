@@ -2,8 +2,8 @@ import { type ReactNode, type Ref, type SubmitEvent, useEffect, useRef, useState
 
 import { describeRetry, describeWriteError, type WriteErrorTexts } from '../../../shared/api/errorMessage';
 import { ErrorCodes } from '../../../shared/components/ErrorPanel';
-import { ErrorText } from '../../../shared/components/ErrorText';
-import { CheckIcon } from '../../../shared/components/icons';
+import { ErrorMessage } from '../../../shared/components/ErrorText';
+import { AlertIcon, CheckIcon, WarningIcon } from '../../../shared/components/icons';
 import { Progress } from '../../../shared/components/QueryView';
 
 export type FieldErrors<F extends string> = Partial<Record<F, string>>;
@@ -87,7 +87,7 @@ export function FormMessage({ problem: { message, cause }, messageRef }: FormMes
     >
       {message !== undefined && (
         <>
-          <ErrorText>{message}</ErrorText>
+          <ErrorMessage>{message}</ErrorMessage>
           {cause !== undefined && <ErrorCodes error={cause} />}
         </>
       )}
@@ -95,21 +95,45 @@ export function FormMessage({ problem: { message, cause }, messageRef }: FormMes
   );
 }
 
-/** While an idempotent request is repeated; belongs into DialogActions, beside the buttons. */
+/** While an idempotent request is repeated; belongs into DialogActions. */
 export function RepeatNotice({ reason }: { reason: Error | null }) {
+  return (
+    <FooterStatus>{reason !== null && <Progress>{describeRetry(reason)}</Progress>}</FooterStatus>
+  );
+}
+
+/** What is going on, beside the buttons of a dialog. */
+export function FooterStatus({ children }: { children: ReactNode }) {
   return (
     <div
       role="status"
       // Empty it takes no room, also not that of the gap below it on a phone.
       className="flex min-w-0 flex-1 items-center text-content-muted empty:-mb-3 sm:empty:mb-0"
     >
-      {reason !== null && <Progress>{describeRetry(reason)}</Progress>}
+      {children}
     </div>
   );
 }
 
-/** What was done. It takes the focus, because the control that did it is often gone. */
 export function SuccessNotice({ children }: { children: ReactNode }) {
+  return <Notice tone="success">{children}</Notice>;
+}
+
+const NOTICES = {
+  success: { Sign: CheckIcon, border: 'border-success', sign: 'text-success' },
+  /** Done, but not with the result one hopes for. */
+  info: { Sign: AlertIcon, border: 'border-info', sign: 'text-info' },
+  warning: { Sign: WarningIcon, border: 'border-warning', sign: 'text-warning' },
+};
+
+interface NoticeProps {
+  tone: keyof typeof NOTICES;
+  children: ReactNode;
+}
+
+/** What was done. It takes the focus, because the control that did it is often gone. */
+export function Notice({ tone, children }: NoticeProps) {
+  const { Sign, border, sign } = NOTICES[tone];
   const noticeRef = useRef<HTMLDivElement>(null);
   useEffect(() => noticeRef.current?.focus(), []);
   return (
@@ -117,9 +141,9 @@ export function SuccessNotice({ children }: { children: ReactNode }) {
       ref={noticeRef}
       role="status"
       tabIndex={-1}
-      className="mb-6 flex items-start gap-2 rounded-panel border border-success bg-surface px-4 py-3 leading-normal outline-none"
+      className={`mb-6 flex items-start gap-2 rounded-panel border ${border} bg-surface px-4 py-3 leading-normal outline-none`}
     >
-      <CheckIcon className="mt-0.5 size-4.5 text-success" />
+      <Sign className={`mt-0.5 size-4.5 ${sign}`} />
       <div className="min-w-0 wrap-anywhere">{children}</div>
     </div>
   );

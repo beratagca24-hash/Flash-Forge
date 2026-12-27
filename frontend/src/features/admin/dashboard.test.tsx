@@ -53,6 +53,31 @@ describe('dashboard', () => {
     );
   });
 
+  it('counts the payments and the events by status, with a link to each', async () => {
+    backend.always('GET /admin/payments?status=VOIDED&size=1', total(7));
+    backend.always('GET /admin/events?status=PROCESSED&size=1', total(2150));
+    renderApp('/admin/dashboard');
+
+    const rows = async (panel: string) =>
+      within(await screen.findByRole('region', { name: panel }))
+        .getAllByRole('link')
+        .map((row) => [row.textContent, row.getAttribute('href')]);
+    expect(await rows('Ödemeler')).toEqual([
+      ['İşleniyor 0', '/admin/payments?status=PENDING'],
+      ['Sonuç belirsiz 0', '/admin/payments?status=UNKNOWN'],
+      ['Başarılı 0', '/admin/payments?status=SUCCEEDED'],
+      ['Başarısız 0', '/admin/payments?status=FAILED'],
+      ['İptal edildi 7', '/admin/payments?status=VOIDED'],
+    ]);
+    expect(await rows('Olaylar')).toEqual([
+      ['Bekliyor 0', '/admin/events?status=PENDING'],
+      ['İşleniyor 0', '/admin/events?status=PROCESSING'],
+      ['İşlendi 2.150', '/admin/events?status=PROCESSED'],
+      ['Yeniden denenecek 0', '/admin/events?status=RETRY_SCHEDULED'],
+      ['İşlenemedi 0', '/admin/events?status=DEAD_LETTER'],
+    ]);
+  });
+
   it('shows no number when one is missing, and loads all again on request', async () => {
     backend.once('GET /admin/orders', () => problem(500, 'INTERNAL_ERROR'));
     renderApp('/admin/dashboard');

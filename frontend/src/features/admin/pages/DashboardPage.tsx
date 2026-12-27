@@ -14,6 +14,8 @@ import { QueryView } from '../../../shared/components/QueryView';
 import { Skeleton } from '../../../shared/components/Skeleton';
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
 import { type Counts, countsQuery, LISTS } from '../api/dashboard';
+import { EVENT_STATUSES, PAYMENT_STATUSES, type StatusLook } from '../api/statuses';
+import { StatusBadge } from '../components/StatusBadge';
 
 export function DashboardPage() {
   useDocumentTitle('Genel bakış');
@@ -97,12 +99,13 @@ function Overview({ counts }: { counts: Counts }) {
         {card('confirmedOrders', 'Onaylanan sipariş')}
         {card('failedOrders', 'Ödemesi başarısız sipariş')}
       </Group>
-      <Group title="Rezervasyonlar ve olaylar">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:gap-5">
+        <StatusPanel title="Ödemeler" statuses={PAYMENTS_BY_STATUS} counts={counts} />
+        <StatusPanel title="Olaylar" statuses={EVENTS_BY_STATUS} counts={counts} />
+      </div>
+      <Group title="Rezervasyonlar ve katalog" hasFour>
         {card('activeReservations', 'Aktif rezervasyon')}
         {card('payingReservations', 'Ödeme bekleyen rezervasyon')}
-        {card('retriedEvents', 'Yeniden denenecek olay')}
-      </Group>
-      <Group title="Katalog">
         {card('activeCampaigns', 'Aktif kampanya')}
         {card('productsOnSale', 'Satıştaki ürün')}
       </Group>
@@ -110,19 +113,84 @@ function Overview({ counts }: { counts: Counts }) {
   );
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
+type StatusCounts = readonly [look: StatusLook, name: keyof Counts][];
+
+const PAYMENTS_BY_STATUS: StatusCounts = [
+  [PAYMENT_STATUSES.PENDING, 'pendingPayments'],
+  [PAYMENT_STATUSES.UNKNOWN, 'unknownPayments'],
+  [PAYMENT_STATUSES.SUCCEEDED, 'succeededPayments'],
+  [PAYMENT_STATUSES.FAILED, 'failedPayments'],
+  [PAYMENT_STATUSES.VOIDED, 'voidedPayments'],
+];
+const EVENTS_BY_STATUS: StatusCounts = [
+  [EVENT_STATUSES.PENDING, 'pendingEvents'],
+  [EVENT_STATUSES.PROCESSING, 'processingEvents'],
+  [EVENT_STATUSES.PROCESSED, 'processedEvents'],
+  [EVENT_STATUSES.RETRY_SCHEDULED, 'retriedEvents'],
+  [EVENT_STATUSES.DEAD_LETTER, 'deadEvents'],
+];
+
+interface StatusPanelProps {
+  title: string;
+  statuses: StatusCounts;
+  counts: Counts;
+}
+
+/** How many records are in each status, in the order in which a record passes them. */
+function StatusPanel({ title, statuses, counts }: StatusPanelProps) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId}>
       <h2 id={headingId} className="mb-3 text-heading font-semibold tracking-tight">
         {title}
       </h2>
-      <ul className={GRID}>{children}</ul>
+      <ul className={`${CARD} divide-y divide-line overflow-hidden`}>
+        {statuses.map(([look, name]) => (
+          <li key={name}>
+            <Link
+              to={LISTS[name]}
+              className="flex min-h-11 items-center gap-3 px-4 -outline-offset-2 hover:bg-canvas"
+            >
+              <StatusBadge look={look} />{' '}
+              <span
+                className={`ml-auto font-semibold tabular-nums ${counts[name] === 0 ? 'text-content-muted' : ''}`}
+              >
+                {formatCount(counts[name])}
+              </span>
+              <ChevronRightIcon className="size-4 text-content-muted" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function formatCount(count: number): string {
+  return new Intl.NumberFormat('tr-TR').format(count);
+}
+
+interface GroupProps {
+  title: string;
+  children: ReactNode;
+  /** Four cards. */
+  hasFour?: boolean;
+}
+
+function Group({ title, children, hasFour = false }: GroupProps) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId}>
+      <h2 id={headingId} className="mb-3 text-heading font-semibold tracking-tight">
+        {title}
+      </h2>
+      <ul className={hasFour ? GRID_OF_FOUR : GRID}>{children}</ul>
     </section>
   );
 }
 
 const GRID = 'grid grid-cols-1 gap-3 lg:grid-cols-3 lg:gap-5';
+const GRID_OF_FOUR = 'grid grid-cols-1 gap-3 lg:grid-cols-4 lg:gap-5';
 const CARD = 'rounded-panel bg-surface shadow-card';
 
 /** Records with a problem are marked; without one, the card steps back behind the others. */
@@ -163,7 +231,7 @@ function CountCard({ to, label, count, note, tone = 'normal' }: CountCardProps) 
         <span
           className={`text-count font-semibold tracking-tight tabular-nums lg:mt-auto ${look.count}`}
         >
-          {new Intl.NumberFormat('tr-TR').format(count)}
+          {formatCount(count)}
         </span>
         <ChevronRightIcon className="size-4 text-content-muted lg:hidden" />
       </Link>
@@ -172,21 +240,41 @@ function CountCard({ to, label, count, note, tone = 'normal' }: CountCardProps) 
 }
 
 function DashboardSkeleton() {
+  const cards = (count: 3 | 4) => (
+    <div>
+      <Skeleton className="mb-3 h-5 w-48" />
+      <div className={count === 4 ? GRID_OF_FOUR : GRID}>
+        {Array.from({ length: count }, (_, card) => (
+          <div key={card} className={`${CARD} flex justify-between p-4 lg:block lg:p-5`}>
+            <Skeleton className="h-4 w-2/5 lg:w-3/5" />
+            <Skeleton className="h-8 w-12 lg:mt-4" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+  const panel = (
+    <div>
+      <Skeleton className="mb-3 h-5 w-24" />
+      <div className={`${CARD} divide-y divide-line`}>
+        {Array.from({ length: PAYMENTS_BY_STATUS.length }, (_, row) => (
+          <div key={row} className="flex h-11 items-center justify-between px-4">
+            <Skeleton className="h-5 w-28" />
+            <Skeleton className="h-4 w-8" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
   return (
     <div className="flex flex-col gap-8">
-      {[3, 3, 3, 2].map((cards, group) => (
-        <div key={group}>
-          <Skeleton className="mb-3 h-5 w-48" />
-          <div className={GRID}>
-            {Array.from({ length: cards }, (_, card) => (
-              <div key={card} className={`${CARD} flex justify-between p-4 lg:block lg:p-5`}>
-                <Skeleton className="h-4 w-2/5 lg:w-3/5" />
-                <Skeleton className="h-8 w-12 lg:mt-4" />
-              </div>
-            ))}
-          </div>
-        </div>
-      ))}
+      {cards(3)}
+      {cards(3)}
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:gap-5">
+        {panel}
+        {panel}
+      </div>
+      {cards(4)}
     </div>
   );
 }

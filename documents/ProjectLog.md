@@ -1525,6 +1525,30 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-28 — FE-006: olay ve ödeme operasyon ekranları
+
+### Görevler
+- `FE-006` — Status: TODO → DONE
+  - Yapılan: Olay ve ödeme listelerine hazır görünümler ("Yeniden denenecek", "İşlenemeyen"; "Sonucu belirsiz", "Gecikmiş"). Satır ayrıntısı, durumun ne demek olduğunu ve ne yapılabileceğini yazar. İşlenemeyen olay için "Yeniden işle", sonucu belirsiz ödeme için "Mutabakatı tetikle"; ikisi de onay dialogu ister. Genel bakışa olay ve ödeme durumlarının sayıları eklendi (mevcut liste endpoint'lerinden).
+  - Yazma kuralları: İstekler bir kez gönderilir, kendiliğinden tekrarlanmaz. Yanıt gelmezse ekran sonucun bilinmediğini söyler ve güncel duruma yönlendirir. Süresi geçmiş ödemede dialog açıkça iptal ister ("Ödemenin iptali istensin mi?", kırmızı "İptal iste").
+  - Bağımsız kod incelemesi (`code-reviewer`): onay; 1 orta, 5 düşük bulgu, hepsi düzeltildi. Orta olan: bir işlemin sonuç satırı, sonraki işlemin sonucu sanılabiliyordu.
+  - Görsel QA (`qa-expert`): geçti, engelleyici ve yüksek bulgu yok. Operasyon ekranları 1280/768/360'ta 4,44 / 4,22 / 4,44; yönetimin geri kalanı 4,44 / 4,33 / 4,44. Operasyon ekranlarının 8 orta bulgusu düzeltildi ve 25 durumun görüntüsü yeniden alındı; yeniden puanlanmadı. Görüntüler: `frontend/screenshots/operations` (75 PNG), Git dışında.
+  - Doğrulama: Commit içeriği ayrı bir klasöre çıkarılıp koşuldu: `typecheck`, `lint` (0 uyarı), `npm test` (28 dosya, 654 test), `build` → çıkış kodu 0.
+
+### Kararlar
+- Varsayım: "Temel metrikler" için genel bakıştaki sayılar yeterli kabul edildi. Prometheus endpoint'i dışarıya açık değildir ve arayüz ona bağlanmaz.
+- `Filtreler` paneli artık 1280 px'in altında kapalı gelir: açıkken 768 px'te listeyi ilk ekranın dışına itiyordu.
+- Tarayıcı, art arda iki Esc ile dialogu sormadan kapatabilir. İstek sürerken böyle kapanan dialog yeniden açılır.
+
+### Engeller ve riskler
+- Genel bakış 18 sayıyı 18 istekle alır; bir `503` hepsini tekrarlatır. Sayılar 10 saniye önbellekte kalır. Tek bir özet endpoint'i daha ucuz olur.
+- Açık kalan görsel bulgular: 768 px'te kısa tarih iki satıra bölünür ve stok satırları yüksektir (orta); kampanya sayfasının yükleme iskeleti ve 360 px'teki uzun listeler (düşük).
+
+### Sonraki adımlar
+- TEST-006, TEST-007, DOC-003, DOC-001.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

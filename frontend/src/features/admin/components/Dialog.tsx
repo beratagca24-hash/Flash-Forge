@@ -5,31 +5,52 @@ interface DialogProps {
   /** While a request is running the dialog stays: its result has to be seen. */
   isBusy: boolean;
   onClose: () => void;
+  /** The ID of the text that explains what is asked, read out together with the title. */
+  describedBy?: string | undefined;
   children: ReactNode;
 }
 
 /**
  * A modal dialog, open as long as it is rendered. The browser keeps the focus inside, puts it on
- * the first control, and gives it back to the element that had it before.
+ * the first control, and gives it back to the element that had it before. When that one is gone,
+ * because the action changed its record, the content of the page gets it.
  */
-export function Dialog({ title, isBusy, onClose, children }: DialogProps) {
+export function Dialog({ title, isBusy, onClose, describedBy, children }: DialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
   // A layout effect: its cleanup runs while the element is still in the page, as close() needs.
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
+    const opener = document.activeElement;
     dialog?.showModal();
-    return () => dialog?.close();
+    return () => {
+      dialog?.close();
+      if (opener?.isConnected === false) {
+        document.querySelector('main')?.focus({ preventScroll: true });
+      }
+    };
   }, []);
 
   return (
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
+      aria-describedby={describedBy}
       onCancel={(event) => {
         event.preventDefault();
         if (!isBusy) {
+          onClose();
+        }
+      }}
+      // Browsers close a dialog at the second Escape in a row without asking.
+      onClose={() => {
+        if (dialogRef.current?.open !== false) {
+          return;
+        }
+        if (isBusy) {
+          dialogRef.current.showModal();
+        } else {
           onClose();
         }
       }}

@@ -344,8 +344,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 - [x] **FE-005 — Admin layout ve temel tabloları geliştir**
   - Priority: P1 | Status: DONE (28.12.2026): genel bakış, yedi liste (filtre, sıralama, sayfalama adreste), ürün, stok ve kampanya yazma işlemleri. `eac56ad` + QA düzeltmeleri; 509 frontend testi, `typecheck`, `lint`, `build` exit 0; görsel QA geçti (4,22–4,56), 26 bulgunun hepsi ele alındı (`ProjectLog.md` 28.12.2026) | Dependencies: FE-002, FE-007, SEC-002, OPS-001
   - Kabul kriterleri: Admin route ve layout, navigation, liste/filtre ve durumlar çalışır.
-- [ ] **FE-006 — Admin olay ve operasyon ekranlarını geliştir**
-  - Priority: P2 | Status: TODO | Dependencies: FE-005, OUT-005, OPS-002, OPS-005
+- [x] **FE-006 — Admin olay ve operasyon ekranlarını geliştir**
+  - Priority: P2 | Status: DONE (28.12.2026): olay ve ödeme görünümleri, replay, gecikmiş ödemeler ve "Mutabakatı tetikle", genel bakışta durum sayıları. 654 frontend testi, `typecheck`, `lint`, `build` exit 0; bağımsız inceleme onayladı, görsel QA geçti (4,22–4,44) (`ProjectLog.md` 28.12.2026) | Dependencies: FE-005, OUT-005, OPS-002, OPS-005
   - Kabul kriterleri: Olay geçmişi, hata, retry ve replay; overdue ödeme listesi ve "Mutabakatı tetikle" aksiyonu; temel metrikler.
 - [x] **FE-007 — Giriş, oturum ve CSRF entegrasyonunu geliştir** *(yeni — F-05)*
   - Priority: P0 | Status: DONE (27.12.2026): `/login`, çıkış, CSRF istemcisi (tek yenileme + tek tekrar), `401` yönlendirmesi, güvenli dönüş adresi, `RequireRole` (yalnızca UX). 252 frontend testi, `typecheck`, `lint`, `build` exit 0; gerçek backend'e karşı curl ve headless Edge ile doğrulandı; bağımsız güvenlik incelemesinin 7 bulgusu ele alındı (`ProjectLog.md` 27.12.2026) | Dependencies: FE-001, SEC-003

@@ -319,9 +319,8 @@ describe('event list', () => {
 
     const terms = screen.getAllByRole('term').map((term) => term.textContent);
     expect(terms.includes(NEXT)).toBe(waits);
-    expect(document.querySelectorAll('time[datetime="2026-12-27T17:00:00Z"]')).toHaveLength(
-      waits ? 2 : 0,
-    );
+    const next = document.querySelectorAll('time[datetime="2026-12-27T17:00:00Z"]');
+    expect(next.length > 0).toBe(waits);
     expect(valueOf('Güncellenme')).toBe('27 Aralık 2026 19:44');
   });
 });
@@ -368,7 +367,7 @@ describe('payment list', () => {
     expect(marked.map((mark) => mark !== null)).toEqual([false, true, false, false]);
 
     await openDetails(PAYMENT_ID);
-    expect(valueOf('Son mutabakat hatası')).toBe('ProviderTimeout');
+    expect(valueOf('Son mutabakat yanıtı')).toBe('ProviderTimeout');
     // Values that do not apply to the payment are left out.
     expect(screen.queryByText('Ret nedeni')).not.toBeInTheDocument();
   });

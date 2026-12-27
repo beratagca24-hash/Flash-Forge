@@ -86,7 +86,7 @@ export function FilterPanel({ filters, applied, onApply }: FilterPanelProps) {
         aria-expanded={isOpen}
         aria-controls={fieldsId}
         onClick={() => setIsOpen(!isOpen)}
-        className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-panel px-4 font-semibold md:hidden"
+        className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-panel px-4 font-semibold xl:hidden"
       >
         <FilterIcon />
         Filtreler{count > 0 && ` (${count} etkin)`}
@@ -96,7 +96,7 @@ export function FilterPanel({ filters, applied, onApply }: FilterPanelProps) {
         id={fieldsId}
         noValidate
         onSubmit={handleSubmit}
-        className={`grid grid-cols-1 items-start gap-x-5 gap-y-4 p-4 md:grid-cols-2 xl:grid-cols-3 ${isOpen ? '' : 'max-md:hidden'}`}
+        className={`grid grid-cols-1 items-start gap-x-5 gap-y-4 p-4 md:grid-cols-2 xl:grid-cols-3 ${isOpen ? '' : 'max-xl:hidden'}`}
       >
         {others.map(field)}
         {/* The range stays together: two columns of the same grid, side by side from sm on. */}
@@ -148,7 +148,7 @@ function FilterField({ filter, value, error, onChange }: FilterFieldProps) {
           name={name}
           checked={value === 'true'}
           onChange={({ target }) => onChange(target.checked ? 'true' : '')}
-          className="md:mt-5.5"
+          className="xl:mt-5.5"
         >
           {label}
         </ChoiceField>

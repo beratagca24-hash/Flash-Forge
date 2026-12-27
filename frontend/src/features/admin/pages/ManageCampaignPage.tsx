@@ -6,7 +6,7 @@ import { hasErrorCode } from '../../../shared/api/errors';
 import { Breadcrumb } from '../../../shared/components/Breadcrumb';
 import { Button } from '../../../shared/components/Button';
 import { DateTime } from '../../../shared/components/DateTime';
-import { ErrorText } from '../../../shared/components/ErrorText';
+import { ErrorMessage } from '../../../shared/components/ErrorText';
 import { PageHeading } from '../../../shared/components/PageHeading';
 import { QueryView } from '../../../shared/components/QueryView';
 import { Skeleton } from '../../../shared/components/Skeleton';
@@ -124,7 +124,11 @@ function Campaign({ campaign }: { campaign: AdminCampaign }) {
       >
         {campaign.name}
       </PageHeading>
-      {done !== null && <SuccessNotice key={done.number}>{DONE[done.what]}</SuccessNotice>}
+      {done !== null && (
+        <div className="max-w-160">
+          <SuccessNotice key={done.number}>{DONE[done.what]}</SuccessNotice>
+        </div>
+      )}
       {isEdited && isPublishBlocked && (
         <UnsavedNotice
           onUndo={() => {
@@ -191,10 +195,10 @@ function UnsavedNotice({ onUndo }: { onUndo: () => void }) {
       tabIndex={-1}
       className={`${MESSAGE_BOX} mb-6 flex max-w-160 flex-col items-start gap-3`}
     >
-      <ErrorText>
+      <ErrorMessage>
         Kampanya yayınlanmadı: kaydedilmemiş değişiklikler var. Yayınlanan ad ve tarihler sonradan
         değiştirilemez; önce değişiklikleri kaydedin veya geri alın.
-      </ErrorText>
+      </ErrorMessage>
       <Button variant="secondary" size="sm" className="max-md:min-h-11" onClick={onUndo}>
         Değişiklikleri geri al
       </Button>
@@ -207,7 +211,7 @@ function CampaignSkeleton() {
   return (
     <>
       <Skeleton className="h-6 w-64 max-w-full" />
-      <div className="mt-8 flex max-w-160 flex-col gap-4 rounded-panel bg-surface p-4 shadow-card md:p-5">
+      <div className="mt-8 flex max-w-160 flex-col gap-4 rounded-panel bg-surface p-4 shadow-card md:p-6">
         <Skeleton className="h-9 w-32" />
         <Skeleton className="h-9 w-80 max-w-full" />
       </div>

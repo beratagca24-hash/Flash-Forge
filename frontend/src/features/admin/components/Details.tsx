@@ -13,14 +13,17 @@ export interface DetailItem {
 }
 
 interface DetailsProps {
+  /** What the state of the record means, above everything else. */
+  note?: ReactNode;
   items: DetailItem[];
   links?: { to: string; label: string }[];
 }
 
 /** All values of a record with its related records, below its row. */
-export function Details({ items, links = [] }: DetailsProps) {
+export function Details({ note, items, links = [] }: DetailsProps) {
   return (
     <>
+      {note}
       <DetailList items={items} />
       {links.length > 0 && (
         <ul aria-label="İlgili kayıtlar" className="mt-2 flex flex-wrap gap-x-6">
@@ -38,9 +41,25 @@ export function Details({ items, links = [] }: DetailsProps) {
 /** The facts of a record that is a page of its own. */
 export function FactsPanel({ items, children }: { items: DetailItem[]; children?: ReactNode }) {
   return (
-    <div className="mb-6 max-w-160 rounded-panel bg-surface p-4 shadow-card md:p-5">
+    <div className="mb-6 max-w-160 rounded-panel bg-surface p-4 shadow-card md:p-6">
       <DetailList items={items} />
       {children}
+    </div>
+  );
+}
+
+interface StateNoteProps {
+  children: ReactNode;
+  /** What can be done about it. It is here because the values below tell whether that makes sense. */
+  action?: ReactNode;
+}
+
+/** Explains a state that needs attention, for Details. */
+export function StateNote({ children, action }: StateNoteProps) {
+  return (
+    <div className="mb-4 flex flex-col gap-3 rounded-control bg-canvas px-4 py-3 md:flex-row md:items-center md:justify-between md:gap-6">
+      <p className="max-w-prose leading-normal">{children}</p>
+      {action !== undefined && <div className="flex shrink-0 flex-col gap-2">{action}</div>}
     </div>
   );
 }

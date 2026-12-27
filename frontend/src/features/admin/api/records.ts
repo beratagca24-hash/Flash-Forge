@@ -1,3 +1,4 @@
+import { serverClock } from '../../../shared/api/serverClock';
 import type { DecimalString } from '../../../shared/api/types';
 import { CREATED_RANGE, type ListDefinition, type SortField } from './adminList';
 import {
@@ -95,6 +96,15 @@ export interface AdminPayment {
   lastReconcileError: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** The rule of the overdue filter (Architecture.md §6.10), by the server's clock. */
+export function isOverdue({ status, reconcileDeadlineAt }: AdminPayment): boolean {
+  return (
+    status === 'UNKNOWN' &&
+    reconcileDeadlineAt !== null &&
+    Date.parse(reconcileDeadlineAt) < serverClock.now()
+  );
 }
 
 export const PAYMENTS: ListDefinition = {

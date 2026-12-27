@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router';
+import { useLocation } from 'react-router';
 
 import { ButtonLink } from '../../../shared/components/Button';
 import { DateTime } from '../../../shared/components/DateTime';
@@ -15,6 +15,7 @@ import {
 import { AdminList } from '../components/AdminList';
 import type { Column } from '../components/DataTable';
 import { ProductCell } from '../components/ProductCell';
+import { ViewTabs } from '../components/ViewTabs';
 
 /** The API has no product list for administrators, so there are two views (AdminScreens.md §4). */
 const VIEWS = [
@@ -23,26 +24,16 @@ const VIEWS = [
 ];
 
 function ProductsHeading({ intro }: { intro: string }) {
+  const { pathname } = useLocation();
   return (
     <>
       <PageHeading intro={intro} action={<NewProductLink />}>
         Ürünler
       </PageHeading>
-      <nav aria-label="Ürün görünümleri" className="mb-6 border-b border-line">
-        <ul className="flex gap-2">
-          {VIEWS.map(({ to, label }) => (
-            <li key={to}>
-              <NavLink
-                to={to}
-                end
-                className="-mb-px inline-flex min-h-11 items-center border-b-2 border-transparent px-3 text-content-muted -outline-offset-2 hover:text-content aria-[current=page]:border-accent aria-[current=page]:font-semibold aria-[current=page]:text-accent"
-              >
-                {label}
-              </NavLink>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      <ViewTabs
+        label="Ürün görünümleri"
+        views={VIEWS.map((view) => ({ ...view, isCurrent: view.to === pathname }))}
+      />
     </>
   );
 }

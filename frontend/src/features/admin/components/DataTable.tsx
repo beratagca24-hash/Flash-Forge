@@ -110,7 +110,7 @@ function HeaderCell<T>({ column, sort, onSort }: HeaderCellProps<T>) {
         type="button"
         // The latest or largest first is what one looks for in a list of records.
         onClick={() => onSort(`${sortField},${direction === 'desc' ? 'asc' : 'desc'}`)}
-        className={`-mx-1.5 -my-2 inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-4 px-1.5 hover:text-content ${direction === null ? '' : 'font-semibold text-content'}`}
+        className={`-mx-1.5 -my-2 inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-4 px-1.5 text-left hover:text-content ${direction === null ? '' : 'font-semibold text-content'}`}
       >
         {header}
         <Sign className="size-3.5" />

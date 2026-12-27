@@ -82,7 +82,7 @@ Ortak bileşenler `frontend/src/shared/components/`, alana özel olanlar `featur
 
 ### 2.1 Admin bileşenleri
 
-`features/admin/components/` altındadır. FE-006 aynı bileşenleri kullanır.
+`features/admin/components/` altındadır.
 
 - **Kabuk (`AdminLayout`):** Solda 224 px menü (ikon + ad), üstte bar. Seçili bölüm `accent-soft` zeminli ve kalındır (`aria-current`); alt sayfalarda da seçili kalır. `md` altında menü üstte yatay kayan satır olur: seçili öğe ortaya kayar, kenarlardaki solma devamını gösterir.
 - **Sayfa başlığı:** Solda h1, sağda tek birincil eylem; `md` altında eylem başlığın altındadır. Kayıt sayısı başlıkta değil, sonucun üstündeki h2'dedir ("24 sipariş", filtrede "Filtreye uyan 3 sipariş"): her zaman ekrandaki sonuca aittir.
@@ -93,9 +93,13 @@ Ortak bileşenler `frontend/src/shared/components/`, alana özel olanlar `featur
 - **Ayrıntı (`Details`, `DetailList`; kayıt sayfasında `FactsPanel`):** Etiket–değer ızgarası (2, `xl`'de 3 sütun; kimlik `lg` altında tam satır) ve ilgili kayıt bağlantıları. Değeri olmayan alan yazılmaz.
 - **Durum (`StatusBadge`):** Her durum tek bir Türkçe ad, renk ve ikonla eşlenir (`api/statuses.ts`). `VOIDED` ile `FAILED` ayrı görünür. Overdue `warning` rengi ve "Gecikmiş" metniyle işaretlenir.
 - **Dialog (`Dialog`):** Yerel `<dialog>`; en fazla 480 px, mobilde kenarlardan 16 px. Başlık, sonucun açıklaması, "Vazgeç" (`secondary`) ve eylemin fiilini taşıyan buton ("Kampanyayı bitir"). Uzun içerik kayar, butonlar üstten `line` çizgisiyle ayrılır ve görünür kalır. Odak açılınca ilk kontrole, kapanınca tetikleyiciye döner; Esc kapatır, istek sürerken kapatmaz. Yalnızca geri alınamayan işlemlerde ve kısa formlarda kullanılır.
+- **Onay dialogu (`ActionDialog`):** Tek istek gönderir; sürerken buton "…yor" der, uzun yanıtta solda durum satırı çıkar. Hata dialogun içinde yazar. Tekrarı kayda bağlı işlemlerde hatadan sonra yalnızca "Kapat" kalır.
+- **Görünüm sekmeleri (`ViewTabs`, `FilterTabs`):** Aynı kayıtların hazır görünümlerine giden bağlantılar; seçili olan `accent` alt çizgili ve `aria-current`.
+- **Durum açıklaması (`StateNote`):** Satır ayrıntısının en üstünde, `canvas` zeminli; durumun anlamı ve varsa tek eylemi (`md`'den itibaren sağda).
 - **Form sayfası (`FormPanel`, `useFormErrors`):** Tek sütun, en fazla 640 px. Hata özeti üstte, beyaz zeminli ve `danger` çerçeveli kutuda (`MESSAGE_BOX`), alan hataları alanda; odak ilk hatalı alana, alan yoksa özete geçer. Girilen veri hatada korunur.
-- **Başarı satırı (`SuccessNotice`), sonuç paneli (`CreatedPanel`):** `success` çerçeveli satır veya formun yerini alan panel; odak oraya geçer.
+- **Sonuç satırı (`Notice`, `SuccessNotice`), sonuç paneli (`CreatedPanel`):** `success`, `info` veya `warning` çerçeveli ve ikonlu satır ya da formun yerini alan panel; odak oraya geçer.
 - **Sayı kartı (Genel bakış):** Etiket, büyük sayı, gerekiyorsa ikonlu kısa durum. İlgi isteyen sayı `warning` / `danger` kenar ve metinle öne çıkar, sıfır soluktur. Kartın tamamı ilgili listeye bağlantıdır. Eğilim oku yalnızca API veriyorsa.
+- **Durum paneli (Genel bakış):** Beyaz panelde durum başına bir satır: rozet, sayı, ok; satırın tamamı ilgili listeye bağlantıdır.
 
 ## 3. İçerik ve biçim kuralları
 

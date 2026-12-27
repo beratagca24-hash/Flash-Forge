@@ -1,8 +1,8 @@
 # FlashForge — Admin Ekranları
 
 **Durum:** ACCEPTED (27.12.2026, proje sahibinin genel onayıyla)
-**Son güncelleme:** 28.12.2026 (FE-005, görsel kalite bulguları AD-01–AD-26)
-**Kurallar:** `DesignSystem.md` (§2.1 Admin bileşenleri, §4 durum kalıbı). Olay replay'i, mutabakat tetikleme ve olay/ödeme detay sayfaları bu belgede yoktur (FE-006).
+**Son güncelleme:** 28.12.2026 (FE-006: olay ve ödeme operasyonları)
+**Kurallar:** `DesignSystem.md` (§2.1 Admin bileşenleri, §4 durum kalıbı).
 
 ## 1. Bilgi mimarisi
 
@@ -19,13 +19,17 @@
 | `/admin/inventory` | Stok | Stok | `GET /admin/inventory`; `POST …/adjustments` |
 | `/admin/reservations` | Rezervasyonlar | Rezervasyonlar | `GET /admin/reservations` |
 | `/admin/orders` | Siparişler | Siparişler | `GET /admin/orders` |
-| `/admin/payments` | Ödemeler | Ödemeler | `GET /admin/payments` |
-| `/admin/events` | Olaylar | Olaylar | `GET /admin/events` |
+| `/admin/payments` | Ödemeler | Ödemeler | `GET /admin/payments`; `POST …/{id}/reconcile` |
+| `/admin/events` | Olaylar | Olaylar | `GET /admin/events`; `POST …/{eventId}/replay` |
 
 **Ana akışlar:**
 
 1. **İzleme:** Genel bakış → sayıya tıkla → filtrelenmiş liste → satır ayrıntısı → ilgili kayıt (aşağıdaki bağlantılar).
 2. **Kampanya açma:** Yeni ürün → stok ekle → yeni kampanya → ürün ve fiyat ekle → yayınla.
+3. **İşlenemeyen olay:** Genel bakış → İşlenemeyen olay → satır ayrıntısı → son hatayı oku → "Yeniden işle" (§8).
+4. **Sonucu belirsiz ödeme:** Genel bakış → Gecikmiş veya Sonucu belirsiz ödeme → satır ayrıntısı → "Mutabakatı tetikle" (§8).
+
+**Olay ve ödeme detay sayfası yoktur:** API tek olay veya ödeme döndürmez ve bu listeleri kendi kimlikleriyle filtrelemez. Bir detay adresi yenilendiğinde kaydı bulamazdı. Satır ayrıntısı, listenin verdiği bütün alanları gösterir; paylaşılabilir adres filtreli listedir.
 
 **Kabuk:** Üst barda marka + "Yönetim" ve hesap. `md`'den itibaren solda 224 px menü (ikon + ad), içerik en fazla 1200 px. 360'ta menü, üst barın altında yatay kayan tek satırdır; seçili bölüm görünür alana kayar, iki yanda devamı olduğunu kenardaki solma gösterir. Sayfanın kendisi yatay kaymaz. Sayfa değişince odak içeriğe geçer, sekme başlığı sayfanın adını taşır.
 
@@ -39,7 +43,7 @@
 | Rezervasyon | `orders?reservationId=`, `inventory?productId=`, kampanya, `reservations?customerId=`, `events?aggregateId=` |
 | Sipariş | `payments?orderId=`, `orders?customerId=`, `events?aggregateId=` |
 | Ödeme | `events?aggregateId=`, `payments?orderId=` |
-| Olay | Sipariş olayı: `payments?orderId=`; stok olayı: `inventory?productId=`; hepsi: aynı kaydın olayları |
+| Olay | Sipariş ve ödeme olayı: `payments?orderId=`; rezervasyon olayı: `orders?reservationId=`; stok olayı: `inventory?productId=`; hepsi: aynı kaydın olayları |
 
 API sipariş ve rezervasyon listesini kendi kimliğiyle filtrelemez; ödemeden siparişe ve siparişten rezervasyona bağlantı bu yüzden yoktur, kimlik metin olarak görünür.
 
@@ -50,10 +54,11 @@ Beş kayıt listesi ve iki ürün görünümü aynı düzendedir.
 **Göz sırası:** 1) kayıt sayısı ve durum rozetleri, 2) tutar / adet, 3) zaman ve bağlantılar.
 
 - **Başlık:** h1, gerekiyorsa bir cümle ve tek birincil eylem (yalnızca ürün ve kampanyada): `md`'den itibaren sağda, altında her zaman başlığın altında.
-- **Filtre paneli:** görünür etiketli alanlar ve "Filtrele". `md` altında "Filtreler" butonuyla açılır; buton etkin filtre sayısını söyler. Alanlar tek ızgaradadır (`md` 2, `xl` 3 sütun; kimlik alanı `md`–`lg` arasında tam satır), iki tarih yan yana kalır. Tek alanlı panel (ürün arama, stok) gizlenmez.
+- **Filtre paneli:** görünür etiketli alanlar ve "Filtrele". `xl` altında "Filtreler" butonuyla açılır (açık panel 768'de listeyi ilk ekranın dışına iter); buton etkin filtre sayısını söyler. Alanlar tek ızgaradadır (`md` 2, `xl` 3 sütun; kimlik alanı `md`–`lg` arasında tam satır), iki tarih yan yana kalır. Tek alanlı panel (ürün arama, stok) gizlenmez.
+- **Görünüm sekmeleri (Ödemeler, Olaylar):** başlığın altında, hazır filtrelere giden bağlantılar: Ödemeler'de "Tümü", "Sonucu belirsiz", "Gecikmiş"; Olaylar'da "Tümü", "Yeniden denenecek", "İşlenemeyen". Seçili sekme `aria-current` taşır. Başka bir filtre etkinken hiçbiri seçili değildir.
 - **Sonuç başlığı (h2):** "24 sipariş" + (filtre varsa) "Filtreleri temizle". `xl` altında yanında "Sıralama" seçimi vardır, çünkü orada her sıralanabilir sütun görünmez; `xl`'de sıralama yalnızca tablo başlıklarındadır. Seçim `md`'den itibaren her zaman sağdadır; seçeneklerin adı sütun başlığıyla aynıdır.
 - **Tablo:** `md`'den itibaren tablo; `md` altında etiket–değer kartı; rozet kartın başlık satırında, ayrıntı butonu (44 px) sağ üsttedir. Tek satırlı kayıt `md`'den itibaren yaklaşık 50 px'tir. 768'de menüden kalan 496 px'e yalnızca ana sütunlar sığar; ikincil sütunlar `xl`'de (1280 px) eklenir. Kayıt listelerinde bilgi kaybolmaz: "Ayrıntılar" ikincil sütunların değerlerini de gösterir.
-- **Satır ayrıntısı:** satırın altında açılır: tam kimlikler, bütün zamanlar, hata metni, olay içeriği (JSON) ve ilgili kayıt bağlantıları. Olayda "Sonraki deneme" yalnızca `PENDING` ve `RETRY_SCHEDULED` durumunda görünür: API, son denemenin zamanını sonra da saklar.
+- **Satır ayrıntısı:** satırın altında açılır: tam kimlikler, bütün zamanlar, hata metni, olay içeriği (JSON) ve ilgili kayıt bağlantıları. Olayda "Sonraki deneme" yalnızca `PENDING` ve `RETRY_SCHEDULED`, ödemede "Sonraki mutabakat" yalnızca `UNKNOWN` durumunda görünür: API, son planlanan zamanı sonra da saklar. Müdahale gerektirebilecek durum en üstte açıklanır, eylem yanındadır (§8).
 - **Sayfalama:** sayfa başına 20.
 - **Adres:** API'nin filtre adları, `sort`, `page` (1 tabanlı). Zaman filtresi adreste ISO anıdır, alanda kullanıcının saat dilimindedir. Bitiş hariçtir ve etiketinde yazar. Geçersiz değer yok sayılır ve alanda görünmez.
 
@@ -86,13 +91,13 @@ Beş kayıt listesi ve iki ürün görünümü aynı düzendedir.
 
 - **İlgilenilmesi gerekenler:** Gecikmiş ödeme, Sonucu belirsiz ödeme, İşlenemeyen olay. Sıfırdan büyükse kartın kenarı, sayısı ve ikonlu açıklaması `warning` / `danger` renginde; sıfırsa sayı soluk, "Kayıt yok".
 - **Siparişler:** Ödeme bekleyen, Onaylanan, Ödemesi başarısız.
-- **Rezervasyonlar ve olaylar:** Aktif rezervasyon, Ödeme bekleyen rezervasyon, Yeniden denenecek olay.
-- **Katalog:** Aktif kampanya, Satıştaki ürün.
-- Her kart, sayının geldiği filtrelenmiş listeye giden tek bağlantıdır. Eğilim, yüzde ve grafik yoktur: API vermez.
+- **Ödemeler, Olaylar:** durum başına bir satır (rozet + sayı); iki panel `lg`'den itibaren yan yana.
+- **Rezervasyonlar ve katalog:** Aktif rezervasyon, Ödeme bekleyen rezervasyon, Aktif kampanya, Satıştaki ürün.
+- Her kart ve satır, sayının geldiği filtrelenmiş listeye giden tek bağlantıdır. Sayılar 18 küçük liste isteğinden gelir: özet endpoint'i uygulanmamıştır (`ApiSpecification.md` §5). Prometheus, Grafana ve actuator'a bağlantı yoktur. Eğilim, yüzde ve grafik yoktur: API vermez.
 
 | 360 | 768 | 1280 |
 |---|---|---|
-| Tek sütun; ad solda, sayı sağda | 360 gibi: 3 sütuna uzun adlar sığmaz | 3 sütun (`lg`'den itibaren); ad üstte, sayı altta |
+| Tek sütun; ad solda, sayı sağda | 360 gibi: 3 sütuna uzun adlar sığmaz | 3 sütun, son grup 4 sütun (`lg`'den itibaren); ad üstte, sayı altta |
 
 ## 4. Ürünler
 
@@ -133,7 +138,32 @@ Beş kayıt listesi ve iki ürün görünümü aynı düzendedir.
 
 Girilen veri hiçbir hatada silinmez. "Yayınla" ve "Kampanyayı bitir" geri alınamaz, bu yüzden onay dialogu açar; odak "Vazgeç"tedir, Esc kapatır, kapanınca odak tetikleyiciye döner.
 
-## 8. Ekran görüntüsü kataloğu
+## 8. Olay ve ödeme operasyonları
+
+**Yer:** Eylem yalnızca satır ayrıntısındadır, durumun açıklamasının yanında. Yönetici önce hatayı ve denemeleri okumalıdır; 768'de tabloda da eylem için yer yoktur.
+
+| Durum | Açıklama | Eylem |
+|---|---|---|
+| Olay `RETRY_SCHEDULED` | Son deneme hata verdi; sistem kendiliğinden yeniden dener (en erken zamanı yazar), bir şey yapmak gerekmez | — |
+| Olay `DEAD_LETTER` | Sistem artık denemez; önce son hatanın nedeni giderilir | "Yeniden işle" |
+| Ödeme `UNKNOWN` | Kesin yanıt yok, ürün ayrılmış kalır; sistem kendisi yeniden sorar (en erken zamanı yazar) | "Mutabakatı tetikle", "Listeyi yenile" |
+| Ödeme `UNKNOWN`, süresi geçmiş | Sistem ödemeyi iptal etmeyi dener; kayıt burada kalıyorsa elle tetiklenir | "Mutabakatı tetikle", "Listeyi yenile" |
+
+**Onay dialogu:** Kaydı, ne olacağını ve sonucun etkisini söyler. Çift tıklama tek istek gönderir. İstek sürerken kapanmaz; art arda Esc ile tarayıcı kapatırsa yeniden açılır.
+
+| | Olayı yeniden işleme | Mutabakat |
+|---|---|---|
+| Başlık | "Olay yeniden işlensin mi?" | "Mutabakat tetiklensin mi?"; süresi geçmişse "Ödemenin iptali istensin mi?" ve kırmızı "İptal iste" |
+| Açıklama | Kuyruğa alınır, deneme sayısı sıfırlanır, etkisi iki kez uygulanmaz; hatanın nedeni sürüyorsa yine işlenemez | Süresi içinde: sonuç sorulur. Süresi geçince: sağlayıcıdan iptal istenir, iptal geri alınamaz. İkisinde de siparişe ve stoka etkisi |
+| Sürerken | "Kuyruğa alınıyor…" | "Sorgulanıyor…" (iptalde "İptal isteniyor…") ve "Sağlayıcının yanıtı bekleniyor…" (istemci 20 sn bekler; sağlayıcıya iki çağrı 6 sn'yi bulabilir) |
+| Başarılı | "… kuyruğa alındı. Durumu "Bekliyor" oldu"; "Listeyi yenile", "Kaydın olaylarını göster" | `SUCCEEDED` (success), `FAILED` ve `VOIDED` (info), `STILL_UNKNOWN` (warning; sistemin yeniden soracağı zaman); "Ödemeyi göster". İkisi de kaydın kısa kimliğini yazar ve yeni bir pencere açılınca kalkar, böylece sonraki işlemin sonucu sanılmaz |
+| Reddedildi | `EVENT_NOT_REPLAYABLE`, `EVENT_NOT_FOUND` | `PAYMENT_NOT_RECONCILABLE`, `RECONCILIATION_IN_PROGRESS`, `PAYMENT_NOT_FOUND` |
+| Sonuç belirsiz | Kuyruğa alınıp alınmadığı bilinmez; önce durumuna bakılır | Tamamlanıp tamamlanmadığı bilinmez; hâlâ "Sonuç belirsiz" ise yeniden tetiklemek güvenlidir |
+
+- İki istek de `Idempotency-Key` taşımaz ve kendiliğinden tekrarlanmaz. Her hatadan sonra arkadaki liste yenilenir ve dialogda kaydın kendisi, hata ve "Kapat" kalır; başlık "İşlem yapılmadı" veya "Sonuç bilinmiyor" olur, eylemin açıklaması kalkar: eylemin hâlâ anlamlı olup olmadığını güncel durum söyler.
+- Başarıdan sonra liste ve genel bakış sayıları yenilenir, odak sonuç satırına geçer. Kayıt "Sonucu belirsiz" gibi bir görünümden çıkmış olabilir; sonuç satırındaki bağlantı onu bulur.
+
+## 9. Ekran görüntüsü kataloğu
 
 `npm run visual:capture` her satırı 360, 768 ve 1280 px'te `frontend/screenshots/admin/<ekran>--<durum>--<genişlik>.png` olarak kaydeder (`frontend/e2e/visual/admin.spec.ts`).
 
@@ -151,7 +181,17 @@ Girilen veri hiçbir hatada silinmez. "Yayınla" ve "Kampanyayı bitir" geri al�
 | `stock-dialog` | `open`, `invalid`, `conflict`, `repeating`, `outcome-unknown` |
 | `reservations`, `orders`, `payments`, `events` | `list`, `filtered`, `details`, `no-match`, `loading`, `busy`, `error`, `empty` |
 | `orders` (ek) | `filter-invalid`, `past-end` |
-| `payments` (ek) | `overdue` |
-| `events` (ek) | `dead-letter` |
 
-Kayıtlar API üzerinden gerçek işlemlerle oluşturulur: demo müşterinin rezervasyon ve siparişleri, simülatörün `SUCCEED`, `FAIL` ve `HOLD` senaryolarıyla sonuçlanan ödemeleri (sonunda `SUCCEED`'e döner). Tarayıcı yalnızca şunları taklit eder: `loading`, `next-page` (istek bekletilir), `busy`, `error`, `recent-error`, `repeating`, `empty` ve `outcome-unknown`. İki durumda gerçek yanıtın tek kaydı değiştirilir, çünkü izole yığın o duruma kendiliğinden gelmez: `payments--overdue` (zamanlar geri alınır; gerçekte 15 dakika beklemek gerekir) ve `events--dead-letter`. Dialog görüntüleri yalnızca ekranı, diğerleri bütün sayfayı kapsar.
+Olay ve ödeme operasyonları `frontend/screenshots/operations/` altındadır (`frontend/e2e/visual/operations.spec.ts`):
+
+| Ekran | Durumlar |
+|---|---|
+| `dashboard` | `numbers`, `focus`, `loading` |
+| `events` | `view-dead`, `retry-scheduled`, `dead-letter` |
+| `replay` | `dialog`, `pending`, `refused`, `outcome-unknown`, `done` |
+| `payments` | `view-unknown`, `view-overdue`, `unknown`, `overdue` |
+| `reconcile` | `dialog`, `dialog-overdue`, `pending`, `in-progress`, `outcome-unknown`, `server-error`, `still-unknown`, `succeeded`, `failed`, `voided` |
+
+Kayıtlar API üzerinden gerçek işlemlerle oluşturulur: demo müşterinin rezervasyon ve siparişleri, simülatörün `SUCCEED`, `FAIL` ve `HOLD` senaryolarıyla sonuçlanan ödemeleri (sonunda `SUCCEED`'e döner). Tarayıcı yalnızca şunları taklit eder: `loading`, `next-page` (istek bekletilir), `busy`, `error`, `recent-error`, `repeating`, `empty` ve `outcome-unknown`. Dialog görüntüleri yalnızca ekranı, diğerleri bütün sayfayı kapsar.
+
+Operasyon görüntülerinde yanıtlar backend'indir; yalnızca `loading`, `pending`, `outcome-unknown` ve `server-error` taklittir. İzole yığının kendiliğinden veya kısa sürede gelmediği durumlar veritabanında hazırlanır (`operationsData.ts`): geciken ödemenin zamanları 40 dakika geri alınır; `HOLD` ödemesinin sağlayıcı sonucu simülatörün tablosuna yazılır; `in-progress` için kayda kısa süreli kilit konur. Hatalı olaylar gerçek dispatcher hatasıdır: gerekli tablo kilitliyken iki olay, son denemelerine yakın bir sayıyla yeniden kuyruğa konur. `replay` görüntüleri arasında olay eski hatalı durumuna döndürülür.

@@ -16,7 +16,7 @@ import {
   UNKNOWN_ID,
 } from './capture';
 
-/** The catalogue of documents/Design/AdminScreens.md §8: every screen and state at each width. */
+/** The catalogue of documents/Design/AdminScreens.md §9: every screen and state at each width. */
 const capture = captureInto('admin');
 
 test.use({
@@ -65,14 +65,6 @@ const click =
     await target(page).click();
     return reached(page);
   };
-
-/** Changes one record of a real answer, for states that this stack does not reach by itself. */
-const withFirstItem = (change: Record<string, unknown>) => async (route: Route) => {
-  const response = await route.fetch();
-  const page = (await response.json()) as { items: Record<string, unknown>[] };
-  page.items = page.items.map((item, index) => (index === 0 ? { ...item, ...change } : item));
-  await route.fulfill({ response, json: page });
-};
 
 /** The states of a list that the real backend cannot give at a chosen moment. */
 function captureStates(screen: string, path: string, api: string, title: string, empty?: string) {
@@ -573,39 +565,4 @@ capture('orders', 'filter-invalid', () => ({
 capture('orders', 'past-end', () => ({
   path: '/admin/orders?page=999',
   ready: heading('Bu sayfada kayıt yok'),
-}));
-/** This stack needs 15 minutes for a real overdue payment, so the times of one are moved back. */
-capture('payments', 'overdue', () => ({
-  path: `/admin/payments?orderId=${data.unknownOrder}`,
-  ready: (page) => page.getByText('Gecikmiş', { exact: true }),
-  prepare: answerRequest(
-    '/admin/payments',
-    {},
-    withFirstItem({
-      createdAt: '2026-12-27T06:00:00Z',
-      authorizationStartedAt: '2026-12-27T06:00:01Z',
-      reconcileDeadlineAt: '2026-12-27T06:15:01Z',
-      nextReconcileAt: '2026-12-27T06:21:40Z',
-      updatedAt: '2026-12-27T06:16:40Z',
-      reconcileAttempts: 7,
-      lastReconcileError: 'PaymentProviderTimeout: no answer within 3 s',
-    }),
-  ),
-  act: click(details, text('Son mutabakat hatası')),
-}));
-/** The handlers of this stack do not fail, so the outcome of one event is replaced. */
-capture('events', 'dead-letter', () => ({
-  path: '/admin/events?eventType=OrderCreated',
-  ready: (page) => page.getByRole('cell').getByText('İşlenemedi'),
-  prepare: answerRequest(
-    '/admin/events',
-    {},
-    withFirstItem({
-      status: 'DEAD_LETTER',
-      attemptCount: 10,
-      processedAt: null,
-      lastError: 'DataAccessResourceFailureException: SQLSTATE 08006',
-    }),
-  ),
-  act: click(details, text('Son hata')),
 }));

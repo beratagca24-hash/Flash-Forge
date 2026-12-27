@@ -104,8 +104,8 @@ Sürüm aileleri 21.12.2026 tarihinde kontrol edilmiştir. Tam patch sürümleri
     ├── /inventory            Stok listesi ve stok düzeltme
     ├── /reservations         Rezervasyon takibi
     ├── /orders               Sipariş takibi
-    ├── /payments             Ödeme kayıtları; overdue filtresi ("Mutabakatı tetikle": FE-006)
-    └── /events               Outbox/event işlem geçmişi (replay: FE-006)
+    ├── /payments             Ödeme kayıtları; "Sonucu belirsiz" ve "Gecikmiş" görünümleri, "Mutabakatı tetikle"
+    └── /events               Outbox/event işlem geçmişi; "Yeniden denenecek" ve "İşlenemeyen" görünümleri, "Yeniden işle" (replay)
 ```
 
 Admin ekranları FE-005'te kodlandı (`documents/Design/AdminScreens.md`). Rezervasyon ve sipariş FE-004'te kodlandı (`documents/Design/StorefrontScreens.md` §7 – §10): adet ve "Rezerve et" kampanya sayfasındadır, ayrı bir `/checkout` adresi yoktur. Müşterinin rezervasyon veya sipariş listesi veren endpoint olmadığı için iki kaydın adresi kalıcıdır.

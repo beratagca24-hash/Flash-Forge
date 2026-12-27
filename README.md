@@ -42,7 +42,7 @@ Proje, bir flaş satışın şu sorunlarını hedefler:
 
 FlashForge eğitim ve portfolyo amaçlıdır: ödeme simüle edilir; gerçek para, kart bilgisi veya kullanıcı verisi kullanılmaz.
 
-> **⚠️ Önemli Not:** Proje geliştirme aşamasındadır ve **production-ready değildir**. Backend; kimlik doğrulama, katalog ve kampanya yönetimi, idempotent rezervasyon, sipariş, simüle ödeme, Outbox dispatcher, mutabakat ve müşteri limitini kapsar (Phase 1–3'ün büyük bölümü). HTTP üzerinden `/api/v1/auth/*`, `/api/v1/admin/products`, `/api/v1/admin/campaigns`, `/api/v1/admin/events/{eventId}/replay`, `/api/v1/reservations` ve `/api/v1/orders` ile `GET /actuator/health` kullanılabilir. Frontend'de giriş/oturum/CSRF, Storefront'un kampanya, ürün, rezervasyon ve sipariş ekranları ile yönetim ekranları (listeler, ürün, kampanya ve stok işlemleri) hazırdır; yönetimdeki olay replay'i ve mutabakat tetikleme henüz yoktur.
+> **⚠️ Önemli Not:** Proje geliştirme aşamasındadır ve **production-ready değildir**. Backend; kimlik doğrulama, katalog ve kampanya yönetimi, idempotent rezervasyon, sipariş, simüle ödeme, Outbox dispatcher, mutabakat ve müşteri limitini kapsar (Phase 1–3'ün büyük bölümü). HTTP üzerinden `/api/v1/auth/*`, `/api/v1/admin/products`, `/api/v1/admin/campaigns`, `/api/v1/admin/events/{eventId}/replay`, `/api/v1/reservations` ve `/api/v1/orders` ile `GET /actuator/health` kullanılabilir. Frontend'de giriş/oturum/CSRF, Storefront'un kampanya, ürün, rezervasyon ve sipariş ekranları ile yönetim ekranları (listeler, ürün, kampanya ve stok işlemleri, olay replay'i ve mutabakat tetikleme) hazırdır.
 
 ---
 
@@ -118,7 +118,7 @@ Aşağıdaki kurallar kabul edilmiştir. Rezervasyon, sipariş, ödeme ve limit 
 - ✅ **Phase 1:** Backend temeli ve envanter eşzamanlılık motoru.
 - ✅ **Phase 2:** Kimlik doğrulama, katalog ve kampanya yönetimi, rezervasyon, expiry worker.
 - 🔄 **Phase 3:** Sipariş, simüle ödeme, Outbox dispatcher, mutabakat ve müşteri kotası tamamlandı; kalan: kampanya/ödeme yük ve güvenilirlik testleri, envanter yönetimi, operasyon uçları.
-- 🕓 **Frontend:** React + TypeScript + Vite + Tailwind CSS ile Storefront ve Admin arayüzleri. İskelet, tema, giriş/oturum ve Storefront (kampanya, ürün, rezervasyon, sipariş) ile yönetim listeleri ve temel işlemleri tamamlandı; yönetimin operasyon işlemleri (FE-006) sırada.
+- 🕓 **Frontend:** React + TypeScript + Vite + Tailwind CSS ile Storefront ve Admin arayüzleri. İskelet, tema, giriş/oturum ve Storefront (kampanya, ürün, rezervasyon, sipariş) ile yönetim listeleri, temel işlemleri ve operasyon işlemleri (olay replay'i, mutabakat tetikleme) tamamlandı.
 
 Ayrıntılar: [ProjectToDoList.md](documents/ProjectToDoList.md).
 
