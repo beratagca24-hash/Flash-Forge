@@ -2,7 +2,7 @@
 
 **Doküman durumu:** Taslak / Sözleşme başlangıcı
 **Sürüm:** 0.6
-**Son güncelleme:** 24.12.2026 (CAT-002, CAM-004, BE-004)
+**Son güncelleme:** 27.12.2026 (simülatör senaryo endpoint'i)
 **API tipi:** REST + JSON
 **Base path:** `/api/v1`
 
@@ -338,9 +338,11 @@ Tüm Admin endpoint'leri `ADMIN` rolü gerektirir. Durum değiştiren isteklerde
 
 **Simülatör senaryo kontrolü:**
 
-- Yalnızca `test` ve `demo` profillerinde: `PUT /admin/simulator/default-scenario` (`SUCCEED`, `FAIL`, `HOLD`).
-- Production profilinde bu endpoint bulunmaz.
-- **Durum (22.12.2026, PAY-001):** Endpoint henüz uygulanmadı; PAY-001'in kabul kriterlerinde yer almıyor. Varsayılan senaryo şimdilik `flashforge.payment.simulator.default-scenario` ile verilir; testler `PaymentSimulator.setDefaultScenario` ve attempt bazında `scenario_overrides` kullanır. Hangi görevde ekleneceği proje sahibine bırakıldı.
+- `PUT /admin/simulator/default-scenario`, yalnızca `demo` ve `test` profillerinde. `prod` profili etkinse, `demo` ile birlikte verilse bile, endpoint yoktur; profilsiz çalışan uygulamada da yoktur.
+- Gövde ve `200` yanıtı aynıdır: `{ "scenario": "SUCCEED" | "FAIL" | "HOLD" }`. `SUCCEED` → ödeme `SUCCEEDED`; `FAIL` → `FAILED`; `HOLD` → simülatör yanıt vermez, ödeme `UNKNOWN` olur ve mutabakata kalır. Eksik veya geçersiz değer `400 VALIDATION_FAILED`.
+- `ADMIN` rolü ve CSRF token'ı gerekir (`401` / `403`, diğer Admin endpoint'leri gibi).
+- Yalnızca bundan sonraki ödemeleri etkiler; simülatörün tanıdığı bir ödemenin kararı değişmez. Değer bellektedir: yeniden başlatınca `flashforge.payment.simulator.default-scenario` geçerli olur.
+- **Uygulama (27.12.2026, TEST-007 ve DOC-004 için):** Tarayıcı testleri ve demo, `FAILED`, `UNKNOWN` ve `VOIDED` sonuçlarını uygulamayı yeniden başlatmadan üretebilsin diye eklendi. Backend testleri `PaymentSimulator.setDefaultScenario` ve attempt bazında `scenario_overrides` kullanmaya devam eder.
 
 ### 5.1 Ürün yönetimi gövdeleri (CAT-001)
 
@@ -512,6 +514,6 @@ Problem Details (RFC 9457) biçimi kullanılır. Gövdede `code` ve `correlation
 | Rezervasyon kapsamı | Tek ürün, `1 ≤ quantity ≤ 5` | ACCEPTED (21.12.2026) |
 | Para formatı | JSON string | ACCEPTED (21.12.2026) |
 | Pagination | Offset (`size` ≤ 100); keyset ileride | PROPOSED |
-| Simülatör senaryo kontrolü | Yalnızca test/demo profilinde Admin endpoint'i + `scenario_overrides` | PROPOSED |
+| Simülatör senaryo kontrolü | Yalnızca test/demo profilinde Admin endpoint'i + `scenario_overrides` | ACCEPTED (27.12.2026, proje sahibinin genel onayıyla) |
 | Admin event replay | Yalnızca `DEAD_LETTER`; audit log; ek onay adımı yok | PROPOSED |
 | Rate limit (login dahil) | MVP dışı | DEFERRED |

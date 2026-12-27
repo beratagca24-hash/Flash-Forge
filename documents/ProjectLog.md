@@ -1355,6 +1355,25 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-27 — Simülatör senaryo endpoint'i ve enum düzeltmesi
+
+### Görevler
+- `TEST-007` ve `DOC-004` için ön hazırlık (durumları değişmedi)
+  - Yapılan: `ApiSpecification.md` §5'te 22.12.2026'dan beri tanımlı olan `PUT /admin/simulator/default-scenario` uygulandı; yalnızca `demo` ve `test` profillerinde vardır, `prod` ile birlikte açılmaz. Tarayıcı testleri ve demo `FAILED`, `UNKNOWN` ve `VOIDED` sonuçlarını uygulamayı yeniden başlatmadan üretebilir.
+  - Bulunan hata: Bu endpoint'in testi, Jackson'ın enum'larda sıra numarasını kabul ettiğini gösterdi (`{"scenario": 2}` → `HOLD`). Aynı açık `PATCH /admin/products/{id}` için de vardı: `{"status": 1}` ürünü sessizce `INACTIVE` yapardı. Ortak JSON ayarında kapatıldı; artık `400 VALIDATION_FAILED`.
+  - Doğrulama: `backend/target` silindi, `./mvnw -q -B verify` → çıkış kodu 0; Surefire 332, Failsafe 2.110 test, 0 failure, 0 error, 0 skipped (`failsafe-summary.xml` 27.12.2026 20:29). Düzeltmeden önceki koşu aynı testin tek hatasıyla başarısızdı (2.103 test, 1 failure).
+
+### Kararlar
+- Endpoint yalnızca bellekteki varsayılanı değiştirir; yeniden başlatınca yapılandırma geçerli olur. Bilinen ödemelerin kararı değişmez.
+
+### Engeller ve riskler
+- `demo` profili açık bir ortamda herhangi bir `ADMIN` bütün yeni ödemelerin sonucunu değiştirebilir; bu profil gerçek kullanıcıya açılmaz.
+
+### Sonraki adımlar
+- FE-003.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

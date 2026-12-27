@@ -8,6 +8,8 @@
  *       transaction joined with the core.</li>
  *   <li>{@code SimulatorPaymentGateway}: the core's {@code PaymentGateway} on it, with the client timeout.</li>
  *   <li>{@code ChaosPaymentGateway}: network faults in front of the gateway, {@code test} profile only.</li>
+ *   <li>{@code SimulatorScenarioController}: lets an Admin choose how new payments are decided, {@code demo} and
+ *       {@code test} profiles only.</li>
  * </ul>
  * The core depends only on {@code com.flashforge.payment.application.PaymentGateway}; nothing in the core uses
  * this package.
