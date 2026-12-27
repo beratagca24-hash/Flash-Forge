@@ -1,0 +1,53 @@
+# Isolated stack for the browser tests and the screenshots (TEST-007, FE-003 - FE-006): the real backend with the
+# "demo" profile against a real PostgreSQL. Own project name, no volume, no container names, so it shares nothing
+# with the development stack of compose.yaml. Start it with tests/e2e/stack.sh, which generates the passwords.
+name: flashforge-e2e
+
+services:
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: flashforge
+      POSTGRES_USER: flashforge
+      POSTGRES_PASSWORD: ${E2E_DB_PASSWORD:?start this stack with tests/e2e/stack.sh}
+    command: ["postgres", "-c", "max_connections=50"]
+    # Not published: tests reach it with `docker compose exec`.
+    # In memory: the data is gone with the container, so removing the stack never needs `down -v`.
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flashforge -d flashforge"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  app:
+    image: ${E2E_APP_IMAGE:-flashforge-e2e:local}
+    build:
+      context: ../..
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: demo
+      FLASHFORGE_DB_HOST: postgres
+      FLASHFORGE_DB_PORT: 5432
+      FLASHFORGE_DB_NAME: flashforge
+      FLASHFORGE_DB_USERNAME: flashforge
+      FLASHFORGE_DB_PASSWORD: ${E2E_DB_PASSWORD:?start this stack with tests/e2e/stack.sh}
+      FLASHFORGE_DEMO_CUSTOMER_PASSWORD: ${E2E_CUSTOMER_PASSWORD:?start this stack with tests/e2e/stack.sh}
+      FLASHFORGE_DEMO_ADMIN_PASSWORD: ${E2E_ADMIN_PASSWORD:?start this stack with tests/e2e/stack.sh}
+      FLASHFORGE_TRACING_EXPORT_ENABLED: "false"
+      # The reconciliation worker is off, so that an UNKNOWN payment stays UNKNOWN until a test triggers the
+      # reconciliation itself. Everything else runs as in the default configuration.
+      FLASHFORGE_PAYMENT_RECONCILIATION_ENABLED: "false"
+    ports:
+      # Loopback only, and a port that clashes neither with development (8080) nor with the benchmark (18080).
+      - "127.0.0.1:${E2E_APP_PORT:-18081}:8080"
+    healthcheck:
+      # The runtime image has no curl or wget; bash can open a TCP connection on its own.
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+      start_period: 10s

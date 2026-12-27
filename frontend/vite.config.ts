@@ -4,9 +4,10 @@ import { defineConfig } from 'vitest/config';
 
 // The browser only talks to the Vite origin, so session and CSRF cookies stay same-origin and no
 // CORS configuration is needed (ADR-012). changeOrigin stays off: the backend then sees the Host
-// the browser used, as it would behind the production reverse proxy.
+// the browser used, as it would behind the production reverse proxy. FLASHFORGE_API_TARGET points the
+// browser tests at their own backend (playwright.config.ts).
 const proxy = {
-  '/api': { target: 'http://localhost:8080' },
+  '/api': { target: process.env.FLASHFORGE_API_TARGET ?? 'http://localhost:8080' },
 };
 
 export default defineConfig({

@@ -11,6 +11,8 @@ frontend/coverage/
 frontend/.vite/
 frontend/*.tsbuildinfo
 frontend/*.log
+frontend/test-results/
+frontend/screenshots/
 
 # IDE and OS files
 .idea/
