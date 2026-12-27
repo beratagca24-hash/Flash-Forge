@@ -519,18 +519,18 @@ Geliştirme doğrudan `main` üzerinde yapılır (`ProjectRules.md` §8); branch
 
 ## 10. Çıkış kriterleri
 
-MVP test aşamasının tamamlandığı söylenmeden önce şunların hepsi sağlanmalıdır:
+MVP test aşamasının tamamlandığı söylenmeden önce şunların hepsi sağlanmalıdır. **Durum (28.12.2026): hepsi sağlandı**; kanıtlar `TestReport.md` ve §3–§8 eşleme tablolarındadır. D-10 bir test değil, kod incelemesi kuralıdır.
 
-- [ ] Stok ve durum invariant testleri geçer (§3.1).
-- [ ] Overselling concurrency testi gerçek PostgreSQL'de geçer (§3.2).
-- [ ] Idempotency testleri I-01 – I-15 geçer.
-- [ ] Yaşam döngüsü testleri L-01 – L-11 geçer; L-07 deterministik olarak (≥ 50 tekrar, flaky değil) geçer.
-- [ ] Mutabakat testleri R-01 – R-17 ve takılı PENDING testleri P-01 – P-11 geçer.
-- [ ] Simülatör testleri S-01 – S-08 geçer.
-- [ ] Girdi, kampanya, kimlik ve DB politikası testleri (V, C, A, D) geçer.
-- [ ] Outbox ve worker testleri O-01 – O-12 ve O-14 – O-17 geçer (O-13 kaldırıldı).
-- [ ] Lease ve kurtarma testleri (O-14 – O-16, R-15 – R-17, P-08 – P-11) Testcontainers üzerinde gerçek PostgreSQL ile, `Thread.sleep` olmadan (test hook + DB'ye göreli zaman fixture'ı + Awaitility) ≥ 20 tekrarda flaky olmadan geçer.
-- [ ] (CAM-003 uygulandıysa) Q-01 – Q-06 geçer.
-- [ ] Ana Storefront E2E akışı ve ana Admin akışları geçer.
-- [ ] En az bir tekrarlanabilir k6 benchmark raporu üretilir.
-- [ ] Test ve benchmark talimatları README veya dokümantasyonda bulunur.
+- [x] Stok ve durum invariant testleri geçer (§3.1).
+- [x] Overselling concurrency testi gerçek PostgreSQL'de geçer (§3.2).
+- [x] Idempotency testleri I-01 – I-15 geçer.
+- [x] Yaşam döngüsü testleri L-01 – L-11 geçer; L-07 deterministik olarak (≥ 50 tekrar, flaky değil) geçer.
+- [x] Mutabakat testleri R-01 – R-17 ve takılı PENDING testleri P-01 – P-11 geçer.
+- [x] Simülatör testleri S-01 – S-08 geçer.
+- [x] Girdi, kampanya, kimlik ve DB politikası testleri (V, C, A, D) geçer.
+- [x] Outbox ve worker testleri O-01 – O-12 ve O-14 – O-17 geçer (O-13 kaldırıldı).
+- [x] Lease ve kurtarma testleri (O-14 – O-16, R-15 – R-17, P-08 – P-11) Testcontainers üzerinde gerçek PostgreSQL ile, `Thread.sleep` olmadan (test hook + DB'ye göreli zaman fixture'ı + Awaitility) ≥ 20 tekrarda flaky olmadan geçer.
+- [x] (CAM-003 uygulandıysa) Q-01 – Q-06 geçer.
+- [x] Ana Storefront E2E akışı ve ana Admin akışları geçer.
+- [x] En az bir tekrarlanabilir k6 benchmark raporu üretilir.
+- [x] Test ve benchmark talimatları README veya dokümantasyonda bulunur.

@@ -373,8 +373,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 - [x] **TEST-006 — Frontend component testlerini ekle**
   - Priority: P1 | Status: DONE (28.12.2026): 28 dosya, 654 test, 0 hata/atlama; form, loading, error ve empty state, idempotent tekrar, `503`, ödeme durumları, filtreler, replay ve mutabakat (`TestingStrategy.md` §6 kapsam tablosu) | Dependencies: FE-003
   - Kabul kriterleri: Kritik form, loading, error ve empty state testleri var.
-- [ ] **TEST-007 — Playwright E2E ana akışlarını ekle**
-  - Priority: P1 | Status: IN_PROGRESS (28.12.2026): 21 senaryo yerelde art arda üç koşuda geçti; yeni CI job'ının (`e2e`) ilk koşusu bekleniyor | Dependencies: FE-004, FE-005
+- [x] **TEST-007 — Playwright E2E ana akışlarını ekle**
+  - Priority: P1 | Status: DONE (28.12.2026): 21 senaryo gerçek backend ve PostgreSQL'e karşı; yerelde art arda üç koşu, CI'da ayrı `e2e` job'ı (3 dk 3 sn; koşu 52180791835). `a054060` | Dependencies: FE-004, FE-005
   - Kabul kriterleri: Müşteri giriş + satın alma ve admin görüntüleme senaryoları geçer.
 - [x] **TEST-008 — k6 benchmark senaryolarını oluştur**
   - Priority: P1 | Status: DONE (25.12.2026): `tests/performance/` — k6 (`grafana/k6:2.4.0`) senaryoları, izole `flashforge-perf` Compose projesi (ayrı PostgreSQL ve volume, app `127.0.0.1:18080`), her koşu için üretilen parolalarla 3.000 müşteri seed'i, havuz örnekleme (scrape dinleyicisi), `pg_stat_*` ve `docker stats` örnekleri, invariant SQL'i ve sonda `down -v`; tek komut `bash tests/performance/run.sh <senaryo>`. Dört senaryo gerçekten koşuldu (`PerformanceBaseline.md`): baseline 41 istek/sn, rezervasyon p95 31 ms; ramp-up en yüksek ~577 istek/sn (~132 rezervasyon/sn), gecikme 100 it/sn basamağında kırılıyor; spike 2.000 müşteri / 500 stok → 500 `201` + 1.500 `INSUFFICIENT_STOCK`, burst 6,8 sn; sustained 50 it/sn × 5 dk, 204 istek/sn, rezervasyon p95 48 ms. Dört senaryoda `503` = 0, havuz timeout = 0, deadlock = 0; HTTP havuzu ramp-up ve spike'ta dolu (20 aktif, 180 bekleyen, en uzun acquire 2,46 sn < 3 sn). Bütün invariant'lar (overselling, invariant 5/6, idempotency, outbox, k6 `201` = DB) geçti. Darboğaz: sıcak `inventory` satırı üzerindeki kilit sırası; sayısal hedef yok (PL-005), sonuçlar baseline'dır. Elle tetiklenen `benchmark.yml` (`workflow_dispatch`) eklendi, GitHub'da henüz koşulmadı | Dependencies: TEST-003
@@ -391,8 +391,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 - [x] **DOC-002 — Architecture/Database/API belgelerini kodla eşleştir**
   - Priority: P0 | Status: DONE (28.12.2026): OpenAPI'deki 29 operasyon, gerçek PostgreSQL şeması (`V2`–`V17`), modül paketleri ve `application.yaml` değerleri belgelerle karşılaştırıldı; farklar düzeltildi (`ProjectLog.md` 28.12.2026). Tam `verify`: 332 unit + 2.111 integration, 0 hata | Dependencies: DB-001, BE-002, DB-009
   - Kabul kriterleri: Belgeler gerçek tabloları, modülleri ve endpoint davranışını yansıtır.
-- [ ] **DOC-003 — Benchmark ve test raporunu hazırla**
-  - Priority: P1 | Status: TODO | Dependencies: TEST-008, TEST-009
+- [x] **DOC-003 — Benchmark ve test raporunu hazırla**
+  - Priority: P1 | Status: DONE (28.12.2026): `TestReport.md`: ortam, commit, senaryolar, sonuçlar, test sayıları, CI koşuları ve sınırlamalar | Dependencies: TEST-008, TEST-009
   - Kabul kriterleri: Ortam, commit SHA, senaryo, sonuçlar ve sınırlamalar yazılmış.
 - [x] **DOC-004 — Demo senaryosu ve sunum akışını hazırla**
   - Priority: P1 | Status: DONE (28.12.2026): `demo/demo.sh` (normal akış, aşırı talep, belirsiz ödeme, veritabanı kesintisi) ve `DemoScenario.md`; dört tam koşu, her birinde 68/68 kontrol (`ProjectLog.md` 28.12.2026) | Dependencies: DOC-001, DOC-003

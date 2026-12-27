@@ -1591,6 +1591,28 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-28 — DOC-003: benchmark ve test raporu
+
+### Görevler
+- `TEST-007` — Status: IN_PROGRESS → DONE
+  - Doğrulama: yeni `e2e` job'ı GitHub'da ilk koşusunda geçti (koşu 52178942841), ama 14 dk 16 sn sürdü; sınır 15 dakikadır.
+  - Kök neden: `playwright install --with-deps`, testlere gerekmeyen yazı tiplerini yavaş bir Ubuntu aynasından indirdi (22 MB, 10 dk 16 sn). `8a19cf5` ile yalnızca başsız Chromium indirilir; sonraki koşu 3 dk 3 sn sürdü (52180791835), testler 21/21.
+- `DOC-003` — Status: TODO → DONE
+  - Yapılan: `documents/TestReport.md`: ortam, commit, benchmark senaryoları ve sonuçları, hata ve kesinti testleri, bütün otomatik test sayıları, CI koşuları, sınırlamalar ve tekrar çalıştırma komutları.
+  - Sayılar: 332 backend unit, 2.111 backend integration, 654 frontend, 21 E2E; 0 hata, 0 atlanan. Backend sayıları 28.12.2026 00:10'daki tam `./mvnw verify` koşusundandır; backend kodu o tarihten beri değişmedi.
+
+### Kararlar
+- Benchmark yeniden koşulmadı: rezervasyon transaction'ı son ölçümden (27.12.2026, `eef6a4e`) sonra değişmedi. Rapor hangi ölçümün hangi commit'te yapıldığını yazar.
+
+### Engeller ve riskler
+- `e2e` job'ı, Chromium'un sistem kütüphaneleri için GitHub imajındaki Chrome'a güvenir. İmajdan Chrome çıkarılırsa testler tarayıcıyı açamaz ve job hemen düşer.
+- Bütün performans sayıları tek bir dizüstü bilgisayardandır. Ramp-up bir kez koşuldu. `benchmark.yml` GitHub'da hiç çalıştırılmadı.
+
+### Sonraki adımlar
+- DOC-001.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

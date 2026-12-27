@@ -20,6 +20,7 @@ Bu klasör FlashForge projesinin kapsamını, teknoloji seçimlerini, mimarisini
 | `ApiSpecification.md` | REST endpoint'leri, payload ve hata sözleşmeleri |
 | `TestingStrategy.md` | Test piramidi, kritik senaryolar ve kalite kapıları |
 | `PerformanceBaseline.md` | k6 benchmark ortamı, ölçülen baseline sonuçları ve darboğazlar (TEST-008) |
+| `TestReport.md` | Benchmark ve bütün test sonuçları, CI koşuları, sınırlamalar (DOC-003) |
 | `FrontendArchitecture.md` | Storefront ve Admin Dashboard frontend mimarisi |
 | `DemoScenario.md` | Tekrarlanabilir demo (`demo/demo.sh`) ve sunum akışı (DOC-004) |
 | `Design/` | Sağlanan görsel referanslar ve tasarım token'ları |
