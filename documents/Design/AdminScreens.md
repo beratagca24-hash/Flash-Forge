@@ -1,7 +1,7 @@
 # FlashForge — Admin Ekranları
 
 **Durum:** ACCEPTED (27.12.2026, proje sahibinin genel onayıyla)
-**Son güncelleme:** 27.12.2026 (FE-005)
+**Son güncelleme:** 28.12.2026 (FE-005, görsel kalite bulguları AD-01–AD-26)
 **Kurallar:** `DesignSystem.md` (§2.1 Admin bileşenleri, §4 durum kalıbı). Olay replay'i, mutabakat tetikleme ve olay/ödeme detay sayfaları bu belgede yoktur (FE-006).
 
 ## 1. Bilgi mimarisi
@@ -27,7 +27,9 @@
 1. **İzleme:** Genel bakış → sayıya tıkla → filtrelenmiş liste → satır ayrıntısı → ilgili kayıt (aşağıdaki bağlantılar).
 2. **Kampanya açma:** Yeni ürün → stok ekle → yeni kampanya → ürün ve fiyat ekle → yayınla.
 
-**Kabuk:** Üst barda marka + "Yönetim" ve hesap. `md`'den itibaren solda 224 px menü (ikon + ad), içerik en fazla 1200 px. 360'ta menü, üst barın altında yatay kayan tek satırdır; seçili bölüm görünür alana kayar, devamı olduğunu kenardaki solma gösterir. Sayfanın kendisi yatay kaymaz. Sayfa değişince odak içeriğe geçer, sekme başlığı sayfanın adını taşır.
+**Kabuk:** Üst barda marka + "Yönetim" ve hesap. `md`'den itibaren solda 224 px menü (ikon + ad), içerik en fazla 1200 px. 360'ta menü, üst barın altında yatay kayan tek satırdır; seçili bölüm görünür alana kayar, iki yanda devamı olduğunu kenardaki solma gösterir. Sayfanın kendisi yatay kaymaz. Sayfa değişince odak içeriğe geçer, sekme başlığı sayfanın adını taşır.
+
+**Yetkisiz kullanıcı:** Yönetim menüsü yerine storefront görünümünde marka ve hesap menüsü; mesaj hesabın adını söyler ve başka hesapla girmek için çıkış yapılacağını yazar.
 
 **Listeler arası bağlantılar** (satır ayrıntısında; hepsi filtreli liste adresidir):
 
@@ -47,11 +49,11 @@ Beş kayıt listesi ve iki ürün görünümü aynı düzendedir.
 
 **Göz sırası:** 1) kayıt sayısı ve durum rozetleri, 2) tutar / adet, 3) zaman ve bağlantılar.
 
-- **Başlık:** h1, gerekiyorsa bir cümle, sağda tek birincil eylem (yalnızca ürün ve kampanyada).
-- **Filtre paneli:** görünür etiketli alanlar ve "Filtrele". `md` altında "Filtreler" butonuyla açılır; buton etkin filtre sayısını söyler.
-- **Sonuç başlığı (h2):** "24 sipariş" + (filtre varsa) "Filtreleri temizle". `xl` altında yanında "Sıralama" seçimi vardır, çünkü orada her sıralanabilir sütun görünmez; `xl`'de sıralama yalnızca tablo başlıklarındadır.
-- **Tablo:** `md`'den itibaren tablo; `md` altında etiket–değer kartı. 768'de menüden kalan 496 px'e yalnızca ana sütunlar sığar; ikincil sütunlar `xl`'de (1280 px) eklenir. Kayıt listelerinde bilgi kaybolmaz: "Ayrıntılar" ikincil sütunların değerlerini de gösterir.
-- **Satır ayrıntısı:** satırın altında açılır: tam kimlikler, bütün zamanlar, hata metni, olay içeriği (JSON) ve ilgili kayıt bağlantıları.
+- **Başlık:** h1, gerekiyorsa bir cümle ve tek birincil eylem (yalnızca ürün ve kampanyada): `md`'den itibaren sağda, altında her zaman başlığın altında.
+- **Filtre paneli:** görünür etiketli alanlar ve "Filtrele". `md` altında "Filtreler" butonuyla açılır; buton etkin filtre sayısını söyler. Alanlar tek ızgaradadır (`md` 2, `xl` 3 sütun; kimlik alanı `md`–`lg` arasında tam satır), iki tarih yan yana kalır. Tek alanlı panel (ürün arama, stok) gizlenmez.
+- **Sonuç başlığı (h2):** "24 sipariş" + (filtre varsa) "Filtreleri temizle". `xl` altında yanında "Sıralama" seçimi vardır, çünkü orada her sıralanabilir sütun görünmez; `xl`'de sıralama yalnızca tablo başlıklarındadır. Seçim `md`'den itibaren her zaman sağdadır; seçeneklerin adı sütun başlığıyla aynıdır.
+- **Tablo:** `md`'den itibaren tablo; `md` altında etiket–değer kartı; rozet kartın başlık satırında, ayrıntı butonu (44 px) sağ üsttedir. Tek satırlı kayıt `md`'den itibaren yaklaşık 50 px'tir. 768'de menüden kalan 496 px'e yalnızca ana sütunlar sığar; ikincil sütunlar `xl`'de (1280 px) eklenir. Kayıt listelerinde bilgi kaybolmaz: "Ayrıntılar" ikincil sütunların değerlerini de gösterir.
+- **Satır ayrıntısı:** satırın altında açılır: tam kimlikler, bütün zamanlar, hata metni, olay içeriği (JSON) ve ilgili kayıt bağlantıları. Olayda "Sonraki deneme" yalnızca `PENDING` ve `RETRY_SCHEDULED` durumunda görünür: API, son denemenin zamanını sonra da saklar.
 - **Sayfalama:** sayfa başına 20.
 - **Adres:** API'nin filtre adları, `sort`, `page` (1 tabanlı). Zaman filtresi adreste ISO anıdır, alanda kullanıcının saat dilimindedir. Bitiş hariçtir ve etiketinde yazar. Geçersiz değer yok sayılır ve alanda görünmez.
 
@@ -76,13 +78,13 @@ Beş kayıt listesi ve iki ürün görünümü aynı düzendedir.
 | Ürün | Satışta (success), Satışta değil, Arşivlendi (nötr) |
 | Kampanya | Taslak (nötr), Yakında (info), Aktif (success), Sona erdi (nötr) |
 
-**Durumlar:** yükleniyor (tablo iskeleti), kayıt yok, filtreye uyan kayıt yok (Filtreleri temizle), sayfa sonrası, hata (kod + destek kodu + Yeniden dene), yoğunluk tekrarı, yeni sayfa veya sıralama yükleniyor (eski liste + durum satırı), alan hatası (kimlik veya tarih geçersiz).
+**Durumlar:** yükleniyor (sıralama alanı ve listenin gerçek satır yüksekliğiyle iskelet), kayıt yok (sonraki adıma bağlantı), filtreye uyan kayıt yok (Filtreleri temizle), sayfa sonrası, hata (kod + destek kodu + Yeniden dene), yoğunluk tekrarı, yeni sayfa veya sıralama yükleniyor (eski liste + durum satırı), alan hatası (kimlik veya tarih geçersiz).
 
 ## 3. Genel bakış (`/admin/dashboard`)
 
 **Göz sırası:** 1) müdahale gerektirebilecek kayıtlar, 2) siparişler, 3) diğer sayılar.
 
-- **İlgilenilmesi gerekenler:** Gecikmiş ödeme, Sonucu belirsiz ödeme, İşlenemeyen olay. Sıfırdan büyükse renkli ikon ve kısa açıklama; sıfırsa "Kayıt yok".
+- **İlgilenilmesi gerekenler:** Gecikmiş ödeme, Sonucu belirsiz ödeme, İşlenemeyen olay. Sıfırdan büyükse kartın kenarı, sayısı ve ikonlu açıklaması `warning` / `danger` renginde; sıfırsa sayı soluk, "Kayıt yok".
 - **Siparişler:** Ödeme bekleyen, Onaylanan, Ödemesi başarısız.
 - **Rezervasyonlar ve olaylar:** Aktif rezervasyon, Ödeme bekleyen rezervasyon, Yeniden denenecek olay.
 - **Katalog:** Aktif kampanya, Satıştaki ürün.
@@ -102,11 +104,12 @@ Beş kayıt listesi ve iki ürün görünümü aynı düzendedir.
 ## 5. Kampanyalar
 
 - **Liste ekranı ne içerir, ekranda yazar:** "Sistem taslak, yaklaşan ve bitmiş kampanyaları listelemez. Burada aktif kampanyalar ve bu tarayıcıda son açtıklarınız görünür; diğerlerini kimliğiyle açın."
-- **Kimlikle aç:** tek alan + "Kampanyayı aç".
-- **Aktif kampanyalar:** ad, ürün sayısı, başlangıç, bitiş; sıralama ve sayfalama.
+- **Aktif kampanyalar (en üstte):** ad, ürün sayısı, başlangıç, bitiş; sıralama ("Bitiş: önce en yakın") ve sayfalama.
 - **Son açılanlar:** en fazla 10; tarayıcıda yalnızca kimlikler saklanır, ad ve durum her seferinde API'den gelir. Çıkışta silinir.
+- **Kimlikle aç:** son açılanların yanında; tek satırda alan + "Aç".
 - **Yeni kampanya:** ad, başlangıç, bitiş (cihazın saat diliminde; dilimin adı yazar). Sonuç: "Taslak oluşturuldu" paneli; "Kampanyaya ürün ekle".
-- **Kampanya yönetimi:** başlıkta ad ve durum; eylemler: "Yayınla" (taslak), "Kampanyayı bitir" (taslak, yakında, aktif). Taslakta ad ve tarih formu; yayından sonra salt okunur bilgi.
+- **Kampanya yönetimi:** başlıkta ad ve eylemler: "Yayınla" (taslak; sayfanın tek birincil butonu), "Kampanyayı bitir" (taslak, yakında, aktif). Altında bilgi paneli: durum ve kimlik, yayından sonra tarihler de. Taslakta tarihler yalnızca ad ve tarih formundadır.
+- **Yayınlama:** Formda kaydedilmemiş değişiklik varsa dialog açılmaz. Sayfada "Kampanya yayınlanmadı: kaydedilmemiş değişiklikler var…" ve "Değişiklikleri geri al" görünür, odak mesaja geçer. Yoksa dialog kesinleşecek ad, başlangıç ve bitişi gösterir.
 - **Kampanya ürünleri:** taslakta yalnızca bu ziyarette kaydedilenler listelenir ve bunu ekran söyler; yayındaki kampanyada `GET /campaigns/{id}` teklifleri (yalnızca satıştaki ürünler). "Ürün ekle" ve "Değiştir" aynı dialogu açar: ürün seçimi (ad, kod veya kimlikle arama), kampanya fiyatı, müşteri başına en fazla adet (isteğe bağlı).
 
 ## 6. Stok düzeltme (dialog)
@@ -114,14 +117,14 @@ Beş kayıt listesi ve iki ürün görünümü aynı düzendedir.
 - Ürün adı, kodu ve eldeki / ayrılan / kullanılabilir adetler; "Stok ekle" veya "Stok düş"; adet; gerekçe (en fazla 500 karakter). Adet yazılınca yeni eldeki adet gösterilir (sıfırın altına inmiyorsa).
 - **Çakışma (`INVENTORY_ADJUSTMENT_CONFLICT`):** adet alanında neden yazar, dialog açık kalır ve arkadaki sayılar yenilenir.
 - **Sürerken:** buton "Kaydediliyor…"; tekrar sırasında "Sistem şu anda yoğun, yeniden deneniyor…". Dialog kapanmaz, ikinci istek gitmez.
-- **Sonuç belirsiz:** "Düzeltmenin uygulanıp uygulanmadığı bilinmiyor. Yeniden denemek güvenlidir: stok yalnızca bir kez değişir." Alanlar kilitlenir, buton "Yeniden dene" olur (aynı `Idempotency-Key`).
+- **Sonuç belirsiz:** "Düzeltmenin uygulanıp uygulanmadığı bilinmiyor. Yeniden denemek güvenlidir: stok yalnızca bir kez değişir." Alanlar kilitlenir (seçilen işlem okunur kalır), buton "Yeniden dene" olur (aynı `Idempotency-Key`).
 - **Başarılı:** dialog kapanır, listenin üstünde sonuç yazar ve odak oraya geçer.
 
 ## 7. Formlarda ortak davranış
 
 | Durum | Görünen |
 |---|---|
-| Alan hatası | Üstte özet ("Kaydedilmedi. İşaretli alanları düzeltin."), alanda neden; odak ilk hatalı alanda |
+| Alan hatası | Üstte, beyaz zeminli ve `danger` çerçeveli kutuda özet ("Kaydedilmedi. İşaretli alanları düzeltin."), alanda neden; odak ilk hatalı alanda |
 | API reddi | Koda göre Türkçe mesaj, ilgili alanda veya özette; "Hata kodu" ve "Destek kodu" |
 | Sonuç belirsiz | Ne olduğu bilinmediği ve yeniden göndermenin etkisi yazar |
 | Sürüyor | Buton "…yor", ikinci gönderim yok |
@@ -143,7 +146,7 @@ Girilen veri hiçbir hatada silinmez. "Yayınla" ve "Kampanyayı bitir" geri al�
 | `product-edit` | `on-sale`, `off-sale`, `price-refused`, `outcome-unknown`, `saved`, `not-found`, `invalid`, `loading`, `error` |
 | `campaigns` | `list`, `bad-id`, `recent-error`, `loading`, `busy`, `error`, `empty` |
 | `campaign-new` | `form`, `invalid`, `created` |
-| `campaign` | `draft`, `draft-saved`, `offer-search`, `offer-invalid`, `offer-saved`, `publish-dialog`, `publish-refused`, `scheduled`, `active`, `offer-change`, `end-dialog`, `ended`, `no-products`, `not-found`, `loading`, `error` |
+| `campaign` | `draft`, `draft-saved`, `offer-search`, `offer-invalid`, `offer-saved`, `publish-dialog`, `publish-unsaved`, `publish-refused`, `scheduled`, `active`, `offer-change`, `end-dialog`, `ended`, `no-products`, `not-found`, `loading`, `error` |
 | `inventory` | `list`, `details`, `adjusted`, `no-match`, `loading`, `busy`, `error`, `empty` |
 | `stock-dialog` | `open`, `invalid`, `conflict`, `repeating`, `outcome-unknown` |
 | `reservations`, `orders`, `payments`, `events` | `list`, `filtered`, `details`, `no-match`, `loading`, `busy`, `error`, `empty` |
@@ -151,4 +154,4 @@ Girilen veri hiçbir hatada silinmez. "Yayınla" ve "Kampanyayı bitir" geri al�
 | `payments` (ek) | `overdue` |
 | `events` (ek) | `dead-letter` |
 
-Kayıtlar API üzerinden gerçek işlemlerle oluşturulur: demo müşterinin rezervasyon ve siparişleri, simülatörün `SUCCEED`, `FAIL` ve `HOLD` senaryolarıyla sonuçlanan ödemeleri (sonunda `SUCCEED`'e döner). Tarayıcı yalnızca şunları taklit eder: `loading`, `next-page` (istek bekletilir), `busy`, `error`, `recent-error`, `repeating`, `empty` ve `outcome-unknown`. İki durumda gerçek yanıtın tek kaydı değiştirilir, çünkü izole yığın o duruma kendiliğinden gelmez: `payments--overdue` (gerçekte 15 dakika beklemek gerekir) ve `events--dead-letter`. Dialog görüntüleri yalnızca ekranı, diğerleri bütün sayfayı kapsar.
+Kayıtlar API üzerinden gerçek işlemlerle oluşturulur: demo müşterinin rezervasyon ve siparişleri, simülatörün `SUCCEED`, `FAIL` ve `HOLD` senaryolarıyla sonuçlanan ödemeleri (sonunda `SUCCEED`'e döner). Tarayıcı yalnızca şunları taklit eder: `loading`, `next-page` (istek bekletilir), `busy`, `error`, `recent-error`, `repeating`, `empty` ve `outcome-unknown`. İki durumda gerçek yanıtın tek kaydı değiştirilir, çünkü izole yığın o duruma kendiliğinden gelmez: `payments--overdue` (zamanlar geri alınır; gerçekte 15 dakika beklemek gerekir) ve `events--dead-letter`. Dialog görüntüleri yalnızca ekranı, diğerleri bütün sayfayı kapsar.

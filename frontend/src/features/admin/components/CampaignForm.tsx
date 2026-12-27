@@ -33,10 +33,12 @@ interface CampaignFormProps {
   onSaved: (campaign: AdminCampaign) => void;
   /** The state of the campaign may be another one than this page shows. */
   onFailed?: () => void;
+  /** Whether the fields differ from what is saved, after every change. */
+  onEdit?: (isDifferent: boolean) => void;
 }
 
 /** Creates a draft, or changes one; of a change only what is different is sent. */
-export function CampaignForm({ campaign, onSaved, onFailed }: CampaignFormProps) {
+export function CampaignForm({ campaign, onSaved, onFailed, onEdit }: CampaignFormProps) {
   const { formRef, messageRef, problem, showFieldErrors, showMessage, showFailure } =
     useFormErrors<CampaignField>();
   const saving = useSingleMutation({
@@ -95,7 +97,13 @@ export function CampaignForm({ campaign, onSaved, onFailed }: CampaignFormProps)
   const time = { type: 'datetime-local', max: LAST_TIME, 'aria-required': true } as const;
   return (
     <FormPanel>
-      <form ref={formRef} noValidate onSubmit={handleSubmit} className="flex flex-col gap-5">
+      <form
+        ref={formRef}
+        noValidate
+        onSubmit={handleSubmit}
+        onChange={({ currentTarget }) => onEdit?.(isDifferent(currentTarget))}
+        className="flex flex-col gap-5"
+      >
         <FormMessage problem={problem} messageRef={messageRef} />
         <TextField
           label="Kampanya adı"
@@ -125,12 +133,21 @@ export function CampaignForm({ campaign, onSaved, onFailed }: CampaignFormProps)
           Saatler bu cihazın saat dilimindedir ({userTimeZone()}).
         </p>
         <SubmitButton
+          // Beside the form of a draft, publishing is the main action of the page.
+          variant={campaign === undefined ? 'primary' : 'secondary'}
           isPending={saving.isPending}
           label={campaign === undefined ? 'Taslağı oluştur' : 'Değişiklikleri kaydet'}
           pending={campaign === undefined ? 'Oluşturuluyor…' : 'Kaydediliyor…'}
         />
       </form>
     </FormPanel>
+  );
+}
+
+/** Compared as they would be saved: spaces around the name are not a change. */
+function isDifferent(form: HTMLFormElement): boolean {
+  return [...form.elements].some(
+    (field) => field instanceof HTMLInputElement && field.value.trim() !== field.defaultValue,
   );
 }
 

@@ -19,6 +19,10 @@ interface FilterPanelProps {
 /** The latest time a field accepts; without it, years with five digits can be typed. */
 const LAST_TIME = '9999-12-31T23:59';
 
+const PANEL = 'mb-8 rounded-panel bg-surface shadow-card';
+/** As far down as the label of the field beside it, so that both controls are in line. */
+const BESIDE_FIELD = 'mt-5.5';
+
 /** The filters of a list. They take effect together, with the button or the Enter key. */
 export function FilterPanel({ filters, applied, onApply }: FilterPanelProps) {
   const fieldsId = useId();
@@ -49,9 +53,34 @@ export function FilterPanel({ filters, applied, onApply }: FilterPanelProps) {
     }
   }
 
+  const field = (filter: Filter) => (
+    <FilterField
+      key={filter.name}
+      filter={filter}
+      value={draft.values[filter.name] ?? ''}
+      error={errors[filter.name]}
+      onChange={(value) => change(filter.name, value)}
+    />
+  );
+
+  if (filters.length === 1) {
+    // A single field, such as a search, needs no more room than the button that would hide it.
+    return (
+      <section aria-label="Filtreler" className={PANEL}>
+        <form noValidate onSubmit={handleSubmit} className="flex items-start gap-3 p-4">
+          <div className="min-w-0 flex-1 md:max-w-96">{filters.map(field)}</div>
+          <Button type="submit" variant="secondary" className={BESIDE_FIELD}>
+            Filtrele
+          </Button>
+        </form>
+      </section>
+    );
+  }
+  const times = filters.filter(({ kind }) => kind === 'time');
+  const others = filters.filter(({ kind }) => kind !== 'time');
   const count = Object.keys(applied).length;
   return (
-    <section aria-label="Filtreler" className="mb-8 rounded-panel bg-surface shadow-card">
+    <section aria-label="Filtreler" className={PANEL}>
       <button
         type="button"
         aria-expanded={isOpen}
@@ -67,23 +96,18 @@ export function FilterPanel({ filters, applied, onApply }: FilterPanelProps) {
         id={fieldsId}
         noValidate
         onSubmit={handleSubmit}
-        className={`grid grid-cols-1 items-start gap-x-5 gap-y-4 p-4 md:grid-cols-2 xl:grid-cols-12 ${isOpen ? '' : 'max-md:hidden'}`}
+        className={`grid grid-cols-1 items-start gap-x-5 gap-y-4 p-4 md:grid-cols-2 xl:grid-cols-3 ${isOpen ? '' : 'max-md:hidden'}`}
       >
-        {filters.map((filter) => (
-          <FilterField
-            key={filter.name}
-            filter={filter}
-            value={draft.values[filter.name] ?? ''}
-            error={errors[filter.name]}
-            onChange={(value) => change(filter.name, value)}
-          />
-        ))}
-        {/* As far down as the label of the field beside it, so that both controls are in line. With
-            two columns, the button has a line of its own after an even number of fields. */}
+        {others.map(field)}
+        {/* The range stays together: two columns of the same grid, side by side from sm on. */}
+        <div className="col-span-full grid grid-cols-1 items-start gap-x-5 gap-y-4 sm:grid-cols-2 xl:col-span-2">
+          {times.map(field)}
+        </div>
+        {/* With three columns, the button is beside the last field unless the line is full. */}
         <Button
           type="submit"
           variant="secondary"
-          className={`md:justify-self-start xl:col-span-2 ${filters.length % 2 === 0 ? 'xl:mt-5.5' : 'md:mt-5.5'}`}
+          className={`md:col-start-1 md:justify-self-start ${filters.length % 3 === 0 ? '' : 'xl:col-start-3 xl:mt-5.5'}`}
         >
           Filtrele
         </Button>
@@ -107,7 +131,6 @@ function FilterField({ filter, value, error, onChange }: FilterFieldProps) {
       return (
         <SelectField
           {...common}
-          className="xl:col-span-4"
           onChange={({ target }) => onChange(target.value)}
         >
           <option value="">Tümü</option>
@@ -125,7 +148,7 @@ function FilterField({ filter, value, error, onChange }: FilterFieldProps) {
           name={name}
           checked={value === 'true'}
           onChange={({ target }) => onChange(target.checked ? 'true' : '')}
-          className="md:mt-5.5 xl:col-span-4"
+          className="md:mt-5.5"
         >
           {label}
         </ChoiceField>
@@ -136,7 +159,6 @@ function FilterField({ filter, value, error, onChange }: FilterFieldProps) {
           {...common}
           type="datetime-local"
           max={LAST_TIME}
-          className="xl:col-span-3"
           onChange={({ target }) => onChange(target.value)}
         />
       );
@@ -148,7 +170,8 @@ function FilterField({ filter, value, error, onChange }: FilterFieldProps) {
           autoComplete="off"
           spellCheck={false}
           maxLength={filter.kind === 'text' ? filter.maxLength : undefined}
-          className="xl:col-span-4"
+          // Two columns beside the menu are too narrow for a whole ID.
+          className={filter.kind === 'id' ? 'md:max-lg:col-span-full' : undefined}
           onChange={({ target }) => onChange(target.value)}
         />
       );

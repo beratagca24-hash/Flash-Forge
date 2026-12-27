@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { type ReactNode, useId } from 'react';
+import { type ComponentType, type ReactNode, useId } from 'react';
 import { Link } from 'react-router';
 
 import {
@@ -39,24 +39,34 @@ function Overview({ counts }: { counts: Counts }) {
   const card = (name: keyof Counts, label: string) => (
     <CountCard to={LISTS[name]} label={label} count={counts[name]} />
   );
-  const attention = (name: keyof Counts, label: string, note: string, sign: ReactNode) => (
-    <CountCard
-      to={LISTS[name]}
-      label={label}
-      count={counts[name]}
-      note={
-        counts[name] > 0 ? (
-          <>
-            {sign} {note}
-          </>
-        ) : (
-          <>
-            <CheckIcon className="size-4 text-success" /> Kayıt yok
-          </>
-        )
-      }
-    />
-  );
+  const attention = (
+    name: keyof Counts,
+    label: string,
+    note: string,
+    Sign: ComponentType<{ className?: string }>,
+    tone: 'warning' | 'danger',
+  ) => {
+    const hasProblems = counts[name] > 0;
+    return (
+      <CountCard
+        to={LISTS[name]}
+        label={label}
+        count={counts[name]}
+        tone={hasProblems ? tone : 'quiet'}
+        note={
+          hasProblems ? (
+            <>
+              <Sign className="size-4" /> {note}
+            </>
+          ) : (
+            <>
+              <CheckIcon className="size-4 text-success" /> Kayıt yok
+            </>
+          )
+        }
+      />
+    );
+  };
   return (
     <div className="flex flex-col gap-8">
       <Group title="İlgilenilmesi gerekenler">
@@ -64,19 +74,22 @@ function Overview({ counts }: { counts: Counts }) {
           'overduePayments',
           'Gecikmiş ödeme',
           'Mutabakat süresi geçti',
-          <ClockIcon className="size-4 text-warning" />,
+          ClockIcon,
+          'warning',
         )}
         {attention(
           'unknownPayments',
           'Sonucu belirsiz ödeme',
           'Mutabakat bekliyor',
-          <WarningIcon className="size-4 text-warning" />,
+          WarningIcon,
+          'warning',
         )}
         {attention(
           'deadEvents',
           'İşlenemeyen olay',
           'Denemeler tükendi',
-          <CrossIcon className="size-4 text-danger" />,
+          CrossIcon,
+          'danger',
         )}
       </Group>
       <Group title="Siparişler">
@@ -112,32 +125,47 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 const GRID = 'grid grid-cols-1 gap-3 lg:grid-cols-3 lg:gap-5';
 const CARD = 'rounded-panel bg-surface shadow-card';
 
+/** Records with a problem are marked; without one, the card steps back behind the others. */
+const TONES = {
+  normal: { card: 'border-transparent', note: '', count: '' },
+  quiet: { card: 'border-transparent', note: '', count: 'text-content-muted' },
+  warning: { card: 'border-warning', note: 'font-semibold text-warning', count: 'text-warning' },
+  danger: { card: 'border-danger', note: 'font-semibold text-danger', count: 'text-danger' },
+};
+
 interface CountCardProps {
   to: string;
   label: string;
   count: number;
   note?: ReactNode;
+  tone?: keyof typeof TONES;
 }
 
-function CountCard({ to, label, count, note }: CountCardProps) {
+function CountCard({ to, label, count, note, tone = 'normal' }: CountCardProps) {
+  const look = TONES[tone];
   return (
     <li>
       <Link
         to={to}
-        className={`${CARD} flex h-full min-h-11 items-center justify-between gap-4 p-4 transition-shadow hover:shadow-floating motion-reduce:transition-none lg:flex-col lg:items-start lg:gap-2 lg:p-5`}
+        className={`${CARD} ${look.card} flex h-full min-h-11 items-center gap-3 border p-4 transition-shadow hover:shadow-floating motion-reduce:transition-none lg:flex-col lg:items-start lg:gap-2 lg:p-5`}
       >
-        <span className="flex min-w-0 flex-col gap-1 lg:contents">
+        <span className="flex min-w-0 flex-1 flex-col gap-1 lg:contents">
           <span className="flex items-start justify-between gap-2 text-content-muted lg:w-full">
             {label}
             <ChevronRightIcon className="size-4 max-lg:hidden" />
           </span>
           {note !== undefined && (
-            <span className="flex items-center gap-1.5 text-body-sm lg:order-last">{note}</span>
+            <span className={`flex items-center gap-1.5 text-body-sm lg:order-last ${look.note}`}>
+              {note}
+            </span>
           )}
         </span>{' '}
-        <span className="text-count font-semibold tracking-tight tabular-nums lg:mt-auto">
+        <span
+          className={`text-count font-semibold tracking-tight tabular-nums lg:mt-auto ${look.count}`}
+        >
           {new Intl.NumberFormat('tr-TR').format(count)}
         </span>
+        <ChevronRightIcon className="size-4 text-content-muted lg:hidden" />
       </Link>
     </li>
   );

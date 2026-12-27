@@ -15,6 +15,8 @@ export interface Column<T> {
   sortField?: string;
   /** Numbers and amounts. */
   isNumeric?: boolean;
+  /** A badge: on a phone it stands beside the first column instead of on a line of its own. */
+  isStatus?: boolean;
   /** Only where a table has the room; the details of the row show the value everywhere. */
   isSecondary?: boolean;
 }
@@ -37,7 +39,7 @@ interface DataTableProps<T> {
 }
 
 const HEAD = 'px-2 py-3 text-body-sm font-normal text-content-muted first:pl-4 last:pr-4 lg:px-3';
-const CELL = 'px-4 md:px-2 md:py-3 md:align-middle md:first:pl-4 md:last:pr-4 lg:px-3';
+const CELL = 'px-4 md:px-2 md:py-1.5 md:align-middle md:first:pl-4 md:last:pr-4 lg:px-3';
 
 /**
  * A table from md on. Below, every row is a card of labels and values. The roles are written out,
@@ -48,7 +50,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
   return (
     <div className="overflow-hidden rounded-panel bg-surface shadow-card">
       <table role="table" aria-label={label} className="block w-full text-left md:table">
-        <thead role="rowgroup" className="hidden border-b border-line bg-canvas md:table-header-group">
+        <thead role="rowgroup" className="hidden border-b border-line-strong md:table-header-group">
           <tr role="row">
             {columns.map((column) => (
               <HeaderCell key={column.header} column={column} sort={sort} onSort={onSort} />
@@ -69,6 +71,10 @@ export function DataTable<T>(props: DataTableProps<T>) {
     </div>
   );
 }
+
+/** The cells of a card on a phone, which are those of a table row from md on. */
+const LINE = 'flex basis-full items-center justify-between gap-4 py-1 md:table-cell';
+const BESIDE_TITLE = 'mr-10 py-1 max-md:pl-4 max-md:pr-0 md:table-cell';
 
 function visibility(isSecondary: boolean | undefined, display: string): string {
   return isSecondary ? 'hidden xl:table-cell' : display;
@@ -121,25 +127,34 @@ function Row<T>({ row, columns, rowName, details, action }: DataTableProps<T> & 
     <>
       <tr
         role="row"
-        className="block py-4 md:table-row md:py-0 md:hover:bg-canvas"
+        className={`relative flex flex-wrap items-center py-1.5 md:table-row md:hover:bg-canvas ${isOpen ? 'border-b-0' : ''}`}
       >
         {title !== undefined && (
-          <td role="cell" className={`${CELL} block pb-2 md:table-cell`}>
+          // On a phone, the button for the details is at the right end of this line.
+          <td
+            role="cell"
+            className={`${CELL} py-1.5 max-md:pr-2 md:table-cell ${details === undefined ? '' : 'max-md:min-h-11 max-md:max-w-[calc(100%-3.5rem)] max-md:content-center'}`}
+          >
             {title.cell(row)}
           </td>
         )}
-        {others.map(({ header, cell, isNumeric, isSecondary }) => (
+        {others.map(({ header, cell, isNumeric, isStatus, isSecondary }) => (
           <td
             key={header}
             role="cell"
-            className={`${CELL} ${isNumeric ? 'tabular-nums md:text-right' : ''} ${visibility(isSecondary, 'flex items-center justify-between gap-4 py-1 md:table-cell')}`}
+            className={`${CELL} ${isNumeric ? 'tabular-nums md:text-right' : ''} ${visibility(isSecondary, isStatus ? BESIDE_TITLE : LINE)}`}
           >
-            <span className="shrink-0 text-content-muted md:hidden">{header}</span>
+            <span className={isStatus ? 'sr-only md:hidden' : 'shrink-0 text-content-muted md:hidden'}>
+              {header}
+            </span>
             <span className="text-right md:text-inherit">{cell(row)}</span>
           </td>
         ))}
         {(details ?? action) !== undefined && (
-          <td role="cell" className={`${CELL} block pt-3 md:table-cell md:text-right`}>
+          <td
+            role="cell"
+            className={`${CELL} block basis-full md:table-cell md:text-right ${action === undefined ? '' : 'max-md:pt-2 max-md:pb-1.5'}`}
+          >
             <span className="flex items-center gap-2 md:justify-end">
               {action?.(row)}
               {details !== undefined && (
@@ -149,9 +164,8 @@ function Row<T>({ row, columns, rowName, details, action }: DataTableProps<T> & 
                   aria-controls={isOpen ? detailsId : undefined}
                   aria-label={`Ayrıntılar: ${rowName(row)}`}
                   onClick={() => setIsOpen(!isOpen)}
-                  className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-control border border-line-strong bg-surface px-3 font-semibold hover:bg-canvas max-md:flex-1 md:min-h-9 md:w-9 md:border-transparent md:bg-transparent md:px-0"
+                  className="grid size-11 cursor-pointer place-items-center rounded-control hover:bg-canvas max-md:absolute max-md:top-1.5 max-md:right-1.5 md:size-9"
                 >
-                  <span className="md:hidden">Ayrıntılar</span>
                   <ChevronDownIcon
                     className={`size-5 transition-transform motion-reduce:transition-none ${isOpen ? 'rotate-180' : ''}`}
                   />
@@ -162,9 +176,9 @@ function Row<T>({ row, columns, rowName, details, action }: DataTableProps<T> & 
         )}
       </tr>
       {isOpen && details !== undefined && (
-        <tr role="row" id={detailsId} className="block bg-canvas md:table-row">
-          <td role="cell" colSpan={columns.length + 1} className="block px-4 py-4 md:table-cell">
-            {details(row)}
+        <tr role="row" id={detailsId} className="block md:table-row">
+          <td role="cell" colSpan={columns.length + 1} className="block px-4 pt-1 pb-5 md:table-cell">
+            <div className="border-l-2 border-accent pl-4">{details(row)}</div>
           </td>
         </tr>
       )}
@@ -172,18 +186,40 @@ function Row<T>({ row, columns, rowName, details, action }: DataTableProps<T> & 
   );
 }
 
-/** Loading rows, as high as those of a list with one line per row. */
-export function TableSkeleton({ rows }: { rows: number }) {
+/** What the first column shows below its text, such as a SKU: it decides how high a row is. */
+export type SecondLine = 'text' | 'badge';
+const ROW_HEIGHTS = { none: 'md:h-12.25', text: 'md:h-13', badge: 'md:h-14.5' };
+
+interface TableSkeletonProps<T> {
+  rows: number;
+  columns: Column<T>[];
+  secondLine?: SecondLine | undefined;
+  hasAction?: boolean;
+}
+
+/** Loading rows with the measures of the real ones. */
+export function TableSkeleton<T>(props: TableSkeletonProps<T>) {
+  const { rows, columns, secondLine, hasAction = false } = props;
+  const lines = columns.slice(1).filter(({ isStatus, isSecondary }) => !isStatus && !isSecondary);
   return (
     <div className="overflow-hidden rounded-panel bg-surface shadow-card">
-      <div className="hidden h-10.5 border-b border-line bg-canvas md:block" />
+      <div className="hidden h-11.25 border-b border-line-strong md:block" />
       <div className="divide-y divide-line">
         {Array.from({ length: rows }, (_, row) => (
-          <div key={row} className="flex flex-col gap-3 px-4 py-4 md:h-14.5 md:flex-row md:items-center md:gap-8 md:py-0">
-            <Skeleton className="h-4 w-3/5 md:flex-2" />
-            <Skeleton className="h-4 w-full md:flex-1" />
-            <Skeleton className="h-4 w-full md:flex-1" />
-            <Skeleton className="h-4 w-full md:flex-1" />
+          <div
+            key={row}
+            className={`flex flex-col px-4 py-1.5 md:flex-row md:items-center md:gap-8 md:py-0 ${ROW_HEIGHTS[secondLine ?? 'none']}`}
+          >
+            <div className={`flex flex-col justify-center gap-2 py-1.5 md:min-h-0 md:flex-2 ${hasAction ? 'min-h-8' : 'min-h-11'}`}>
+              <Skeleton className="h-4 w-3/5" />
+              {secondLine !== undefined && <Skeleton className="h-3 w-2/5" />}
+            </div>
+            {lines.map(({ header }) => (
+              <div key={header} className="flex h-6.75 items-center md:flex-1">
+                <Skeleton className="h-4 w-full md:w-4/5" />
+              </div>
+            ))}
+            {hasAction && <Skeleton className="my-2 h-11 md:my-0 md:h-9 md:w-24" />}
           </div>
         ))}
       </div>

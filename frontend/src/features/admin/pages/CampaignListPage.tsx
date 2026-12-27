@@ -26,7 +26,7 @@ export function CampaignListPage() {
   return (
     <>
       <PageHeading
-        intro="Sistem taslak, yaklaşan ve bitmiş kampanyaları listelemez. Burada aktif kampanyalar ve bu tarayıcıda son açtıklarınız görünür; diğerlerini kimliğiyle açın."
+        intro="Sistem taslak, yaklaşan ve bitmiş kampanyaları listelemez. Burada aktif kampanyalar ve bu tarayıcıda son açtıklarınız görünür; diğerlerini en altta kimliğiyle açın."
         action={
           <ButtonLink to="/admin/campaigns/new">
             <PlusIcon />
@@ -36,11 +36,7 @@ export function CampaignListPage() {
       >
         Kampanyalar
       </PageHeading>
-      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
-        <OpenById />
-        <RecentCampaigns />
-      </div>
-      <section aria-label="Aktif kampanyalar" className="mt-10">
+      <section aria-label="Aktif kampanyalar">
         <AdminList
           definition={ACTIVE_CAMPAIGNS}
           noun="aktif kampanya"
@@ -48,6 +44,11 @@ export function CampaignListPage() {
           empty={{
             title: 'Şu anda aktif kampanya yok',
             text: 'Yayınlanan bir kampanya başlangıç zamanı gelince burada listelenir.',
+            action: (
+              <ButtonLink to="/admin/campaigns/new" variant="secondary">
+                Kampanya oluştur
+              </ButtonLink>
+            ),
           }}
           columns={COLUMNS}
           rowKey={({ id }) => id}
@@ -65,6 +66,10 @@ export function CampaignListPage() {
           )}
         />
       </section>
+      <div className="mt-10 grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
+        <RecentCampaigns />
+        <OpenById />
+      </div>
     </>
   );
 }
@@ -110,16 +115,18 @@ function OpenById() {
       <h2 id="open-heading" className="text-heading font-semibold tracking-tight">
         Kimlikle aç
       </h2>
-      <form noValidate onSubmit={handleSubmit} className="mt-3 flex flex-col gap-4">
+      <form noValidate onSubmit={handleSubmit} className="mt-3 flex items-start gap-3">
         <TextField
           label="Kampanya kimliği"
           name="campaignId"
           autoComplete="off"
           spellCheck={false}
           error={error}
+          className="min-w-0 flex-1"
         />
-        <Button type="submit" variant="secondary" className="sm:self-start">
-          Kampanyayı aç
+        {/* As far down as the label of the field. */}
+        <Button type="submit" variant="secondary" aria-label="Kampanyayı aç" className="mt-5.5">
+          Aç
         </Button>
       </form>
     </section>

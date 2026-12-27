@@ -3,6 +3,7 @@ import type { ComponentType } from 'react';
 import {
   AlertIcon,
   BanIcon,
+  BoxIcon,
   CheckIcon,
   ClockIcon,
   CrossIcon,
@@ -27,6 +28,7 @@ const SIGNS: Record<StatusSign, ComponentType<{ className?: string }>> = {
   ban: BanIcon,
   pencil: PencilIcon,
   refresh: RefreshIcon,
+  box: BoxIcon,
 };
 
 /** The state of a record: text, sign and colour together. */

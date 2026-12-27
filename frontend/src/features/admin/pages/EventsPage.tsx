@@ -1,3 +1,4 @@
+import { ButtonLink } from '../../../shared/components/Button';
 import { DateTime } from '../../../shared/components/DateTime';
 import { PageHeading } from '../../../shared/components/PageHeading';
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
@@ -10,6 +11,11 @@ import { Details } from '../components/Details';
 import { FullId } from '../components/RecordId';
 import { StatusBadge } from '../components/StatusBadge';
 
+/** The API keeps the time of the last attempt after it was made; only these two wait for one. */
+function nextAttemptAt({ status, nextAttemptAt: at }: AdminEvent): string | null {
+  return status === 'PENDING' || status === 'RETRY_SCHEDULED' ? at : null;
+}
+
 const COLUMNS: Column<AdminEvent>[] = [
   {
     header: 'Olay',
@@ -20,7 +26,11 @@ const COLUMNS: Column<AdminEvent>[] = [
       </>
     ),
   },
-  { header: 'Durum', cell: ({ status }) => <StatusBadge look={EVENT_STATUSES[status]} /> },
+  {
+    header: 'Durum',
+    cell: ({ status }) => <StatusBadge look={EVENT_STATUSES[status]} />,
+    isStatus: true,
+  },
   {
     header: 'Deneme',
     cell: ({ attemptCount }) => attemptCount,
@@ -34,8 +44,10 @@ const COLUMNS: Column<AdminEvent>[] = [
   },
   {
     header: 'Sonraki deneme',
-    cell: ({ nextAttemptAt }) =>
-      nextAttemptAt === null ? '–' : <DateTime instant={nextAttemptAt} isShort />,
+    cell: (event) => {
+      const due = nextAttemptAt(event);
+      return due === null ? '–' : <DateTime instant={due} isShort />;
+    },
     sortField: 'nextAttemptAt',
     isSecondary: true,
   },
@@ -59,8 +71,14 @@ export function EventsPage() {
         empty={{
           title: 'Henüz olay yok',
           text: 'Rezervasyon, sipariş, ödeme ve stok değişiklikleri burada listelenir.',
+          action: (
+            <ButtonLink to="/admin/inventory" variant="secondary">
+              Stoğa git
+            </ButtonLink>
+          ),
         }}
         columns={COLUMNS}
+        secondLine="text"
         rowKey={({ eventId }) => eventId}
         rowName={({ eventType, eventId }) => `${labelOf(EVENT_TYPES, eventType)}, ${eventId}`}
         details={(event) => <EventDetails event={event} />}
@@ -70,7 +88,8 @@ export function EventsPage() {
 }
 
 function EventDetails({ event }: { event: AdminEvent }) {
-  const { aggregateType, aggregateId, nextAttemptAt, processedAt, lastError } = event;
+  const { aggregateType, aggregateId, processedAt, lastError } = event;
+  const due = nextAttemptAt(event);
   return (
     <Details
       items={[
@@ -88,12 +107,13 @@ function EventDetails({ event }: { event: AdminEvent }) {
         { label: 'Deneme', value: event.attemptCount },
         {
           label: 'Sonraki deneme',
-          value: nextAttemptAt === null ? null : <DateTime instant={nextAttemptAt} />,
+          value: due === null ? null : <DateTime instant={due} />,
         },
         {
           label: 'İşlenme',
           value: processedAt === null ? null : <DateTime instant={processedAt} />,
         },
+        { label: 'Güncellenme', value: <DateTime instant={event.updatedAt} /> },
         {
           label: 'Son hata',
           value: lastError === null ? null : <span className="font-mono">{lastError}</span>,
@@ -102,7 +122,7 @@ function EventDetails({ event }: { event: AdminEvent }) {
         {
           label: `İçerik (şema sürümü ${event.schemaVersion})`,
           value: (
-            <pre className="mt-1 rounded-control border border-line bg-surface p-3 font-mono text-body-sm leading-normal whitespace-pre-wrap wrap-anywhere">
+            <pre className="mt-1 rounded-control border border-line bg-canvas p-3 font-mono text-body-sm leading-normal whitespace-pre-wrap wrap-anywhere">
               {JSON.stringify(event.payload, null, 2)}
             </pre>
           ),

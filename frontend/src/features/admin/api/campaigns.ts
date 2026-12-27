@@ -23,9 +23,9 @@ export const ACTIVE_CAMPAIGNS: ListDefinition = {
   queryKey: ['campaigns', 'admin-active'],
   filters: [],
   sorts: [
-    { field: 'endsAt', label: 'Bitiş', kind: 'time' },
+    { field: 'endsAt', label: 'Bitiş', kind: 'deadline' },
     { field: 'startsAt', label: 'Başlangıç', kind: 'time' },
-    { field: 'name', label: 'Ad', kind: 'text' },
+    { field: 'name', label: 'Kampanya', kind: 'text' },
   ],
   defaultSort: 'endsAt,asc',
 };

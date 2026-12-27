@@ -125,9 +125,9 @@ export function ChoiceField({
 }: Omit<ComponentProps<'input'>, 'id' | 'type'> & { type: 'checkbox' | 'radio' }) {
   return (
     <label
-      className={`inline-flex min-h-11 cursor-pointer items-center gap-2.5 text-body ${className}`}
+      className={`inline-flex min-h-11 cursor-pointer items-center gap-2.5 text-body has-disabled:cursor-default has-disabled:text-content-muted ${className}`}
     >
-      <input type={type} className="size-4.5 shrink-0 cursor-pointer accent-accent" {...props} />
+      <input type={type} className="size-4.5 shrink-0 cursor-pointer accent-accent disabled:cursor-default" {...props} />
       {children}
     </label>
   );

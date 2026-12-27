@@ -44,6 +44,7 @@ afterEach(() => {
 const field = (label: string) => screen.getByLabelText(label);
 /** The account menu has one as well. */
 const formAlert = () => within(screen.getByRole('main')).getByRole('alert');
+const formAlerts = () => within(screen.getByRole('main')).getAllByRole('alert');
 const button = (name: string) => screen.getByRole('button', { name });
 const bodies = (route: string): unknown[] =>
   backend.to(route).map(({ body }) => JSON.parse(body ?? 'null') as unknown);
@@ -217,7 +218,7 @@ describe('draft', () => {
 
     expect(await screen.findByText('Değişiklikler kaydedildi.')).toBeInTheDocument();
     expect(bodies(PATCH)).toEqual([{ endsAt: '2027-01-06T21:00:00.000Z' }]);
-    expect(await screen.findByText('7 Ocak 2027 00:00')).toBeInTheDocument();
+    await waitFor(() => expect(field('Bitiş')).toHaveValue('2027-01-07T00:00'));
   });
 
   it('shows the real state when the campaign is not a draft any more', async () => {
@@ -295,6 +296,53 @@ describe('draft', () => {
     await userEvent.type(field('Ürün adı, kodu veya kimliği'), `${PRODUCT_ID}{Enter}`);
 
     expect(await screen.findByText(/yalnızca kimlikleriyle bulunur/)).toBeInTheDocument();
+  });
+
+  it('is not published while the form holds unsaved changes', async () => {
+    const PUBLISH = `POST ${PATH}/publish`;
+    await open();
+    const publish = () => userEvent.click(button('Yayınla'));
+    const start = () => within(screen.getByRole('dialog')).getByText('Başlangıç').nextSibling;
+
+    await userEvent.type(field('Kampanya adı'), ' 2');
+    await publish();
+    const notice = formAlerts().find((alert) => alert.textContent.includes('yayınlanmadı'));
+    expect(notice).toHaveTextContent('kaydedilmemiş değişiklikler var');
+    expect(notice).toHaveFocus();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    // Undoing them opens the way, with the saved values.
+    await userEvent.click(button('Değişiklikleri geri al'));
+    expect(field('Kampanya adı')).toHaveValue('Yıl Sonu');
+    expect(screen.queryByText(/kaydedilmemiş değişiklikler var/)).not.toBeInTheDocument();
+    await publish();
+    expect(start()).toHaveTextContent('1 Ocak 2027 10:00');
+    await userEvent.click(button('Vazgeç'));
+
+    // Saving them does so as well, with the new values.
+    await fill('Başlangıç', '2027-01-02T10:00');
+    await publish();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const moved = campaign({ startsAt: '2027-01-02T07:00:00Z' });
+    backend.once(PATCH, () => json(moved));
+    backend.always(ROUTE, () => json(moved));
+    await userEvent.click(button('Değişiklikleri kaydet'));
+    await screen.findByText('Değişiklikler kaydedildi.');
+    await waitFor(async () => {
+      await publish();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+    expect(start()).toHaveTextContent('2 Ocak 2027 10:00');
+    expect(backend.to(PUBLISH)).toHaveLength(0);
+  });
+
+  it('is published although only spaces were typed around the name', async () => {
+    await open();
+    await userEvent.type(field('Kampanya adı'), '  ');
+    await userEvent.click(button('Yayınla'));
+
+    const dialog = within(screen.getByRole('dialog', { name: 'Kampanya yayınlansın mı?' }));
+    expect(dialog.getByText('Bitiş').nextSibling).toHaveTextContent('6 Ocak 2027 00:00');
   });
 
   it('is published after a confirmation', async () => {

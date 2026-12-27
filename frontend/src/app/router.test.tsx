@@ -109,7 +109,7 @@ describe('admin', () => {
     expect(await findPageHeading('Sayfa bulunamadı')).toBeInTheDocument();
     expectAdminLayout();
 
-    await userEvent.click(screen.getByRole('link', { name: 'Ana sayfaya dön' }));
+    await userEvent.click(screen.getByRole('link', { name: 'Genel bakışa dön' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/admin/dashboard'));
   });
 });

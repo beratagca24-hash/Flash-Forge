@@ -49,6 +49,13 @@ export function CampaignOffers({ campaign }: { campaign: AdminCampaign }) {
   const [edited, setEdited] = useState<{ offer?: Offer } | null>(null);
   const [notice, setNotice] = useState<{ text: string; number: number } | null>(null);
   const isEnded = campaign.effectiveStatus === 'ENDED';
+  const isDraft = campaign.status === 'DRAFT';
+  const addButton = (
+    <Button variant="secondary" onClick={() => setEdited({})}>
+      <PlusIcon />
+      Ürün ekle
+    </Button>
+  );
 
   function handleSaved(offer: Offer) {
     invalidateCampaigns(queryClient, campaign.id);
@@ -93,29 +100,27 @@ export function CampaignOffers({ campaign }: { campaign: AdminCampaign }) {
 
   return (
     <section aria-labelledby="offers-heading" className="mt-10">
-      <div className="mb-8 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+      <div className="mb-8 flex flex-col items-start justify-between gap-x-6 gap-y-3 md:flex-row">
         <div>
           <h2 id="offers-heading" className="text-heading font-semibold tracking-tight">
             Kampanya ürünleri
           </h2>
           <p className="mt-1 max-w-prose leading-normal text-content-muted">
-            {campaign.status === 'DRAFT'
+            {isDraft
               ? 'Sistem bir taslağın kayıtlı ürünlerini listelemez. Burada yalnızca bu ziyarette kaydettikleriniz görünür; önceden eklenenler kampanyada kalır ve yayınlanınca listelenir.'
               : 'Satışta olmayan ürünler bu listede görünmez.'}
           </p>
         </div>
-        {!isEnded && (
-          <Button variant="secondary" onClick={() => setEdited({})}>
-            <PlusIcon />
-            Ürün ekle
-          </Button>
+        {/* Without a product, the button is in the message that takes the place of the table. */}
+        {!isEnded && !(isDraft && savedOffers.length === 0) && (
+          <div className="shrink-0">{addButton}</div>
         )}
       </div>
       {notice !== null && <SuccessNotice key={notice.number}>{notice.text}</SuccessNotice>}
-      {campaign.status === 'DRAFT' ? (
+      {isDraft ? (
         table(
           savedOffers,
-          <MessagePanel title="Bu ziyarette ürün kaydedilmedi" headingLevel={2}>
+          <MessagePanel title="Bu ziyarette ürün kaydedilmedi" headingLevel={2} actions={addButton}>
             <p>Yayınlamak için kampanyada en az bir ürün olmalı.</p>
           </MessagePanel>,
         )
@@ -155,7 +160,7 @@ function PublishedOffers({ campaignId, children }: PublishedOffersProps) {
     <QueryView
       query={query}
       loadingLabel="Kampanya ürünleri yükleniyor…"
-      skeleton={<TableSkeleton rows={3} />}
+      skeleton={<TableSkeleton rows={3} columns={COLUMNS} secondLine="text" hasAction />}
       errorTitle="Kampanya ürünleri yüklenemedi"
       errorHeadingLevel={2}
     >

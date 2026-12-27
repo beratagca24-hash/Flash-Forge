@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { Button } from '../../../shared/components/Button';
+import { Button, ButtonLink } from '../../../shared/components/Button';
 import { DateTime } from '../../../shared/components/DateTime';
 import { PageHeading } from '../../../shared/components/PageHeading';
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
@@ -75,8 +75,17 @@ export function InventoryPage() {
         definition={INVENTORY}
         noun="stok kaydı"
         title="Stok kayıtları"
-        empty={{ title: 'Henüz stok kaydı yok', text: 'Her yeni ürün için bir kayıt açılır.' }}
+        empty={{
+          title: 'Henüz stok kaydı yok',
+          text: 'Her yeni ürün için bir kayıt açılır.',
+          action: (
+            <ButtonLink to="/admin/products/new" variant="secondary">
+              Ürün ekle
+            </ButtonLink>
+          ),
+        }}
         columns={COLUMNS}
+        secondLine="badge"
         rowKey={({ productId }) => productId}
         rowName={({ name }) => name}
         details={(stock) => <StockDetails stock={stock} />}

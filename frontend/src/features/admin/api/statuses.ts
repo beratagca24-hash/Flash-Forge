@@ -1,7 +1,7 @@
 import type { Choice } from './adminList';
 
 export type Tone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
-export type StatusSign = 'check' | 'clock' | 'cross' | 'alert' | 'ban' | 'pencil' | 'refresh';
+export type StatusSign = 'check' | 'clock' | 'cross' | 'alert' | 'ban' | 'pencil' | 'refresh' | 'box';
 
 /** How a status looks everywhere. The text carries the meaning, colour and sign support it. */
 export interface StatusLook {
@@ -50,7 +50,7 @@ export type EventStatus = keyof typeof EVENT_STATUSES;
 export const PRODUCT_STATUSES = {
   ACTIVE: { label: 'Satışta', tone: 'success', sign: 'check' },
   INACTIVE: { label: 'Satışta değil', tone: 'neutral', sign: 'ban' },
-  ARCHIVED: { label: 'Arşivlendi', tone: 'neutral', sign: 'cross' },
+  ARCHIVED: { label: 'Arşivlendi', tone: 'neutral', sign: 'box' },
 } satisfies Record<string, StatusLook>;
 export type ProductStatus = keyof typeof PRODUCT_STATUSES;
 

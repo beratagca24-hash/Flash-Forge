@@ -7,7 +7,10 @@ import { AlertIcon } from './icons';
 export function ErrorText({ children }: { children: string }) {
   return (
     <span className="flex items-start gap-1.5 font-semibold in-data-[area=admin]:text-danger">
-      <AlertIcon className="mt-px size-4" />
+      {/* As high as the first line, whatever its line height. */}
+      <span className="flex h-lh items-center">
+        <AlertIcon className="size-4" />
+      </span>
       {children}
     </span>
   );

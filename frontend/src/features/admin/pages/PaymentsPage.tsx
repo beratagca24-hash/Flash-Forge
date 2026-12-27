@@ -1,4 +1,5 @@
 import { serverClock } from '../../../shared/api/serverClock';
+import { ButtonLink } from '../../../shared/components/Button';
 import { DateTime } from '../../../shared/components/DateTime';
 import { PageHeading } from '../../../shared/components/PageHeading';
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
@@ -26,11 +27,12 @@ const COLUMNS: Column<AdminPayment>[] = [
   {
     header: 'Durum',
     cell: (payment) => (
-      <span className="inline-flex flex-wrap justify-end gap-1 md:justify-start">
+      <span className="inline-flex flex-wrap gap-1">
         <StatusBadge look={PAYMENT_STATUSES[payment.status]} />
         {isOverdue(payment) && <StatusBadge look={OVERDUE} />}
       </span>
     ),
+    isStatus: true,
   },
   {
     header: 'Tutar',
@@ -68,6 +70,11 @@ export function PaymentsPage() {
         empty={{
           title: 'Henüz ödeme yok',
           text: 'Her sipariş için bir ödeme denemesi burada listelenir.',
+          action: (
+            <ButtonLink to="/admin/orders" variant="secondary">
+              Siparişlere git
+            </ButtonLink>
+          ),
         }}
         columns={COLUMNS}
         rowKey={({ paymentAttemptId }) => paymentAttemptId}

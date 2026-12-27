@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, ScrollRestoration, useLocation } from 'react-router';
 
 import { AccountMenu } from '../../features/auth/components/AccountMenu';
+import { AccessDeniedPage } from '../../features/auth/pages/AccessDeniedPage';
 import {
   ActivityIcon,
   BookmarkIcon,
@@ -49,10 +50,31 @@ export function AdminLayout() {
   );
 }
 
+/**
+ * For a user who may not enter: without the menu, but with the account, so that another one can be
+ * used. It belongs to the storefront, the only area that is open to this user.
+ */
+export function AdminAccessDenied() {
+  return (
+    <div data-area="storefront" className="min-h-dvh">
+      <header className="border-b border-line bg-surface">
+        <div className="mx-auto flex max-w-page flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 md:px-8 md:py-4">
+          <Link to="/" className="inline-flex min-h-11 items-center rounded-8">
+            <Brand className="text-heading" />
+          </Link>
+          <AccountMenu />
+        </div>
+      </header>
+      <AccessDeniedPage />
+    </div>
+  );
+}
+
 /** A column beside the content; on a phone one row that scrolls sideways. */
 function Menu() {
   const { pathname } = useLocation();
   const listRef = useRef<HTMLUListElement>(null);
+  const [isScrolled, setIsScrolled] = useState(false);
 
   // Below md the current section can be outside the visible part of the row.
   useEffect(() => {
@@ -69,10 +91,11 @@ function Menu() {
       aria-label="Yönetim menüsü"
       className="border-b border-line bg-surface md:w-56 md:shrink-0 md:border-r md:border-b-0"
     >
-      {/* The end fades to show that the row goes on; the padding keeps the last item out of it. */}
+      {/* The ends fade to show that the row goes on; the padding keeps the last item out of it. */}
       <ul
         ref={listRef}
-        className="relative flex gap-1 overflow-x-auto p-1 pr-10 mask-r-from-[calc(100%-2.5rem)] [scrollbar-width:none] md:sticky md:top-0 md:flex-col md:overflow-visible md:mask-none md:p-3"
+        onScroll={({ currentTarget }) => setIsScrolled(currentTarget.scrollLeft > 0)}
+        className={`relative flex gap-1 overflow-x-auto p-1 pr-10 mask-r-from-[calc(100%-2.5rem)] [scrollbar-width:none] md:sticky md:top-0 md:flex-col md:overflow-visible md:mask-none md:p-3 ${isScrolled ? 'mask-l-from-[calc(100%-2.5rem)]' : ''}`}
       >
         {SECTIONS.map(({ to, label, Icon }) => (
           <li key={to} className="shrink-0">

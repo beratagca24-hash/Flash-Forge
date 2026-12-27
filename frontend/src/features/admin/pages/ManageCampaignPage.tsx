@@ -1,13 +1,15 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 
 import { hasErrorCode } from '../../../shared/api/errors';
 import { Breadcrumb } from '../../../shared/components/Breadcrumb';
 import { Button } from '../../../shared/components/Button';
 import { DateTime } from '../../../shared/components/DateTime';
+import { ErrorText } from '../../../shared/components/ErrorText';
 import { PageHeading } from '../../../shared/components/PageHeading';
 import { QueryView } from '../../../shared/components/QueryView';
+import { Skeleton } from '../../../shared/components/Skeleton';
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
 import { isUuid } from '../../../shared/lib/uuid';
 import {
@@ -20,12 +22,11 @@ import { CAMPAIGN_STATUSES } from '../api/statuses';
 import { CampaignForm } from '../components/CampaignForm';
 import { CampaignOffers } from '../components/CampaignOffers';
 import { type CampaignStep, CampaignStepDialog } from '../components/CampaignStepDialog';
-import { DetailList } from '../components/Details';
-import { SuccessNotice } from '../components/forms';
+import { FactsPanel } from '../components/Details';
+import { MESSAGE_BOX, SuccessNotice } from '../components/forms';
 import { CAMPAIGNS, InvalidRecordLink, RecordNotFound } from '../components/missingRecords';
 import { FullId } from '../components/RecordId';
 import { StatusBadge } from '../components/StatusBadge';
-import { FormSkeleton } from './EditProductPage';
 
 export function ManageCampaignPage() {
   const { campaignId } = useParams();
@@ -55,7 +56,7 @@ function CampaignToManage({ campaignId }: { campaignId: string }) {
         <QueryView
           query={query}
           loadingLabel="Kampanya yükleniyor…"
-          skeleton={<FormSkeleton fields={3} />}
+          skeleton={<CampaignSkeleton />}
           errorTitle="Kampanya yüklenemedi"
           errorHeadingLevel={1}
           renderExpectedError={(error) =>
@@ -81,6 +82,27 @@ function Campaign({ campaign }: { campaign: AdminCampaign }) {
   const [done, setDone] = useState<{ what: keyof typeof DONE; number: number } | null>(null);
   const isDraft = campaign.status === 'DRAFT';
 
+  // The form starts with the saved values, so new ones need a new form; undoing the edits as well.
+  const [undone, setUndone] = useState(0);
+  const formKey = [campaign.name, campaign.startsAt, campaign.endsAt, undone].join('|');
+  const [editedForm, setEditedForm] = useState<string | null>(null);
+  const isEdited = editedForm === formKey;
+  const [isPublishBlocked, setIsPublishBlocked] = useState(false);
+
+  function handleEdit(isDifferent: boolean) {
+    setEditedForm(isDifferent ? formKey : null);
+    setIsPublishBlocked(false);
+  }
+
+  /** The server publishes what is saved, and nothing of it can be changed afterwards. */
+  function handlePublish() {
+    if (isEdited) {
+      setIsPublishBlocked(true);
+    } else {
+      setStep('publish');
+    }
+  }
+
   function handleDone(what: keyof typeof DONE) {
     setStep(null);
     setDone((last) => ({ what, number: (last?.number ?? 0) + 1 }));
@@ -95,7 +117,7 @@ function Campaign({ campaign }: { campaign: AdminCampaign }) {
               <Button variant="secondary" onClick={() => setStep('end')}>
                 Kampanyayı bitir
               </Button>
-              {isDraft && <Button onClick={() => setStep('publish')}>Yayınla</Button>}
+              {isDraft && <Button onClick={handlePublish}>Yayınla</Button>}
             </div>
           )
         }
@@ -103,24 +125,37 @@ function Campaign({ campaign }: { campaign: AdminCampaign }) {
         {campaign.name}
       </PageHeading>
       {done !== null && <SuccessNotice key={done.number}>{DONE[done.what]}</SuccessNotice>}
-      <div className="mb-6">
-        <DetailList
-          items={[
-            {
-              label: 'Durum',
-              value: <StatusBadge look={CAMPAIGN_STATUSES[campaign.effectiveStatus]} />,
-            },
-            { label: 'Başlangıç', value: <DateTime instant={campaign.startsAt} /> },
-            { label: 'Planlanan bitiş', value: <DateTime instant={campaign.endsAt} /> },
-            { label: 'Kampanya kimliği', value: <FullId id={campaign.id} />, isWide: true },
-          ]}
+      {isEdited && isPublishBlocked && (
+        <UnsavedNotice
+          onUndo={() => {
+            setUndone(undone + 1);
+            handleEdit(false);
+          }}
         />
-      </div>
+      )}
+      <FactsPanel
+        items={[
+          {
+            label: 'Durum',
+            value: <StatusBadge look={CAMPAIGN_STATUSES[campaign.effectiveStatus]} />,
+          },
+          // The form of a draft shows its times.
+          {
+            label: 'Başlangıç',
+            value: isDraft ? null : <DateTime instant={campaign.startsAt} />,
+          },
+          {
+            label: 'Planlanan bitiş',
+            value: isDraft ? null : <DateTime instant={campaign.endsAt} />,
+          },
+          { label: 'Kampanya kimliği', value: <FullId id={campaign.id} />, isWide: true },
+        ]}
+      />
       {isDraft ? (
         <CampaignForm
-          // The form starts with the saved values, so new ones need a new form.
-          key={`${campaign.name}|${campaign.startsAt}|${campaign.endsAt}`}
+          key={formKey}
           campaign={campaign}
+          onEdit={handleEdit}
           onSaved={() => {
             invalidateCampaigns(queryClient, campaign.id);
             handleDone('save');
@@ -141,6 +176,44 @@ function Campaign({ campaign }: { campaign: AdminCampaign }) {
           onDone={() => handleDone(step)}
         />
       )}
+    </>
+  );
+}
+
+/** Publishing was asked for while the form holds something else than the server. */
+function UnsavedNotice({ onUndo }: { onUndo: () => void }) {
+  const noticeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => noticeRef.current?.focus(), []);
+  return (
+    <div
+      ref={noticeRef}
+      role="alert"
+      tabIndex={-1}
+      className={`${MESSAGE_BOX} mb-6 flex max-w-160 flex-col items-start gap-3`}
+    >
+      <ErrorText>
+        Kampanya yayınlanmadı: kaydedilmemiş değişiklikler var. Yayınlanan ad ve tarihler sonradan
+        değiştirilemez; önce değişiklikleri kaydedin veya geri alın.
+      </ErrorText>
+      <Button variant="secondary" size="sm" className="max-md:min-h-11" onClick={onUndo}>
+        Değişiklikleri geri al
+      </Button>
+    </div>
+  );
+}
+
+/** What every campaign has, in whatever state: its name, its facts and its products. */
+function CampaignSkeleton() {
+  return (
+    <>
+      <Skeleton className="h-6 w-64 max-w-full" />
+      <div className="mt-8 flex max-w-160 flex-col gap-4 rounded-panel bg-surface p-4 shadow-card md:p-5">
+        <Skeleton className="h-9 w-32" />
+        <Skeleton className="h-9 w-80 max-w-full" />
+      </div>
+      <Skeleton className="mt-10 h-5 w-40" />
+      <Skeleton className="mt-3 h-4 max-w-prose" />
+      <div className="mt-8 h-48 rounded-panel bg-surface shadow-card" />
     </>
   );
 }

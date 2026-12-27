@@ -2,6 +2,7 @@ import { ButtonLink } from '../../shared/components/Button';
 import { AlertIcon } from '../../shared/components/icons';
 import { MessagePanel } from '../../shared/components/MessagePanel';
 import { useDocumentTitle } from '../../shared/hooks/useDocumentTitle';
+import { homeLabel } from './homeLabel';
 
 /** Shown when a route fails to load or render. Error details are deliberately not displayed. */
 export function RouteErrorPage({ homeTo }: { homeTo: string }) {
@@ -16,11 +17,11 @@ export function RouteErrorPage({ homeTo }: { homeTo: string }) {
       actions={
         // A full page load, so that the application also recovers from a broken client state.
         <ButtonLink to={homeTo} reloadDocument>
-          Ana sayfaya dön
+          {homeLabel(homeTo)}
         </ButtonLink>
       }
     >
-      <p>Sayfa görüntülenemedi. Ana sayfadan devam edebilirsiniz.</p>
+      <p>Sayfa görüntülenemedi. Aşağıdaki bağlantıdan devam edebilirsiniz.</p>
     </MessagePanel>
   );
 }

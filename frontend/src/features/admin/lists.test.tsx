@@ -301,6 +301,31 @@ describe('record details', () => {
   });
 });
 
+describe('event list', () => {
+  const NEXT = 'Sonraki deneme';
+
+  it.each([
+    ['PENDING', true],
+    ['RETRY_SCHEDULED', true],
+    ['PROCESSING', false],
+    ['PROCESSED', false],
+    ['DEAD_LETTER', false],
+  ] as const)('tells the next attempt of an event that waits for one: %s', async (status, waits) => {
+    // The API keeps the time of the last attempt, also when there is no next one.
+    const row = event({ status, nextAttemptAt: '2026-12-27T17:00:00Z' });
+    backend.always('GET /admin/events', () => json(pageOf([row])));
+    renderApp('/admin/events');
+    await openDetails(`Sipariş oluşturuldu, ${EVENT_ID}`);
+
+    const terms = screen.getAllByRole('term').map((term) => term.textContent);
+    expect(terms.includes(NEXT)).toBe(waits);
+    expect(document.querySelectorAll('time[datetime="2026-12-27T17:00:00Z"]')).toHaveLength(
+      waits ? 2 : 0,
+    );
+    expect(valueOf('Güncellenme')).toBe('27 Aralık 2026 19:44');
+  });
+});
+
 describe('payment list', () => {
   const PAYMENTS = 'GET /admin/payments';
 
@@ -359,7 +384,7 @@ describe('product lists', () => {
 
     await userEvent.type(screen.getByLabelText('Ürün adı veya kodu'), ' kulak {Enter}');
     await waitFor(() => expect(address()).toBe('/admin/products?q=kulak'));
-    await userEvent.selectOptions(screen.getByLabelText('Sıralama'), 'Fiyat: azalan');
+    await userEvent.selectOptions(screen.getByLabelText('Sıralama'), 'Normal fiyat: azalan');
 
     await waitFor(() =>
       expect(lastQuery('GET /products')).toEqual({
@@ -396,6 +421,9 @@ describe('access', () => {
       renderApp(`/admin/${section}`);
 
       expect(await screen.findByRole('heading', { name: 'Erişim izni yok' })).toBeVisible();
+      // The user sees which account it is, and can leave it.
+      expect(screen.getByText(/“Mert Müşteri” hesabının/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Çıkış yap' })).toBeInTheDocument();
       expect(backend.requests.filter(({ route }) => !route.includes('/auth/'))).toEqual([]);
     },
   );

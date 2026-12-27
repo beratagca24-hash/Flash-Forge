@@ -19,7 +19,7 @@ import { CampaignPage } from '../features/storefront/pages/CampaignPage';
 import { HomePage } from '../features/storefront/pages/HomePage';
 import { ProductPage } from '../features/storefront/pages/ProductPage';
 import { ProductsPage } from '../features/storefront/pages/ProductsPage';
-import { AdminLayout } from './layouts/AdminLayout';
+import { AdminAccessDenied, AdminLayout } from './layouts/AdminLayout';
 import { StorefrontLayout } from './layouts/StorefrontLayout';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { RouteErrorPage } from './pages/RouteErrorPage';
@@ -52,7 +52,7 @@ export const routes: RouteObject[] = [
   {
     path: '/admin',
     element: (
-      <RequireRole role="ADMIN">
+      <RequireRole role="ADMIN" deniedPage={<AdminAccessDenied />}>
         <AdminLayout />
       </RequireRole>
     ),

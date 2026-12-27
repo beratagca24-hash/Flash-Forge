@@ -71,7 +71,7 @@ it('shows a generic message inside the admin layout when a page fails', async ()
 
   await expectGenericError();
   expect(screen.getByRole('navigation', { name: 'Yönetim menüsü' })).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Ana sayfaya dön' })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: 'Genel bakışa dön' })).toHaveAttribute(
     'href',
     '/admin/dashboard',
   );

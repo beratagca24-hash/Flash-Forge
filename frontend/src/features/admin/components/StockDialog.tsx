@@ -84,13 +84,15 @@ export function StockDialog({ stock, onClose, onAdjusted }: StockDialogProps) {
       </dl>
       <form ref={formRef} noValidate onSubmit={handleSubmit} className="mt-4 flex flex-col gap-4">
         <FormMessage problem={problem} messageRef={messageRef} />
-        <fieldset disabled={isLocked}>
+        <fieldset>
           <legend className="text-body">İşlem</legend>
           <div className="flex gap-6">
             <ChoiceField
               type="radio"
               name="direction"
               checked={direction === 1}
+              // The chosen one keeps its look: it tells what is repeated.
+              disabled={isLocked && direction !== 1}
               onChange={() => setDirection(1)}
             >
               Stok ekle
@@ -99,6 +101,7 @@ export function StockDialog({ stock, onClose, onAdjusted }: StockDialogProps) {
               type="radio"
               name="direction"
               checked={direction === -1}
+              disabled={isLocked && direction !== -1}
               onChange={() => setDirection(-1)}
             >
               Stok düş
@@ -131,8 +134,8 @@ export function StockDialog({ stock, onClose, onAdjusted }: StockDialogProps) {
           error={problem.fields.reason}
           hint={`Denetim kaydına yazılır. En fazla ${MAX_REASON_LENGTH} karakter.`}
         />
-        <RepeatNotice reason={adjustment.repeatReason} />
         <DialogActions>
+          <RepeatNotice reason={adjustment.repeatReason} />
           <Button
             variant="secondary"
             aria-disabled={adjustment.isPending}

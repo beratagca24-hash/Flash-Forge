@@ -27,8 +27,10 @@ export type Filter = { name: string; label: string } & (
 export interface SortField {
   /** The API's name. */
   field: string;
+  /** The head of the column that shows it. */
   label: string;
-  kind: 'time' | 'number' | 'text';
+  /** A deadline is a time that is still to come. */
+  kind: 'time' | 'deadline' | 'number' | 'text';
 }
 
 export interface ListDefinition {

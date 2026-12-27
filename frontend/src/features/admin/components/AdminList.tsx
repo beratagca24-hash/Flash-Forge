@@ -19,7 +19,7 @@ import {
   readList,
   type SortField,
 } from '../api/adminList';
-import { DataTable, type Column, TableSkeleton } from './DataTable';
+import { type Column, DataTable, type SecondLine, TableSkeleton } from './DataTable';
 import { FilterPanel } from './FilterPanel';
 
 interface AdminListProps<T> {
@@ -31,6 +31,7 @@ interface AdminListProps<T> {
   /** Shown when there is no record at all. */
   empty: { title: string; text: string; action?: ReactNode };
   columns: Column<T>[];
+  secondLine?: SecondLine;
   rowKey: (row: T) => string;
   rowName: (row: T) => string;
   details?: (row: T) => ReactNode;
@@ -66,10 +67,18 @@ export function AdminList<T>(props: AdminListProps<T>) {
         loadingLabel={`${title} yükleniyor…`}
         skeleton={
           <>
-            <div className="mb-3 flex min-h-11 items-center">
-              <Skeleton className="h-5 w-32" />
+            <div className={HEAD}>
+              <div className="flex min-h-11 items-center">
+                <Skeleton className="h-5 w-32" />
+              </div>
+              <Skeleton className="h-16 w-full md:w-64 xl:hidden" />
             </div>
-            <TableSkeleton rows={8} />
+            <TableSkeleton
+              rows={8}
+              columns={props.columns}
+              secondLine={props.secondLine}
+              hasAction={props.action !== undefined}
+            />
           </>
         }
         errorTitle={`${title} yüklenemedi`}
@@ -89,6 +98,10 @@ export function AdminList<T>(props: AdminListProps<T>) {
     </div>
   );
 }
+
+/** The count and, always at the right end from md on, the choice of the order. */
+const HEAD =
+  'mb-3 flex min-h-11 flex-wrap items-end justify-between gap-x-6 gap-y-2 md:flex-nowrap';
 
 interface ResultProps<T> extends AdminListProps<T> {
   page: Page<T>;
@@ -142,8 +155,8 @@ function Result<T>({ page, request, onSort, onClear, ...list }: ResultProps<T>) 
   }
   return (
     <>
-      <div className="mb-3 flex min-h-11 flex-wrap items-end justify-between gap-x-6 gap-y-2">
-        <div className="flex min-h-11 flex-wrap items-center gap-x-4">
+      <div className={HEAD}>
+        <div className="flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-x-4">
           <h2
             ref={headingRef}
             tabIndex={-1}
@@ -178,6 +191,7 @@ function Result<T>({ page, request, onSort, onClear, ...list }: ResultProps<T>) 
 
 const DIRECTIONS: Record<SortField['kind'], Record<'asc' | 'desc', string>> = {
   time: { desc: 'önce en yeni', asc: 'önce en eski' },
+  deadline: { desc: 'önce en uzak', asc: 'önce en yakın' },
   number: { desc: 'azalan', asc: 'artan' },
   text: { desc: 'Z–A', asc: 'A–Z' },
 };
@@ -195,7 +209,7 @@ function SortSelect({ sorts, sort, onSort }: SortSelectProps) {
       label="Sıralama"
       value={sort}
       onChange={({ target }) => onSort(target.value)}
-      className="w-full md:w-64 xl:hidden"
+      className="w-full shrink-0 md:w-64 xl:hidden"
     >
       {sorts.flatMap(({ field, label, kind }) =>
         (['desc', 'asc'] as const).map((direction) => (

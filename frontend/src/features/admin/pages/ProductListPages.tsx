@@ -92,8 +92,14 @@ export function ProductsOnSalePage() {
         empty={{
           title: 'Satışta ürün yok',
           text: 'Yeni bir ürün ekleyin veya Tüm ürünler görünümünden birini satışa açın.',
+          action: (
+            <ButtonLink to="/admin/products/all" variant="secondary">
+              Tüm ürünleri göster
+            </ButtonLink>
+          ),
         }}
         columns={ON_SALE_COLUMNS}
+        secondLine="text"
         rowKey={({ id }) => id}
         rowName={({ name }) => name}
         action={({ id, name }) => <EditLink id={id} name={name} />}
@@ -145,8 +151,17 @@ export function AllProductsPage() {
         definition={ALL_PRODUCTS}
         noun="ürün"
         title="Tüm ürünler"
-        empty={{ title: 'Henüz ürün yok', text: 'Yeni bir ürün ekleyin.' }}
+        empty={{
+          title: 'Henüz ürün yok',
+          text: 'Eklenen her ürün burada listelenir.',
+          action: (
+            <ButtonLink to="/admin/products/new" variant="secondary">
+              İlk ürünü ekle
+            </ButtonLink>
+          ),
+        }}
         columns={ALL_COLUMNS}
+        secondLine="badge"
         rowKey={({ productId }) => productId}
         rowName={({ name }) => name}
         action={({ productId, name }) => <EditLink id={productId} name={name} />}

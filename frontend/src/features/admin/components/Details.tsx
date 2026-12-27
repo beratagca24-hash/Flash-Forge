@@ -35,6 +35,16 @@ export function Details({ items, links = [] }: DetailsProps) {
   );
 }
 
+/** The facts of a record that is a page of its own. */
+export function FactsPanel({ items, children }: { items: DetailItem[]; children?: ReactNode }) {
+  return (
+    <div className="mb-6 max-w-160 rounded-panel bg-surface p-4 shadow-card md:p-5">
+      <DetailList items={items} />
+      {children}
+    </div>
+  );
+}
+
 export function DetailList({ items }: { items: DetailItem[] }) {
   return (
     <dl className="grid grid-cols-2 gap-x-4 gap-y-3 md:gap-x-8 xl:grid-cols-3">

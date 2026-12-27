@@ -25,8 +25,8 @@ export const PRODUCTS_ON_SALE: ListDefinition = {
   queryKey: ['products', 'on-sale'],
   filters: [{ kind: 'text', name: 'q', label: 'Ürün adı veya kodu', maxLength: 100 }],
   sorts: [
-    { field: 'name', label: 'Ad', kind: 'text' },
-    { field: 'unitPrice', label: 'Fiyat', kind: 'number' },
+    { field: 'name', label: 'Ürün', kind: 'text' },
+    { field: 'unitPrice', label: 'Normal fiyat', kind: 'number' },
     { field: 'createdAt', label: 'Oluşturulma', kind: 'time' },
   ],
   defaultSort: 'name,asc',
@@ -58,7 +58,13 @@ export const INVENTORY: ListDefinition = {
 };
 
 /** The stock list as the list of all products: the API has no other one with products off sale. */
-export const ALL_PRODUCTS: ListDefinition = { ...INVENTORY, filters: [] };
+export const ALL_PRODUCTS: ListDefinition = {
+  ...INVENTORY,
+  filters: [],
+  sorts: INVENTORY.sorts.map((sort) =>
+    sort.field === 'updatedAt' ? { ...sort, label: 'Stok güncellemesi' } : sort,
+  ),
+};
 
 /**
  * What the API tells about a product. For one that is not on sale, that is only the row of the

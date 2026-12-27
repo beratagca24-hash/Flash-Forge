@@ -49,7 +49,7 @@ export function Dialog({ title, isBusy, onClose, children }: DialogProps) {
  */
 export function DialogActions({ children }: { children: ReactNode }) {
   return (
-    <div className="sticky bottom-0 -mx-5 flex flex-col gap-element bg-surface p-5 sm:flex-row sm:justify-end md:-mx-6 md:px-6 md:pb-6">
+    <div className="sticky bottom-0 -mx-5 mt-5 flex flex-col gap-element border-t border-line bg-surface px-5 py-4 sm:flex-row sm:justify-end md:-mx-6 md:px-6">
       {children}
     </div>
   );

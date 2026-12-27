@@ -16,6 +16,10 @@ interface FormProblem<F extends string> {
   cause?: unknown;
 }
 
+/** For what went wrong, above or instead of what caused it. It can take the focus. */
+export const MESSAGE_BOX =
+  'rounded-control border border-danger bg-surface px-4 py-3 leading-normal outline-none empty:hidden';
+
 const NONE = { fields: {} };
 const CHECK_FIELDS = 'Kaydedilmedi. İşaretli alanları düzeltin.';
 
@@ -79,7 +83,7 @@ export function FormMessage({ problem: { message, cause }, messageRef }: FormMes
       ref={messageRef}
       role="alert"
       tabIndex={-1}
-      className="rounded-control border border-danger px-4 py-3 leading-normal outline-none empty:hidden"
+      className={MESSAGE_BOX}
     >
       {message !== undefined && (
         <>
@@ -91,10 +95,14 @@ export function FormMessage({ problem: { message, cause }, messageRef }: FormMes
   );
 }
 
-/** While an idempotent request is repeated. */
+/** While an idempotent request is repeated; belongs into DialogActions, beside the buttons. */
 export function RepeatNotice({ reason }: { reason: Error | null }) {
   return (
-    <div role="status" className="flex min-h-5 text-content-muted">
+    <div
+      role="status"
+      // Empty it takes no room, also not that of the gap below it on a phone.
+      className="flex min-w-0 flex-1 items-center text-content-muted empty:-mb-3 sm:empty:mb-0"
+    >
       {reason !== null && <Progress>{describeRetry(reason)}</Progress>}
     </div>
   );

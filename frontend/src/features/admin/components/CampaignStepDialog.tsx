@@ -4,18 +4,20 @@ import { useEffect, useRef } from 'react';
 import { describeWriteError } from '../../../shared/api/errorMessage';
 import { serverClock } from '../../../shared/api/serverClock';
 import { Button } from '../../../shared/components/Button';
+import { DateTime } from '../../../shared/components/DateTime';
 import { ErrorCodes } from '../../../shared/components/ErrorPanel';
 import { ErrorText } from '../../../shared/components/ErrorText';
 import { useSingleMutation } from '../../../shared/hooks/useSingleMutation';
 import { type AdminCampaign, invalidateCampaigns, moveCampaign } from '../api/campaigns';
 import { Dialog, DialogActions } from './Dialog';
+import { MESSAGE_BOX } from './forms';
 
 export type CampaignStep = 'publish' | 'end';
 
 const STEPS = {
   publish: {
     title: 'Kampanya yayınlansın mı?',
-    text: 'Yayınlandıktan sonra ad ve tarihler değiştirilemez, kampanya taslağa geri alınamaz. Ürünler ve fiyatlar kampanya bitene kadar değiştirilebilir.',
+    text: 'Yayınlandıktan sonra bu ad ve tarihler değiştirilemez, kampanya taslağa geri alınamaz. Ürünler ve fiyatlar kampanya bitene kadar değiştirilebilir.',
     action: 'Kampanyayı yayınla',
     pending: 'Yayınlanıyor…',
     refused:
@@ -62,6 +64,18 @@ export function CampaignStepDialog({ campaign, step, onClose, onDone }: Campaign
     <Dialog title={title} isBusy={isPending} onClose={onClose}>
       <p className="mt-3 font-semibold wrap-anywhere">{campaign.name}</p>
       <p className="mt-2 leading-normal text-content-muted">{text}</p>
+      {step === 'publish' && (
+        <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-control bg-canvas px-4 py-3">
+          <dt className="text-content-muted">Başlangıç</dt>
+          <dd className="font-semibold">
+            <DateTime instant={campaign.startsAt} />
+          </dd>
+          <dt className="text-content-muted">Bitiş</dt>
+          <dd className="font-semibold">
+            <DateTime instant={campaign.endsAt} />
+          </dd>
+        </dl>
+      )}
       {step === 'publish' && Date.parse(campaign.endsAt) <= serverClock.now() && (
         <p className="mt-2 leading-normal font-semibold">
           Bitiş zamanı geçmiş: kampanya yayınlanınca sona ermiş sayılır.
@@ -71,7 +85,7 @@ export function CampaignStepDialog({ campaign, step, onClose, onDone }: Campaign
         ref={messageRef}
         role="alert"
         tabIndex={-1}
-        className="mt-4 rounded-control border border-danger px-4 py-3 leading-normal outline-none empty:hidden"
+        className={`${MESSAGE_BOX} mt-4`}
       >
         {error !== null && (
           <>

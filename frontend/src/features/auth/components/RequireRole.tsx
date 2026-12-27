@@ -11,7 +11,16 @@ import { loginPath } from '../returnAddress';
  * Shows its children to users with the role only. This guides the user and is NOT a security
  * control: anyone can change code in the browser. The backend authorizes every request itself.
  */
-export function RequireRole({ role, children }: { role: Role; children: ReactNode }) {
+export function RequireRole({
+  role,
+  deniedPage = <AccessDeniedPage />,
+  children,
+}: {
+  role: Role;
+  /** For a user with another role, where the message needs a frame of its own. */
+  deniedPage?: ReactNode;
+  children: ReactNode;
+}) {
   const { data: user, isError, error, refetch } = useCurrentUser();
   const location = useLocation();
 
@@ -45,6 +54,6 @@ export function RequireRole({ role, children }: { role: Role; children: ReactNod
   return user.role === role ? (
     <Fragment key={user.id}>{children}</Fragment>
   ) : (
-    <AccessDeniedPage />
+    deniedPage
   );
 }

@@ -17,13 +17,11 @@ import {
   type KnownProduct,
   productToEditQuery,
 } from '../api/products';
-import { PRODUCT_STATUSES } from '../api/statuses';
-import { DetailList } from '../components/Details';
+import { FactsPanel } from '../components/Details';
 import { SuccessNotice } from '../components/forms';
 import { InvalidRecordLink, PRODUCTS, RecordNotFound } from '../components/missingRecords';
 import { EditProductForm } from '../components/ProductForm';
 import { FullId } from '../components/RecordId';
-import { StatusBadge } from '../components/StatusBadge';
 
 export function EditProductPage() {
   const { productId } = useParams();
@@ -64,7 +62,7 @@ function Editor({ loaded }: { loaded: KnownProduct }) {
   // The answer to a change holds every value, also those the API does not tell otherwise.
   const [saved, setSaved] = useState<{ product: AdminProduct; number: number } | null>(null);
   const product = saved?.product ?? loaded;
-  const { id, sku, name, status, currency } = product;
+  const { id, sku, name, currency } = product;
 
   function handleSaved(changed: AdminProduct) {
     invalidateProducts(queryClient);
@@ -79,17 +77,17 @@ function Editor({ loaded }: { loaded: KnownProduct }) {
           <SuccessNotice key={saved.number}>Değişiklikler kaydedildi.</SuccessNotice>
         </div>
       )}
-      <div className="mb-6 max-w-160">
-        <DetailList
-          items={[
-            { label: 'Durum', value: <StatusBadge look={PRODUCT_STATUSES[status]} /> },
-            { label: 'Ürün kodu', value: sku },
-            { label: 'Para birimi', value: currency },
-            { label: 'Ürün kimliği', value: <FullId id={id} />, isWide: true },
-          ]}
-        />
-        <TextLink to={listAddress('/admin/inventory', { productId: id })}>Ürünün stoğu</TextLink>
-      </div>
+      <FactsPanel
+        items={[
+          { label: 'Ürün kodu', value: sku },
+          { label: 'Para birimi', value: currency },
+          { label: 'Ürün kimliği', value: <FullId id={id} />, isWide: true },
+        ]}
+      >
+        <TextLink to={listAddress('/admin/inventory', { productId: id })} className="-mb-3">
+          Ürünün stoğu
+        </TextLink>
+      </FactsPanel>
       <EditProductForm key={saved?.number ?? 0} product={product} onSaved={handleSaved} />
     </>
   );
@@ -99,7 +97,11 @@ export function FormSkeleton({ fields }: { fields: number }) {
   return (
     <>
       <Skeleton className="h-6 w-64 max-w-full" />
-      <Skeleton className="mt-8 h-24 max-w-160" />
+      <div className="mt-8 flex max-w-160 flex-col gap-4 rounded-panel bg-surface p-4 shadow-card md:p-5">
+        <Skeleton className="h-9 w-48" />
+        <Skeleton className="h-9 w-80 max-w-full" />
+        <Skeleton className="h-5 w-24" />
+      </div>
       <div className="mt-6 flex max-w-160 flex-col gap-5 rounded-panel bg-surface p-4 shadow-card md:p-6">
         {Array.from({ length: fields }, (_, field) => (
           <div key={field}>

@@ -324,6 +324,15 @@ capture('campaign', 'publish-dialog', () => ({
   ready: publish,
   act: click(publish, dialog),
 }));
+capture('campaign', 'publish-unsaved', () => ({
+  path: manage(data.draft),
+  ready: publish,
+  act: async (page) => {
+    await page.getByLabel('Bitiş').fill('2027-02-15T23:59');
+    await publish(page).click();
+    return page.getByText('kaydedilmemiş değişiklikler var');
+  },
+}));
 capture('campaign', 'publish-refused', () => ({
   path: manage(data.emptyDraft),
   ready: publish,
@@ -565,7 +574,7 @@ capture('orders', 'past-end', () => ({
   path: '/admin/orders?page=999',
   ready: heading('Bu sayfada kayıt yok'),
 }));
-/** This stack needs 15 minutes for a real overdue payment, so the deadline of one is moved. */
+/** This stack needs 15 minutes for a real overdue payment, so the times of one are moved back. */
 capture('payments', 'overdue', () => ({
   path: `/admin/payments?orderId=${data.unknownOrder}`,
   ready: (page) => page.getByText('Gecikmiş', { exact: true }),
@@ -573,7 +582,11 @@ capture('payments', 'overdue', () => ({
     '/admin/payments',
     {},
     withFirstItem({
-      reconcileDeadlineAt: '2026-12-27T06:15:00Z',
+      createdAt: '2026-12-27T06:00:00Z',
+      authorizationStartedAt: '2026-12-27T06:00:01Z',
+      reconcileDeadlineAt: '2026-12-27T06:15:01Z',
+      nextReconcileAt: '2026-12-27T06:21:40Z',
+      updatedAt: '2026-12-27T06:16:40Z',
       reconcileAttempts: 7,
       lastReconcileError: 'PaymentProviderTimeout: no answer within 3 s',
     }),

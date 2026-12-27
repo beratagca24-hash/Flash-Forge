@@ -315,6 +315,8 @@ describe('stock adjustment', () => {
     // Only the same action can be repeated.
     expect(field('Adet')).toHaveAttribute('readonly');
     expect(field('Stok düş')).toBeDisabled();
+    expect(field('Stok ekle')).toBeEnabled();
+    expect(field('Stok ekle')).toBeChecked();
 
     backend.always(ADJUST, () => {
       const answer = adjusted(7);

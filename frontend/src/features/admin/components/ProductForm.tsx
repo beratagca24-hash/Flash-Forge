@@ -266,14 +266,15 @@ function PriceField({ hint = 'Örnek: 1.299,90', ...props }: TextProps) {
 }
 
 interface SubmitButtonProps {
+  variant?: 'primary' | 'secondary';
   isPending: boolean;
   label: string;
   pending: string;
 }
 
-export function SubmitButton({ isPending, label, pending }: SubmitButtonProps) {
+export function SubmitButton({ variant, isPending, label, pending }: SubmitButtonProps) {
   return (
-    <Button type="submit" aria-disabled={isPending} className="sm:self-start">
+    <Button type="submit" variant={variant} aria-disabled={isPending} className="sm:self-start">
       {isPending ? pending : label}
     </Button>
   );

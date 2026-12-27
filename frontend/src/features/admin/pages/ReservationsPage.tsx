@@ -1,3 +1,4 @@
+import { ButtonLink } from '../../../shared/components/Button';
 import { DateTime } from '../../../shared/components/DateTime';
 import { PageHeading } from '../../../shared/components/PageHeading';
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
@@ -16,6 +17,7 @@ const COLUMNS: Column<AdminReservation>[] = [
   {
     header: 'Durum',
     cell: ({ status }) => <StatusBadge look={RESERVATION_STATUSES[status]} />,
+    isStatus: true,
   },
   {
     header: 'Ürün',
@@ -62,6 +64,11 @@ export function ReservationsPage() {
         empty={{
           title: 'Henüz rezervasyon yok',
           text: 'Müşteriler bir kampanyadan ürün ayırınca burada listelenir.',
+          action: (
+            <ButtonLink to="/admin/campaigns" variant="secondary">
+              Kampanyalara git
+            </ButtonLink>
+          ),
         }}
         columns={COLUMNS}
         rowKey={({ reservationId }) => reservationId}

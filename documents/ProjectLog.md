@@ -1460,6 +1460,26 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-28 — FE-005: görsel QA bulgularının düzeltilmesi
+
+### Görevler
+- `FE-005` — Status: IN_PROGRESS → DONE
+  - Yapılan: QA'nın 26 bulgusunun (AD-01 – AD-26) hepsi ele alındı. AD-01: taslak formunda kaydedilmemiş değişiklik varken "Yayınla" artık çalışmaz, nedenini söyler; yayınlama penceresi başlangıç ve bitişi gösterir.
+  - Diğerleri: işlenmiş veya ölü olaylarda "Sonraki deneme" gösterilmez, tablo satırları sıklaştı, genel bakışta ilgi isteyen sayılar öne çıkıyor, yetkisiz kullanıcı hangi hesapla girdiğini görüyor ve değiştirebiliyor.
+  - Doğrulama: Paralel yürüyen FE-004 dosyaları karışmasın diye commit içeriği ayrı bir klasöre çıkarıldı ve orada koşuldu: `typecheck`, `lint` (0 uyarı), `npm test` (25 dosya, 509 test), `build` → çıkış kodu 0. Admin ekran görüntüleri 106/106 (318 PNG).
+  - Düzeltmelerden sonra ekranlar yeniden puanlanmadı; geçerli puan düzeltmelerden öncekidir (4,22–4,56, geçti). Yeni puanlama FE-006 ile birlikte yapılacak.
+
+### Kararlar
+- Playwright önizleme sunucusu `--bypass-lock` ile açılır: Vite proje başına tek önizlemeye izin verir, izole yığınlar ise ayrı port ve ayrı derleme klasörü kullanır.
+
+### Engeller ve riskler
+- Üretim derlemesinde bir JS parçası 500 kB sınırını aşıyor; Vite uyarı veriyor, derleme geçiyor.
+
+### Sonraki adımlar
+- FE-004, FE-006.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

@@ -45,7 +45,11 @@ export default defineConfig({
   ],
   webServer: {
     // The production build, served with the same /api proxy as in development.
-    command: `npm run build -- --outDir ${BUILD} && npm run preview -- --outDir ${BUILD} --port ${PORT} --strictPort`,
+    // Vite allows one preview process per project by default. Here each stack has its own port and build folder, and
+    // --strictPort still refuses a port in use.
+    command:
+      `npm run build -- --outDir ${BUILD} && ` +
+      `npm run preview -- --outDir ${BUILD} --port ${PORT} --strictPort --bypass-lock`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: false,
     timeout: 120_000,

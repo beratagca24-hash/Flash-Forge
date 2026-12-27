@@ -1,3 +1,4 @@
+import { ButtonLink } from '../../../shared/components/Button';
 import { DateTime } from '../../../shared/components/DateTime';
 import { PageHeading } from '../../../shared/components/PageHeading';
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
@@ -18,7 +19,11 @@ const COLUMNS: Column<AdminOrder>[] = [
       <span className="font-semibold whitespace-nowrap">{orderNumber}</span>
     ),
   },
-  { header: 'Durum', cell: ({ status }) => <StatusBadge look={ORDER_STATUSES[status]} /> },
+  {
+    header: 'Durum',
+    cell: ({ status }) => <StatusBadge look={ORDER_STATUSES[status]} />,
+    isStatus: true,
+  },
   {
     header: 'Müşteri',
     cell: ({ customerId }) => <ShortId id={customerId} />,
@@ -54,6 +59,11 @@ export function OrdersPage() {
         empty={{
           title: 'Henüz sipariş yok',
           text: 'Bir rezervasyon siparişe dönüşünce burada listelenir.',
+          action: (
+            <ButtonLink to="/admin/reservations" variant="secondary">
+              Rezervasyonlara git
+            </ButtonLink>
+          ),
         }}
         columns={COLUMNS}
         rowKey={({ orderId }) => orderId}
