@@ -103,9 +103,11 @@ jobs:
       - name: Install dependencies
         working-directory: frontend
         run: npm ci
+      # Without --with-deps: the runner image has Chrome and so its libraries, and the fonts that it would add
+      # took ten of the fifteen minutes when the Ubuntu mirror was slow.
       - name: Install Chromium
         working-directory: frontend
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --only-shell chromium
 
       # The passwords are generated for this run; masked in case something prints them.
       - name: Start the isolated stack
