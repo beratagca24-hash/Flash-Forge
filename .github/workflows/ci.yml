@@ -1,7 +1,8 @@
 # ENV-006: the test gate, on every push and pull request. The backend job runs the whole backend test suite
 # (unit tests with Surefire, integration tests with Failsafe against a real postgres:18.7 container started by
-# Testcontainers); the frontend job runs typecheck, lint, tests and the production build. It publishes nothing
-# and needs no secrets; image publishing stays in publish-package.yml.
+# Testcontainers); the frontend job runs typecheck, lint, tests and the production build; the e2e job runs the
+# browser tests (TEST-007) against the backend image and a real PostgreSQL. It publishes nothing and needs no
+# secrets; image publishing stays in publish-package.yml.
 name: ci
 
 on:
@@ -87,3 +88,40 @@ jobs:
         run: npm test
       - name: Production build
         run: npm run build
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Install Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      # The passwords are generated for this run; masked in case something prints them.
+      - name: Start the isolated stack
+        run: |
+          bash tests/e2e/stack.sh up
+          sed -n 's/^E2E_[A-Z]*_PASSWORD=/::add-mask::/p' tests/e2e/.env.e2e
+
+      - name: Browser tests
+        working-directory: frontend
+        run: npm run test:e2e
+
+      # Files of failed tests (screenshots, page contents) are not uploaded: they can hold what was typed.
+      - name: Backend log
+        if: failure()
+        run: docker logs --tail 400 flashforge-e2e-app-1
+
+      - name: Remove the stack
+        if: always()
+        run: bash tests/e2e/stack.sh down

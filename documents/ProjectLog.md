@@ -1568,6 +1568,29 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-28 — TEST-007: Playwright E2E ana akışları
+
+### Görevler
+- `TEST-007` — Status: TODO → IN_PROGRESS (yeni CI job'ının ilk koşusu bekleniyor)
+  - Yapılan: `frontend/e2e/tests` altında 21 senaryo; production derlemesi, gerçek backend ve gerçek PostgreSQL'e karşı koşar (`tests/e2e/stack.sh`, ayrı Compose projesi).
+  - Kapsam: girişten onaylanan siparişe satın alma; kaybolan yanıtta ve çift tıklamada tek kayıt; stok, limit, parola ve rol retleri; çıkış; satın almanın yönetim listelerinde bulunması; filtre ve sıralama; ürün, stok ve kampanya yönetimi; olay replay'i; reddedilen, sonucu belirsiz ve mutabakatla sonuçlanan ödeme.
+  - Doğrulama: `npm run test:e2e` art arda üç kez, FE-006'nın son haliyle: 21/21 (45, 39 ve 40 sn), çıkış kodu 0. Boş yığında da 21/21. `skip`, `only`, otomatik tekrar ve sabit bekleme yok. Yedi kasıtlı bozmanın yedisini de ilgili test yakaladı.
+  - CI: `ci.yml`'ye ayrı `e2e` job'ı; 15 dakika sınırı, `contents: read`, secret yok, action'lar commit SHA'sına sabit.
+
+### Kararlar
+- Her test kendi ürününü ve kampanyasını oluşturur; testler birbirine bağlı değildir ve paralel koşar. Ödeme testleri ayrı ve sıralıdır, çünkü simülatör ayarı bütün backend için tektir.
+- İki durumun endpoint'i yoktur (tutulan ödemenin sonucu, denemesi biten olay). Testler bunları izole veritabanında SQL ile hazırlar.
+- Başarısız testin dosyaları CI'da saklanmaz: Playwright, sayfadaki alanların değerlerini de yazar.
+
+### Engeller ve riskler
+- E2E'de olmayanlar: süresi geçen ödemenin iptali, rezervasyon süresinin dolması, telefon genişliği, Chromium dışındaki tarayıcılar. İlk ikisi backend integration testlerindedir.
+- FE-006 kaydındaki görüntü sayısına ek: 25 durumdan `reconcile: voided`, buton metni değiştiği için ilk koşuda alınamadı. Senaryo düzeltildi, görüntü sonra alındı.
+
+### Sonraki adımlar
+- CI sonucu, DOC-003, DOC-001.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

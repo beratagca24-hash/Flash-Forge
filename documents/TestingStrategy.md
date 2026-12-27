@@ -514,7 +514,8 @@ Geliştirme doğrudan `main` üzerinde yapılır (`ProjectRules.md` §8); branch
 - Her commit imzalıdır; force push yapılmaz.
 - CI (ENV-006) `main`'e yapılan her push'ta çalışır. Başarısız bir koşu yeni bir düzeltme commit'iyle giderilir.
 - **Uygulama (ENV-006, 24.12.2026):** `.github/workflows/ci.yml` her `push`, `pull_request` ve elle tetiklemede çalışır; tek job `./mvnw -B clean verify` koşturur (adım 2 ve 3: Surefire unit, Failsafe + Testcontainers `postgres:18.7` integration). Yetki `contents: read`, secret gerekmez; action'lar commit SHA'sına sabitlenmiştir. Toplamlar çalışma sayfasının özetine yazılır, Surefire/Failsafe raporları 14 gün artifact olarak saklanır. İmaj yayını ayrı workflow'dadır (`publish-package.yml`). Adım 1, 4–7 o tarihte yoktu.
-- **Güncelleme (ENV-006, 27.12.2026):** ayrı `frontend` job'ı Node 26 ile `npm ci`, `typecheck`, `lint`, `test` ve production `build` çalıştırır (adım 4, adım 5'in ve adım 1'in frontend kısmı). Backend lint/format, E2E (adım 6) ve güvenlik taraması (adım 7) henüz yoktur.
+- **Güncelleme (ENV-006, 27.12.2026):** ayrı `frontend` job'ı Node 26 ile `npm ci`, `typecheck`, `lint`, `test` ve production `build` çalıştırır (adım 4, adım 5'in ve adım 1'in frontend kısmı). Backend lint/format ve güvenlik taraması (adım 7) henüz yoktur.
+- **Güncelleme (TEST-007, 28.12.2026):** ayrı `e2e` job'ı backend imajını ve PostgreSQL'i izole bir Compose projesinde başlatır, `npm run test:e2e` ile 21 tarayıcı testini koşar (adım 6). Yerelde: `bash tests/e2e/stack.sh up`, `cd frontend && npx playwright install chromium && npm run test:e2e`, sonunda `bash tests/e2e/stack.sh down`.
 
 ## 10. Çıkış kriterleri
 

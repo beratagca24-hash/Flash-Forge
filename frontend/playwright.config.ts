@@ -19,6 +19,7 @@ if (existsSync(stackEnvironment)) {
 
 const PORT = Number(process.env.E2E_WEB_PORT ?? '4174');
 const BUILD = `dist/${STACK}`;
+const PAYMENT_TESTS = /payments\.spec\.ts$/;
 
 export default defineConfig({
   outputDir: `./test-results/${STACK}`,
@@ -39,7 +40,22 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'e2e', testDir: './e2e/tests', use: { browserName: 'chromium' } },
+    {
+      name: 'e2e',
+      testDir: './e2e/tests',
+      testIgnore: PAYMENT_TESTS,
+      use: { browserName: 'chromium' },
+      // Runs after the project, also when a test of it has failed, and with every `--project=e2e`.
+      teardown: 'e2e-payments',
+    },
+    // How payments are decided is one setting for the whole backend: one test at a time, and nothing beside it.
+    {
+      name: 'e2e-payments',
+      testDir: './e2e/tests',
+      testMatch: PAYMENT_TESTS,
+      workers: 1,
+      use: { browserName: 'chromium' },
+    },
     // One worker: each catalogue sets up the campaigns of the whole stack for itself.
     { name: 'visual', testDir: './e2e/visual', workers: 1, use: { browserName: 'chromium' } },
   ],

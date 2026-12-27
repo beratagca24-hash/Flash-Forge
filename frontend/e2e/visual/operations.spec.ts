@@ -254,7 +254,12 @@ capture('reconcile', 'still-unknown', () => ({
 }));
 
 /** A real outcome, with another payment for every width. */
-function captureOutcome(state: string, ordersOf: (all: OperationsData) => string[], done: string) {
+function captureOutcome(
+  state: string,
+  ordersOf: (all: OperationsData) => string[],
+  done: string,
+  action = 'Mutabakatı tetikle',
+) {
   capture('reconcile', state, () => {
     const orders = [...ordersOf(data)];
     return {
@@ -263,7 +268,7 @@ function captureOutcome(state: string, ordersOf: (all: OperationsData) => string
       act: async (page) => {
         await page.goto(paymentPath(orders.shift()));
         await openReconcile(page);
-        await inDialog(page, 'Mutabakatı tetikle').click();
+        await inDialog(page, action).click();
         return page.getByText(done);
       },
     };
@@ -271,4 +276,4 @@ function captureOutcome(state: string, ordersOf: (all: OperationsData) => string
 }
 captureOutcome('succeeded', ({ succeededOrders }) => succeededOrders, 'Ödeme başarılı.');
 captureOutcome('failed', ({ failedOrders }) => failedOrders, 'Ödeme başarısız.');
-captureOutcome('voided', ({ voidedOrders }) => voidedOrders, 'Ödeme iptal edildi.');
+captureOutcome('voided', ({ voidedOrders }) => voidedOrders, 'Ödeme iptal edildi.', 'İptal iste');
