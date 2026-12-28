@@ -1689,6 +1689,16 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-28 — Müşteri: "Siparişlerim" sayfası
+
+### Görevler
+- `FE-004` (ek) — Status: DONE (değişmedi)
+  - Yapılan: `/orders` sayfası müşterinin siparişlerini en yeniden eskiye, sayfa başına 10 kayıtla listeler; menüde ve alt bilgide "Siparişlerim" bağlantısı vardır. Yükleniyor, boş, hata, yoğunluk ve sayfa sonrası durumları vardır. Sipariş sayfasındaki "adresini kaydedin" notu kalktı.
+  - Doğrulama: frontend 669/669, E2E 22/22 (satın alma senaryosu siparişe listeden yeniden ulaşır), tip ve lint temiz.
+  - Sınır: Liste açık kalırken ödeme sonucunu kendiliğinden yenilemez; sayfaya dönünce veya sekme öne gelince yenilenir. Anlık durum sipariş sayfasındadır.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.
