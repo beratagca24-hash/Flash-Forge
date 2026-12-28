@@ -3,7 +3,8 @@ import { queryOptions, useQuery } from '@tanstack/react-query';
 import { apiRequest } from '../../../shared/api/client';
 import { ApiError, InvalidResponseError } from '../../../shared/api/errors';
 import { startNewSession } from '../../../shared/api/sessionEvents';
-import { clearUserData } from './userData';
+import { clearTabStorage } from '../../../shared/lib/userStorage';
+import { clearUserData, keepsActionsOf } from './userData';
 
 const ROLES = ['CUSTOMER', 'ADMIN'] as const;
 export type Role = (typeof ROLES)[number];
@@ -28,7 +29,10 @@ export const currentUserQuery = queryOptions({
     const previous = client.getQueryData<CurrentUser | null>(['auth', 'me']);
     if (previous !== undefined && (previous?.id !== user?.id || previous?.role !== user?.role)) {
       startNewSession();
-      clearUserData(client);
+      clearUserData(client, user);
+    } else {
+      // Also when the page was loaded for another user than the one who left something in this tab.
+      clearTabStorage(keepsActionsOf(user));
     }
     return user;
   },

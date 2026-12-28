@@ -28,14 +28,14 @@ export function useOfferActions({ id, effectiveStatus }: Campaign) {
 
   function actionFor(offer: CampaignOffer): ReactNode {
     if (user?.role === 'CUSTOMER') {
-      const actionName = `reservation:${user.id}:${id}:${offer.productId}`;
+      const action = { owner: user.id, name: `reservation:${id}:${offer.productId}` };
       // The outcome of an earlier request can still be asked for when the campaign is over.
-      return isActive || hasUnfinishedAction(actionName) ? (
+      return isActive || hasUnfinishedAction(action) ? (
         <ReserveForm
           key={user.id}
           campaignId={id}
           offer={offer}
-          actionName={actionName}
+          action={action}
           onUnavailable={(productName, message) => setRefusal({ productName, message })}
         />
       ) : undefined;

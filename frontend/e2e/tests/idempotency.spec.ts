@@ -1,3 +1,4 @@
+import { logInWithForm } from '../support/login';
 import { holdRequests, loseAnswers } from '../support/lostAnswers';
 import { ordersOf, reservationsOf, reserve, stockOf } from '../support/records';
 import { expect, test } from '../support/test';
@@ -52,6 +53,39 @@ test('when no answer arrives, trying again by hand still makes one reservation',
   expect(new Set(attempts.keys).size).toBe(1);
   expect(await reservationsOf(admin, id)).toHaveLength(1);
   expect(await stockOf(admin, id)).toEqual({ onHand: 10, reserved: 1, available: 9 });
+});
+
+test('a reservation without an answer is not made twice when the session ends before it is repeated', async ({
+  page,
+  admin,
+  createSale,
+}) => {
+  const { campaign, products } = await createSale({ stock: 10 });
+  const { id, name } = products[0]!;
+  // A session of its own, which this test can end.
+  await page.goto(campaign.path);
+  await page.getByRole('link', { name: `${name}: Giriş yap ve rezerve et` }).click();
+  await logInWithForm(page, 'CUSTOMER');
+  const attempts = await loseAnswers(page, '/reservations', 1, () =>
+    page.context().clearCookies({ name: 'SESSION' }),
+  );
+  await page.getByRole('textbox', { name: `${name}: Adet` }).fill('2');
+  await page.getByRole('button', { name: `${name}: Rezerve et` }).click();
+
+  // The repetition was refused with 401.
+  await expect(page.getByRole('heading', { level: 1, name: 'Giriş yap' })).toBeVisible();
+  expect(attempts.keys).toHaveLength(2);
+  expect(await reservationsOf(admin, id)).toHaveLength(1);
+  await logInWithForm(page, 'CUSTOMER');
+  await page.getByRole('button', { name: `${name}: Yeniden dene` }).click();
+  await expect(page.getByRole('heading', RESERVED)).toBeVisible();
+
+  expect(attempts.keys).toHaveLength(3);
+  expect(new Set(attempts.keys).size).toBe(1);
+  const reservations = await reservationsOf(admin, id);
+  expect(reservations).toHaveLength(1);
+  expect(page.url()).toContain(reservations[0]?.reservationId);
+  expect(await stockOf(admin, id)).toEqual({ onHand: 10, reserved: 2, available: 8 });
 });
 
 test('a lost answer to an order is asked for again and one order exists', async ({

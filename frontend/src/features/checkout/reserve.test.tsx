@@ -507,3 +507,114 @@ describe('refusals', () => {
     expect(keys()[3]).not.toBe(keys()[0]);
   });
 });
+
+describe('a reservation without an answer, when the session ends before it is repeated', () => {
+  const expired = () => problem(401, 'AUTHENTICATION_REQUIRED');
+
+  /** The first request is applied, but its answer is lost; the repetition finds the session ended. */
+  async function loseAnswerAndSession() {
+    backend.once(RESERVE, lost);
+    backend.once(RESERVE, expired);
+    const app = renderApp(PATH);
+    await button();
+    await typeQuantity('2');
+    backend.user = null;
+    await user.click(await button());
+    await pass(5 * SECOND);
+    await screen.findByLabelText('E-posta');
+    expect(keys()).toHaveLength(2);
+    return app;
+  }
+
+  async function logIn(account: typeof CUSTOMER) {
+    backend.account = account;
+    await user.type(await screen.findByLabelText('E-posta'), account.email);
+    await user.type(screen.getByLabelText('Parola'), PASSWORD);
+    await user.click(screen.getByRole('button', { name: 'Giriş yap' }));
+  }
+
+  it('is repeated with its key by the same customer after the next login', async () => {
+    const { address } = await loseAnswerAndSession();
+    await logIn(CUSTOMER);
+
+    await button('Yeniden dene');
+    expect(address()).toBe(PATH);
+    expect(offerAlert()).toHaveTextContent('2 adetlik önceki isteğinizin sonucu alınamadı');
+    backend.once(RESERVE, created);
+    await user.click(await button('Yeniden dene'));
+
+    await waitFor(() => expect(address()).toBe(RESERVED_PATH));
+    expect(keys()).toHaveLength(3);
+    expect(new Set(keys()).size).toBe(1);
+    expect(sessionStorage).toHaveLength(0);
+  });
+
+  it('is still known when the page was loaded again before the login', async () => {
+    const { unmount } = await loseAnswerAndSession();
+    unmount();
+    backend.user = CUSTOMER;
+    renderApp(PATH);
+
+    backend.once(RESERVE, created);
+    await user.click(await button('Yeniden dene'));
+    await waitFor(() => expect(keys()).toHaveLength(3));
+    expect(new Set(keys()).size).toBe(1);
+  });
+
+  it.each(['after the login page', 'after a new page load'])(
+    'is never continued by another customer, %s',
+    async (when) => {
+      const other = { ...CUSTOMER, id: 'c2', email: 'baska@example.test' };
+      const { unmount } = await loseAnswerAndSession();
+      expect(sessionStorage).toHaveLength(1);
+      if (when === 'after the login page') {
+        await logIn(other);
+      } else {
+        unmount();
+        backend.user = other;
+        renderApp(PATH);
+      }
+
+      await button();
+      expect(quantity()).toHaveValue('1');
+      expect(sessionStorage).toHaveLength(0);
+      backend.once(RESERVE, created);
+      await user.click(await button());
+      await waitFor(() => expect(keys()).toHaveLength(3));
+      expect(keys()[2]).not.toBe(keys()[0]);
+    },
+  );
+
+  it.each(['this tab', 'another tab'])('is forgotten by a logout in %s', async (where) => {
+    backend.always(RESERVE, lost);
+    renderApp(PATH);
+    await user.click(await button());
+    await pass(10 * SECOND);
+    await button('Yeniden dene');
+    expect(sessionStorage).toHaveLength(1);
+
+    if (where === 'this tab') {
+      await user.click(screen.getByRole('button', { name: 'Çıkış yap' }));
+    } else {
+      backend.user = null;
+      await act(async () => {
+        new BroadcastChannel('flashforge-session').postMessage('logout');
+        await vi.advanceTimersByTimeAsync(SECOND);
+      });
+    }
+
+    await screen.findByRole('link', { name: 'Giriş yap' });
+    expect(sessionStorage).toHaveLength(0);
+  });
+
+  it('leaves nothing behind when the first request was already refused', async () => {
+    backend.once(RESERVE, expired);
+    renderApp(PATH);
+    await button();
+    backend.user = null;
+    await user.click(await button());
+
+    await screen.findByLabelText('E-posta');
+    expect(sessionStorage).toHaveLength(0);
+  });
+});

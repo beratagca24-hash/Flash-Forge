@@ -37,7 +37,9 @@ interface IdempotentRequestOptions<TContent, TResult> {
 }
 
 interface Remember<TContent> {
-  /** Of the form, for this user: "<what>:<user>:<record>". */
+  /** The ID of the user who acts. Nobody else can continue the action. */
+  owner: string;
+  /** Of the form: "<what>:<record>". */
   name: string;
   /** Checks what was stored; undefined when it is not usable. */
   restore: (content: unknown) => TContent | undefined;
@@ -77,8 +79,8 @@ export function useIdempotentRequest<TContent, TResult>({
   }, []);
 
   function forgetAction() {
-    if (remember && readRecord(remember.name)?.key === action.current?.key) {
-      writeTabStorage(remember.name, undefined);
+    if (remember && readRecord(remember)?.key === action.current?.key) {
+      writeTabStorage(remember.owner, remember.name, undefined);
     }
     action.current = null;
   }
@@ -91,8 +93,9 @@ export function useIdempotentRequest<TContent, TResult>({
         setUnfinished(undefined);
         action.current = continueAction(action.current, request(content));
         if (remember) {
+          const { owner, name } = remember;
           const { key, startedAt } = action.current;
-          writeTabStorage(remember.name, JSON.stringify({ key, content, startedAt }));
+          writeTabStorage(owner, name, JSON.stringify({ owner, key, content, startedAt }));
         }
       },
       // Not request(content) again: by now the page may show another record.
@@ -187,15 +190,22 @@ interface StoredAction {
   startedAt: number;
 }
 
-function readRecord(name: string): StoredAction | undefined {
+type ActionName = Pick<Remember<unknown>, 'owner' | 'name'>;
+
+function readRecord({ owner, name }: ActionName): StoredAction | undefined {
   let stored: Partial<Record<string, unknown>> | null;
   try {
-    stored = JSON.parse(readTabStorage(name) ?? 'null') as typeof stored;
+    stored = JSON.parse(readTabStorage(owner, name) ?? 'null') as typeof stored;
   } catch {
     return undefined;
   }
   const { key, content, startedAt } = stored ?? {};
-  if (typeof key !== 'string' || !isUuid(key) || typeof startedAt !== 'number') {
+  if (
+    stored?.owner !== owner ||
+    typeof key !== 'string' ||
+    !isUuid(key) ||
+    typeof startedAt !== 'number'
+  ) {
     return undefined;
   }
   const age = Date.now() - startedAt;
@@ -203,15 +213,15 @@ function readRecord(name: string): StoredAction | undefined {
 }
 
 /** Whether an action of this name has no known outcome yet, in this tab. */
-export function hasUnfinishedAction(name: string): boolean {
+export function hasUnfinishedAction(name: ActionName): boolean {
   return readRecord(name) !== undefined;
 }
 
 function readUnfinished<TContent>(
-  { name, restore }: Remember<TContent>,
+  { owner, name, restore }: Remember<TContent>,
   request: (content: TContent) => PostRequest,
 ): { action: Action; content: TContent } | undefined {
-  const record = readRecord(name);
+  const record = readRecord({ owner, name });
   const content = record && restore(record.content);
   if (!record || content === undefined) {
     return undefined;

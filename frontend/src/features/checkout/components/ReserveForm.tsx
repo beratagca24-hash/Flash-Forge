@@ -16,14 +16,14 @@ import { RequestErrorCodes, RequestFeedback } from './RequestFeedback';
 interface ReserveFormProps {
   campaignId: string;
   offer: CampaignOffer;
-  /** Of the remembered action: see reservationActionName. */
-  actionName: string;
+  /** The remembered action of this customer for this offer. */
+  action: { owner: string; name: string };
   /** The offer is gone or the campaign is closed; this form may disappear with it. */
   onUnavailable: (productName: string, message: string) => void;
 }
 
 /** Reserves some of one product and leads to the reservation. */
-export function ReserveForm({ campaignId, offer, actionName, onUnavailable }: ReserveFormProps) {
+export function ReserveForm({ campaignId, offer, action, onUnavailable }: ReserveFormProps) {
   const { productId, name, maxQuantityPerCustomer } = offer;
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -40,7 +40,7 @@ export function ReserveForm({ campaignId, offer, actionName, onUnavailable }: Re
       body: { campaignId, items: [{ productId, quantity: count }] },
     }),
     remember: {
-      name: actionName,
+      ...action,
       restore: (count) => parseQuantity(String(count), quantityLimit(null)),
     },
     // The page of the reservation reads it again: a replayed answer can be out of date.

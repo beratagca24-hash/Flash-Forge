@@ -241,7 +241,7 @@ Arama, sıralama ve sayfa adreste tutulur (`/products?q=…&sort=unitPrice,desc&
 - **`401 AUTHENTICATION_REQUIRED`:** Kullanıcı `/login` sayfasına, dönüş adresiyle birlikte yönlendirilir.
 - **`403 CSRF_TOKEN_INVALID`:** CSRF token'ı bir kez yenilenir ve istek bir kez tekrarlanır. Tekrar başarısız olursa hata gösterilir.
 - **Dönüş adresi:** `returnTo` yalnızca uygulama içi bir path olabilir; diğer değerler yok sayılır ve role göre ana sayfaya gidilir (FE-007).
-- **Kullanıcı değişimi:** Giriş, çıkış veya oturum sonunda önbellekteki bütün sorgu verisi ve kullanıcı deposu (§5.2) silinir; Admin bileşenleri yeni kullanıcı için baştan kurulur. Mutation başarı işleyicileri yanıtı doğrudan önbelleğe yazmaz (FE-007, `userData.ts`).
+- **Kullanıcı değişimi:** Giriş, çıkış veya oturum sonunda önbellekteki bütün sorgu verisi ve kullanıcı deposu (§5.2) silinir. Tek istisna, sonucu bilinmeyen rezervasyonun anahtarıdır (§6.2). Admin bileşenleri yeni kullanıcı için baştan kurulur. Mutation başarı işleyicileri yanıtı doğrudan önbelleğe yazmaz (FE-007, `userData.ts`).
 - **Mevcut kullanıcı:** `GET /api/v1/auth/me` TanStack Query ile alınır. Rol bilgisi yalnızca menü ve route görünürlüğü için kullanılır.
 
 ### 6.2 Idempotency ve tekrar denemeler
@@ -257,14 +257,16 @@ Arama, sıralama ve sayfa adreste tutulur (`/products?q=…&sort=unitPrice,desc&
   - Yol ve gövde eylem başlarken saklanır; her tekrar bunları gönderir. Sayfa bu arada başka bir kaydı gösterse de anahtar ile gövde ayrışmaz.
   - Sonuç belirsizken (`isOutcomeUnknown`: ağ hatası, timeout, `5xx`) aynı içerik aynı anahtarla gider. Başka içerik, kesin ret (`4xx`) veya başarı sonrası yeni anahtar üretilir.
   - `401` ve `403` yalnızca o isteği reddeder: aynı eylemin önceki isteği yanıtsız kaldıysa sonuç hâlâ belirsizdir ve hook anahtarı korur.
-  - **Sınır (`401`):** Oturum bittiğinde uygulama kullanıcı verisini, saklanan anahtarla birlikte siler (§6.1). "Yanıt kayboldu, sonra `401`" durumunda yeniden giriş yapan kullanıcı yeni bir anahtarla başlar; ilk istek uygulandıysa ikinci bir rezervasyon oluşabilir. Etkisi müşteri limiti ve rezervasyon süresiyle sınırlıdır.
+  - **Oturum bitişi (`401`):** Rezervasyonun anahtarı sekmede kalır. Aynı müşteri yeniden giriş yapınca form "Yeniden dene" ile aynı anahtarı gönderir ve backend ilk rezervasyonu döndürür. Backend anahtarı oturuma değil kullanıcıya bağlar (ADR-007 §1), bu yüzden yeni oturumda da geçerlidir.
   - `Idempotent-Replayed: true` başarıdır (`data.isReplayed`).
   - Kullanıcı değişirse tekrar gönderilmez; yeni oturumda kullanıcının gönderdiği aynı içerik yeni bir eylemdir.
   - Sayfadan ayrılan kullanıcının geç gelen yanıtı işlenmez: onu başka sayfadan çekip götürmez.
   - `409 IDEMPOTENCY_KEY_REUSED` correlation ID ile konsola yazılır.
-- **Sayfadan ayrılıp dönme (rezervasyon):** Müşterinin rezervasyon listesi yoktur; yanıtı görülmeyen bir rezervasyon başka yoldan bulunamaz ve limitini tutar. Bu yüzden anahtar ve adet `sessionStorage`'da kullanıcı, kampanya ve ürün başına tutulur (`remember`); dönüşte form aynı eylemi "Yeniden dene" ile sürdürür.
+- **Sayfadan ayrılıp dönme (rezervasyon):** Müşterinin rezervasyon listesi yoktur; yanıtı görülmeyen bir rezervasyon başka yoldan bulunamaz ve limitini tutar. Bu yüzden anahtar ve adet `sessionStorage`'da kullanıcı, kampanya ve ürün başına tutulur (`remember`). Kullanıcı kimliği hem depo adında hem kaydın içindedir; ikisi de o anki kullanıcıyla eşleşmezse kayıt yok sayılır; dönüşte form aynı eylemi "Yeniden dene" ile sürdürür.
   - Sekmeye özeldir: iki sekmedeki iki tıklama iki ayrı eylemdir. Sayfa yenilenince kalır, sekme kapanınca gider.
-  - 30 dakika sonra geçersizdir (rezervasyonun en uzun süresi); başarı, kesin ret ve kullanıcı değişiminde silinir.
+  - 30 dakika sonra geçersizdir (rezervasyonun en uzun süresi).
+  - Silinir: başarıda, kesin rette, açık çıkışta (diğer sekmelerde de) ve başka bir kullanıcı girince. Kendiliğinden biten oturumda silinmez.
+  - **Bilinen sınır:** Yanıt kaybolduktan sonra sekme kapanır veya müşteri başka bir cihazdan devam ederse anahtar yoktur; yeni istek ikinci bir rezervasyon oluşturabilir. Etkisini müşteri limiti ve rezervasyon süresi sınırlar.
   - Sipariş için gerekmez: `GET /reservations/{id}` siparişin oluşup oluşmadığını söyler ve sunucu ikinci siparişi reddeder.
   - Saklanan eylem dönüşteki ilk gönderimle biter: kesin ret gelirse form normale döner ve sonraki gönderim yeni anahtar alır.
 - **Başarıdan sonra:** Rezervasyon formu, sonraki sayfa açılana kadar yeni gönderimi kabul etmez. Geri dönülünce form yenidir.

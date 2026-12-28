@@ -8,8 +8,9 @@ import {
   RequestTimeoutError,
 } from '../../../shared/api/errors';
 import { startNewSession } from '../../../shared/api/sessionEvents';
+import { clearTabStorage } from '../../../shared/lib/userStorage';
 import { type CurrentUser, currentUserQuery, parseCurrentUser } from './currentUser';
-import { announceSessionChange } from './sessionChannel';
+import { announceSessionChange, type SessionChange } from './sessionChannel';
 import { clearUserData } from './userData';
 
 /**
@@ -71,6 +72,12 @@ export async function requestLogout(): Promise<void> {
   refreshCsrfTokenInBackground();
 }
 
+/** Makes the application anonymous after the user asked for it: nothing of the user stays. */
+export function forgetLoggedOutUser(queryClient: QueryClient): void {
+  changeUser(queryClient, null, 'logout');
+  clearTabStorage();
+}
+
 /** Makes the application anonymous after the session ended on the server. */
 export function forgetUser(queryClient: QueryClient): void {
   // Already anonymous: nothing to clear, and refetching would only cause more 401 answers.
@@ -87,11 +94,15 @@ export function refreshCsrfTokenInBackground(): void {
   refreshCsrfToken().catch(() => undefined);
 }
 
-function changeUser(queryClient: QueryClient, user: CurrentUser | null): void {
+function changeUser(
+  queryClient: QueryClient,
+  user: CurrentUser | null,
+  change: SessionChange = 'changed',
+): void {
   startNewSession();
   // An answer about the previous session must not overwrite the new user.
   void queryClient.cancelQueries({ queryKey: currentUserQuery.queryKey });
   queryClient.setQueryData(currentUserQuery.queryKey, user);
-  clearUserData(queryClient);
-  announceSessionChange();
+  clearUserData(queryClient, user);
+  announceSessionChange(change);
 }

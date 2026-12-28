@@ -1,5 +1,7 @@
 const CHANNEL_NAME = 'flashforge-session';
-const MESSAGE = 'changed';
+
+/** A session that ended by itself is only a change: see keepsActionsOf. */
+export type SessionChange = 'changed' | 'logout';
 
 let channel: BroadcastChannel | undefined;
 
@@ -8,17 +10,17 @@ let channel: BroadcastChannel | undefined;
  * about the user; the others ask the backend. Does nothing where BroadcastChannel is missing: other
  * tabs then notice the change when they become visible again.
  */
-export function announceSessionChange(): void {
-  channel?.postMessage(MESSAGE);
+export function announceSessionChange(change: SessionChange = 'changed'): void {
+  channel?.postMessage(change);
 }
 
 /** Opens the channel and returns the function that closes it. */
-export function openSessionChannel(onChange: () => void): () => void {
+export function openSessionChannel(onChange: (change: SessionChange) => void): () => void {
   if (typeof BroadcastChannel === 'undefined') {
     return () => undefined;
   }
   const opened = new BroadcastChannel(CHANNEL_NAME);
-  opened.onmessage = onChange;
+  opened.onmessage = ({ data }) => onChange(data === 'logout' ? 'logout' : 'changed');
   channel = opened;
   return () => {
     opened.close();

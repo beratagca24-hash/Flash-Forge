@@ -27,16 +27,30 @@ describe('user storage', () => {
   });
 
   it('keeps a value for this tab until it is removed or the data of the user is cleared', () => {
-    writeTabStorage('a', '1');
-    writeTabStorage('b', '2');
+    writeTabStorage('u1', 'a', '1');
+    writeTabStorage('u1', 'b', '2');
     expect(localStorage).toHaveLength(0);
 
-    writeTabStorage('a', undefined);
-    expect(readTabStorage('a')).toBeUndefined();
-    expect(readTabStorage('b')).toBe('2');
+    writeTabStorage('u1', 'a', undefined);
+    expect(readTabStorage('u1', 'a')).toBeUndefined();
+    expect(readTabStorage('u1', 'b')).toBe('2');
 
     clearUserStorage();
-    expect(readTabStorage('b')).toBeUndefined();
+    expect(readTabStorage('u1', 'b')).toBeUndefined();
+  });
+
+  it('gives a value of this tab to its owner only, and can keep it when the rest is cleared', () => {
+    writeUserStorage('recent', 'a');
+    writeTabStorage('u1', 'a:b', '1');
+    writeTabStorage('u2', 'a:b', '2');
+    expect(readTabStorage('u1', 'a:b')).toBe('1');
+    expect(readTabStorage('u3', 'a:b')).toBeUndefined();
+
+    clearUserStorage((owner) => owner === 'u1');
+
+    expect(readUserStorage('recent')).toBeUndefined();
+    expect(readTabStorage('u1', 'a:b')).toBe('1');
+    expect(readTabStorage('u2', 'a:b')).toBeUndefined();
   });
 
   it('works without the storage of the browser', () => {
@@ -48,7 +62,7 @@ describe('user storage', () => {
 
     expect(() => writeUserStorage('recent', 'a')).not.toThrow();
     expect(readUserStorage('recent')).toBeUndefined();
-    expect(() => writeTabStorage('recent', 'a')).not.toThrow();
-    expect(readTabStorage('recent')).toBeUndefined();
+    expect(() => writeTabStorage('u1', 'recent', 'a')).not.toThrow();
+    expect(readTabStorage('u1', 'recent')).toBeUndefined();
   });
 });

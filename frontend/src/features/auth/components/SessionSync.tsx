@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
 import { onSessionEnded } from '../../../shared/api/sessionEvents';
+import { clearTabStorage } from '../../../shared/lib/userStorage';
 import { forgetUser, recheckCurrentUser, refreshCsrfTokenInBackground } from '../api/session';
 import { openSessionChannel } from '../api/sessionChannel';
 
@@ -20,7 +21,13 @@ export function SessionSync() {
 
   useEffect(
     // Only asks the backend and announces nothing itself, so tabs cannot trigger each other.
-    () => openSessionChannel(() => void recheckCurrentUser(queryClient)),
+    () =>
+      openSessionChannel((change) => {
+        if (change === 'logout') {
+          clearTabStorage();
+        }
+        void recheckCurrentUser(queryClient);
+      }),
     [queryClient],
   );
 

@@ -1639,6 +1639,20 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-28 — Çift rezervasyon düzeltmesi
+
+### Görevler
+- `FE-004` (düzeltme) — Status: DONE (değişmedi)
+  - Sorun: Rezervasyon yanıtı kaybolur ve tekrar gönderilmeden oturum biterse, `401` işleyicisi saklanan anahtarı da siliyordu. Yeniden giriş yapan müşteri yeni bir anahtarla ikinci bir rezervasyon oluşturabiliyordu.
+  - Yapılan: Kendiliğinden biten oturumda anahtar sekmede kalır; aynı müşteri girince aynı anahtar gönderilir. Açık çıkışta (bütün sekmelerde) ve başka bir kullanıcı girince silinir. Kayıt kullanıcı kimliğine bağlıdır: kimlik eşleşmezse kullanılmaz.
+  - Backend değişmedi: anahtar zaten kullanıcıya bağlı ve en az 24 saat saklanıyor (ADR-007). ADR değişikliği yoktur.
+  - Doğrulama: frontend 663/663, E2E 22/22 (yeni senaryo: yanıt kaybolur, oturum düşer, yeniden giriş; 3 istek, tek anahtar, tek rezervasyon), tip ve lint temiz. Yeni testlerin dördü, düzeltme geri alınınca düştü; "herkesin anahtarı kalsın" bozması da iki testte yakalandı.
+
+### Engeller ve riskler
+- Sekme kapanırsa veya müşteri başka bir cihazdan devam ederse anahtar yoktur ve ikinci bir rezervasyon hâlâ mümkündür. Bilinçli olarak bu turun dışında bırakıldı (`FrontendArchitecture.md` §6.2).
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

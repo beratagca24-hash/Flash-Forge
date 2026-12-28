@@ -7,7 +7,7 @@ import { Button, ButtonLink } from '../../../shared/components/Button';
 import { ErrorText } from '../../../shared/components/ErrorText';
 import { AlertIcon } from '../../../shared/components/icons';
 import { useCurrentUser } from '../api/currentUser';
-import { forgetUser, requestLogout } from '../api/session';
+import { forgetLoggedOutUser, requestLogout } from '../api/session';
 import { loginPath } from '../returnAddress';
 
 /** The user's name with a logout button, or a login link. */
@@ -66,7 +66,7 @@ function LoggedIn({ displayName }: { displayName: string }) {
       // Leave first: on a protected page the anonymous user would be redirected to the login page.
       await navigate('/', { flushSync: true });
     } finally {
-      forgetUser(queryClient);
+      forgetLoggedOutUser(queryClient);
     }
   }
 

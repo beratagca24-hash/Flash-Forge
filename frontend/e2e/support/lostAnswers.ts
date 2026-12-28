@@ -10,9 +10,14 @@ export interface Attempts {
 
 /**
  * Lets every POST to an API path reach the backend, and then loses the answers of the first ones on the way back, as
- * a broken connection does.
+ * a broken connection does. afterLoss is what happens before the browser notices.
  */
-export async function loseAnswers(page: Page, path: string, count: number): Promise<Attempts> {
+export async function loseAnswers(
+  page: Page,
+  path: string,
+  count: number,
+  afterLoss?: () => Promise<void>,
+): Promise<Attempts> {
   const attempts: Attempts = { keys: [], replayed: [] };
   await page.route(`**/api/v1${path}`, async (route) => {
     const request = route.request();
@@ -22,6 +27,7 @@ export async function loseAnswers(page: Page, path: string, count: number): Prom
     const number = attempts.keys.push(request.headers()['idempotency-key']);
     const response = await route.fetch();
     if (number <= count) {
+      await afterLoss?.();
       return route.abort('connectionreset');
     }
     attempts.replayed.push(response.headers()['idempotent-replayed'] === 'true');

@@ -391,7 +391,7 @@ describe('other tabs', () => {
     await waitFor(() => expect(heardByOtherTab).toEqual(['changed']));
 
     await userEvent.click(await screen.findByRole('button', { name: 'Çıkış yap' }));
-    await waitFor(() => expect(heardByOtherTab).toEqual(['changed', 'changed']));
+    await waitFor(() => expect(heardByOtherTab).toEqual(['changed', 'logout']));
   });
 
   it('hear about a session that ended', async () => {

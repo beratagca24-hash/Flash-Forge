@@ -41,7 +41,7 @@ afterEach(() => {
   onSuccess.mockReset();
 });
 
-function renderRequest(remembered = false) {
+function renderRequest(remembered = false, owner = 'u1') {
   const queryClient = createQueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -52,7 +52,7 @@ function renderRequest(remembered = false) {
         request: (body) => ({ path: '/reservations', body }),
         onSuccess,
         ...(remembered && {
-          remember: { name: 'test', restore: (content: unknown) => content as Content },
+          remember: { owner, name: 'test', restore: (content: unknown) => content as Content },
         }),
       }),
     { wrapper },
@@ -416,11 +416,24 @@ describe('a remembered action', () => {
     expect(renderRequest(true).current.restored).toBeUndefined();
   });
 
-  it.each(['no JSON', 'null', '{"key":"x","content":{"quantity":2},"startedAt":0}'])(
+  it.each(['no JSON', 'null', '{"owner":"u1","key":"x","content":{"quantity":2},"startedAt":0}'])(
     'ignores the unusable record %s',
     (record) => {
-      sessionStorage.setItem('flashforge:user:test', record);
+      sessionStorage.setItem('flashforge:user:u1:test', record);
       expect(renderRequest(true).current.restored).toBeUndefined();
     },
   );
+
+  it('is continued by its owner only, wherever the record is found', async () => {
+    backend.always(ROUTE, lost);
+    const request = renderRequest(true);
+    act(() => request.current.submit({ quantity: 2 }));
+    await settle();
+    const record = sessionStorage.getItem('flashforge:user:u1:test') ?? '';
+    sessionStorage.setItem('flashforge:user:u2:test', record);
+
+    expect(renderRequest(true, 'u2').current.restored).toBeUndefined();
+    expect(renderRequest(true, 'u3').current.restored).toBeUndefined();
+    expect(renderRequest(true).current.restored).toEqual({ quantity: 2 });
+  });
 });
