@@ -769,6 +769,7 @@ Simülatör çağrısı gibi ağ işlemleri hiçbir zaman açık bir transaction
 | Simülatör | 2 | 2 sn | — | 2 sn |
 
 - Her havuzda `idle_in_transaction_session_timeout` 30 sn'dir.
+- **Cevap vermeyen veritabanı:** Sunucudaki sınırlar donmuş bir veritabanında işlemez. Bu yüzden ağ beklemesi de sınırlıdır: `socketTimeout` HTTP 7 sn, worker 20 sn, simülatör 5 sn; `connectTimeout` 3 / 5 / 2 sn (ADR-011 Ek 28.12.2026).
 - **Havuz ve atomiklik:** Bir transaction'daki tüm JDBC ve JPA işlemleri aynı havuzun aynı bağlantısını kullanır. Worker transaction'ları worker havuzunda, repository'ler değiştirilmeden çalışır (D-11).
 - **Retry'a uygun hatalar:** `40P01`, `40001`, `55P03`. Transaction'ın tamamı en fazla 3 kez denenir; bekleme 50 ms × 2^n'dir ve full jitter uygulanır. Retry, transaction sınırının **dışında** yapılır.
 - **Retry yapılmayan hatalar:** Havuz zaman aşımı ve `57014`.

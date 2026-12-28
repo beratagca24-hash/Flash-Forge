@@ -7,6 +7,7 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Properties;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -64,6 +65,28 @@ class ConnectionPoolsIT extends PostgresIntegrationTest {
                 Map.entry("lock_timeout", "0"), Map.entry("statement_timeout", "2s"),
                 Map.entry("idle_in_transaction_session_timeout", "30s"),
                 Map.entry("search_path", "payment_simulator"));
+    }
+
+    /**
+     * A database that answers nothing must not hold a connection for longer (ADR-011, 28.12.2026 addendum). The
+     * driver ignores a misspelled property, so the limit is read from an open connection. It is longer than the
+     * statement_timeout above: a slow statement is still ended by the server, with a known outcome.
+     */
+    @Test
+    void everyPoolLimitsTheWaitForADatabaseThatDoesNotAnswer() throws Exception {
+        assertNetworkLimits(httpPool, "3", 7);
+        assertThat(httpPool.getValidationTimeout()).isEqualTo(1_000);
+        assertNetworkLimits(workerPool, "5", 20);
+        assertNetworkLimits(simulatorPool, "2", 5);
+    }
+
+    private static void assertNetworkLimits(HikariDataSource pool, String connectTimeout, int socketTimeout)
+            throws Exception {
+        Properties properties = pool.getDataSourceProperties();
+        assertThat(String.valueOf(properties.get("connectTimeout"))).isEqualTo(connectTimeout);
+        try (Connection connection = pool.getConnection()) {
+            assertThat(connection.getNetworkTimeout()).as(pool.getPoolName()).isEqualTo(socketTimeout * 1_000);
+        }
     }
 
     @Test

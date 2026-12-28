@@ -119,3 +119,20 @@ Aşağıdaki değerler başlangıç önerisidir; yük testinden sonra yeniden de
 - **Karar:** SQLSTATE sınıfı `08` (`connection_exception`) ile `57P01` (`admin_shutdown`), `57P02` (`crash_shutdown`) ve `57P03` (`cannot_connect_now`) `503 SERVICE_BUSY` + `Retry-After: 1` döner (`DatabaseFailures.isConnectionLost`). Transaction içinde kopan bağlantıda Spring asıl hatayı yalnızca loglar ve rollback hatasını fırlatır: Hikari bozuk bağlantıyı havuzdan atmıştır, rollback SQLSTATE'siz `SQLException: Connection is closed` ile düşer. Bu hata da kopan bağlantı sayılır (PostgreSQL oturum bitince açık transaction'ı zaten geri alır). Worker gözlemlerinde sonuç `busy` olarak etiketlenir.
 - **Sunucuda tekrar denenmez:** Bağlantı `COMMIT` sırasında koparsa transaction'ın commit edilip edilmediği bilinemez. Tekrar denemeyi yalnızca istemci yapar: idempotency anahtarlı komutlarda (`POST /reservations`, `POST /orders`, stok düzeltmesi) aynı anahtar ya yeni işlem ya da saklanan yanıtın replay'ini üretir, ikinci etki oluşmaz. Anahtarsız Admin yazmalarında istemci tekrar denemeden önce durumu okumalıdır.
 - **Onay:** proje sahibi, 26.12.2026.
+
+## Ek (28.12.2026) — Cevap vermeyen veritabanı
+
+- **Bağlam:** §4'teki `lock_timeout` ve `statement_timeout` sunucuda çalışır. Veritabanı bağlantıları kapatmadan donarsa (asılı kalan host, sessizce kopan ağ yolu) bu sınırlar işlemez ve sürücü süresiz bekler. Yaklaşık 20 sn'lik donmada yoldaki 72 isteğin 72'si 15 sn'den uzun, en çok 26,9 sn bekledi.
+- **Karar:** Her havuz ağ beklemesini de sınırlar (pgjdbc `connectTimeout`, `socketTimeout`; `data-source-properties`):
+
+| Havuz | `connectTimeout` | `socketTimeout` | Bağlantı doğrulama (`validation-timeout`) |
+|---|---|---|---|
+| HTTP | 3 sn | 7 sn | 1 sn |
+| Worker | 5 sn | 20 sn | değişmez (Hikari varsayılanı) |
+| Simülatör | 2 sn | 5 sn | değişmez (Hikari varsayılanı) |
+
+- **Kural:** `socketTimeout`, havuzun `statement_timeout` değerinden büyük kalır. Böylece yavaş bir ifadeyi yine sunucu, sonucu bilinen `57014` ile bitirir; soket sınırı yalnızca hiç cevap gelmediğinde devreye girer.
+- **Sonuç:** Yoldaki istek en geç yaklaşık 13 sn'de sonuçlanır (7 sn soket + oturum için yeni bağlantı denemeleri); sonradan gelenler yaklaşık 3 sn'de `503` alır. Soket sınırı bağlantıyı kapatır; hata yukarıdaki "kopan bağlantı" kuralına girer: `503 SERVICE_BUSY`, sunucuda tekrar yok.
+- **Riskler:** Sınır `COMMIT` sırasında dolarsa sonuç bilinmez; çözüm 26.12.2026 ekindekiyle aynıdır (aynı anahtarla tekrar). Ölçümde 24 istekten 2'si `503` yerine yarım yanıt aldı; istemci bunu ağ hatası sayar ve aynı anahtarla tekrarlar. Flyway HTTP havuzunu kullandığı için bir migration'ın `COMMIT`'i de 7 sn ile sınırlıdır.
+- **Doğrulama:** `chaos/DatabaseFreezeIT` (X-08, X-09), `ConnectionPoolsIT`.
+- **Onay:** proje sahibi, 28.12.2026.

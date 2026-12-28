@@ -42,17 +42,26 @@ flashforge:
   # Connection pools (ADR-011 §4, Architecture.md §9.4); connection details come from spring.datasource.
   # connection-timeout is in milliseconds (Hikari binds a plain long). connection-init-sql sets the
   # session timeouts once per new connection. Core tables live in the "flashforge" schema.
+  # connectTimeout and socketTimeout (pgjdbc, seconds) end the wait for a database that answers nothing at all,
+  # when the server's own timeouts cannot. socketTimeout must stay above the pool's statement_timeout.
   datasource:
     http:
       pool-name: flashforge-http
       maximum-pool-size: 20
       connection-timeout: 3000
+      validation-timeout: 1000
+      data-source-properties:
+        connectTimeout: 3
+        socketTimeout: 7
       schema: flashforge
       connection-init-sql: "SET lock_timeout = '2s'; SET statement_timeout = '5s'; SET idle_in_transaction_session_timeout = '30s'"
     worker:
       pool-name: flashforge-worker
       maximum-pool-size: 4
       connection-timeout: 5000
+      data-source-properties:
+        connectTimeout: 5
+        socketTimeout: 20
       schema: flashforge
       # statement_timeout comes from flashforge.worker.statement-timeout, which the lease rule also reads (ADR-010 §3).
       connection-init-sql: "SET lock_timeout = '5s'; SET statement_timeout = '${flashforge.worker.statement-timeout}'; SET idle_in_transaction_session_timeout = '30s'"
@@ -60,6 +69,9 @@ flashforge:
       pool-name: flashforge-simulator
       maximum-pool-size: 2
       connection-timeout: 2000
+      data-source-properties:
+        connectTimeout: 2
+        socketTimeout: 5
       schema: payment_simulator
       connection-init-sql: "SET statement_timeout = '2s'; SET idle_in_transaction_session_timeout = '30s'"
   campaign:
@@ -87,7 +99,8 @@ flashforge:
   # Lease of the workers that own a record across an external call (ADR-010 §2, §3). The application does not
   # start unless lease >= external call timeout + statement-timeout + 5s for every such caller.
   # statement-timeout is also the worker pool's statement_timeout (see datasource.worker), so use a form both
-  # Spring and PostgreSQL read, e.g. 15s.
+  # Spring and PostgreSQL read, e.g. 15s. Keep it below the socketTimeout of that pool (ADR-011, 28.12.2026
+  # addendum): the application does not check this.
   worker:
     lease: 30s
     statement-timeout: 15s

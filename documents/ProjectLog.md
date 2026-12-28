@@ -1738,6 +1738,25 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-28 — Cevap vermeyen veritabanında bekleme sınırı
+
+### Görevler
+- `BE-006`, `TEST-009` (ek) — Status: DONE (değişmedi)
+  - Bulgu: Veritabanı bağlantıları kapatmadan donarsa istekler süresiz bekliyordu. Yaklaşık 20 sn'lik donmada yoldaki 72 isteğin 72'si 15 sn'den uzun, en çok 26,9 sn bekledi. Sunucudaki zaman aşımları bu durumda çalışmaz; sürücünün ağ beklemesi sınırsızdı.
+  - Yapılan: Üç havuza `connectTimeout` ve `socketTimeout` eklendi (HTTP 3/7 sn, worker 5/20 sn, simülatör 2/5 sn); HTTP havuzunda bağlantı doğrulama 1 sn ile sınırlandı.
+  - Ölçüm: 7 sn ayarıyla yoldaki 24 isteğin 22'si `503` aldı, en uzun bekleme 13,1 sn. Donmayla yapılan 10 turda kayıp veya çift rezervasyon yok.
+  - Test: `chaos/DatabaseFreezeIT` (X-08, X-09) kendi veritabanı container'ını dondurur; container test bitince, hata olunca veya en geç 60 sn sonra yeniden çalışır. Hedefli koşuda X-08 art arda 10 kez geçti. `socketTimeout` kaldırılınca iki test de düştü.
+  - Doğrulama: tam `verify` 334 unit ve 2.161 integration, 0 hata, 0 atlanan (29.12.2026 00:06). Yardımcı sınıf sonra düzeltildiği için donma ve havuz testleri son hâliyle ayrıca koşuldu (7 test), kesinti testleri de tekrarlandı; 0 hata. Bağımsız inceleme yüksek veya orta bulgu vermedi; iki düşük bulgu düzeltildi (güvenlik zamanlayıcısı ancak container çalışınca kapanır, worker zaman aşımının sınırı `application.yaml`'da yazar).
+
+### Kararlar
+- ADR-011'e "Cevap vermeyen veritabanı" eki yazıldı. Onay: proje sahibi, 28.12.2026.
+- **Dal:** Proje sahibi 28.12.2026'da bundan sonra yalnızca `main` üzerinde çalışılmasını istedi. `fix/mvp-polish`, `main`'e fast-forward edildi (`a97f788`) ve yerelde ve GitHub'da silindi. Aynı gün verilen `ProjectRules.md` §8 istisnası böylece bitti.
+
+### Engeller ve riskler
+- Ölçümde yoldaki 24 istekten 2'si `503` yerine yarım yanıt aldı. İstemci bunu ağ hatası sayar ve aynı anahtarla tekrarlar.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.
