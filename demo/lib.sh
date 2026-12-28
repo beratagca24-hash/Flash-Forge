@@ -10,8 +10,8 @@ DEMO_DIR="$(absolute "$(dirname "${BASH_SOURCE[0]}")")"
 REPO_DIR="$(absolute "$DEMO_DIR/..")"
 ENV_FILE="$DEMO_DIR/.env.demo"
 PORT="${DEMO_PORT:-18083}"
-# shellcheck disable=SC2034 # used by demo.sh and prepare.sh
 UI_PORT="${DEMO_UI_PORT:-4183}"
+UI_URL="http://localhost:$UI_PORT"
 API="http://127.0.0.1:$PORT/api/v1"
 COMPOSE=(docker compose -p flashforge-demo -f "$REPO_DIR/tests/e2e/compose.e2e.yaml" -f "$DEMO_DIR/compose.demo.yaml")
 
@@ -35,7 +35,12 @@ load_env() {
   # shellcheck source=/dev/null
   source "$ENV_FILE"
   set +a
-  export E2E_APP_PORT="$PORT"
+  export E2E_APP_PORT="$PORT" DEMO_UI_PORT="$UI_PORT"
+}
+
+credentials() {
+  say "Müşteri: $CUSTOMER_EMAIL  $E2E_CUSTOMER_PASSWORD"
+  say "Admin:   $ADMIN_EMAIL  $E2E_ADMIN_PASSWORD"
 }
 
 psql_demo() { "${COMPOSE[@]}" exec -T postgres psql -X -q -At -v ON_ERROR_STOP=1 -U flashforge -d flashforge "$@"; }

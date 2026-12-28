@@ -1,4 +1,2 @@
-# Production build of the frontend that "demo.sh ui" serves, and the lock of a running command. The passwords
-# (.env.demo) are ignored by the root file.
-.ui/
+# The lock of a running command. The passwords (.env.demo) are ignored by the root file.
 .lock/

@@ -1,6 +1,6 @@
 # Local development environment (ENV-002).
 # Start: docker compose up -d --wait   (values come from .env; copy .env.example first)
-# Backend container: --profile app. Prometheus, Grafana and Tempo: --profile observability (OPS-003, OPS-004).
+# Backend and web interface as containers: --profile app. Prometheus, Grafana and Tempo: --profile observability (OPS-003, OPS-004).
 name: flashforge
 
 services:
@@ -27,8 +27,8 @@ services:
       retries: 10
       start_period: 10s
 
-  # Optional: the backend as a container. Only starts with `--profile app`, so the default
-  # `docker compose up` still starts just the database for local development.
+  # Optional: the backend and the web interface as containers. They only start with `--profile app`, so the
+  # default `docker compose up` still starts just the database for local development.
   app:
     profiles: ["app"]
     build: .
@@ -42,6 +42,10 @@ services:
       FLASHFORGE_DB_NAME: ${FLASHFORGE_DB_NAME:-flashforge}
       FLASHFORGE_DB_USERNAME: ${FLASHFORGE_DB_USERNAME:-flashforge}
       FLASHFORGE_DB_PASSWORD: ${FLASHFORGE_DB_PASSWORD:?FLASHFORGE_DB_PASSWORD must be set in .env}
+      # Empty by default. "demo" creates the two demo accounts and then needs both passwords.
+      SPRING_PROFILES_ACTIVE: ${FLASHFORGE_APP_PROFILES:-}
+      FLASHFORGE_DEMO_CUSTOMER_PASSWORD: ${FLASHFORGE_DEMO_CUSTOMER_PASSWORD:-}
+      FLASHFORGE_DEMO_ADMIN_PASSWORD: ${FLASHFORGE_DEMO_ADMIN_PASSWORD:-}
       # Prometheus scrape listener (OPS-003, ADR-013): reachable on the Compose network only, never published.
       FLASHFORGE_METRICS_SCRAPE_ADDRESS: 0.0.0.0
       # Traces to Tempo of the "observability" profile (OPS-004). Without that profile the export fails in the
@@ -53,6 +57,23 @@ services:
       - "8080:8080"
     expose:
       - "8081"
+    healthcheck:
+      # The runtime image has no curl or wget; bash can open a TCP connection on its own.
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 5s
+      timeout: 5s
+      retries: 36
+      start_period: 10s
+
+  web:
+    profiles: ["app"]
+    build: ./frontend
+    image: flashforge-web:local
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8088:8080"
 
   # Observability (OPS-003, OPS-004): only with `--profile observability`, usually together with `--profile app`.
   # Every port is bound to 127.0.0.1. Grafana's admin user comes from .env; anonymous access is off.

@@ -18,10 +18,52 @@
 
 **Aynı anda yüzlerce istek gelse bile eldeki stoktan fazlasını ayırmayan, PostgreSQL tabanlı bir flaş satış stok motoru.**
 
-<!-- Banner eklemek için aşağıdaki satırı yorumdan çıkarıp [Banner Görsel URL] alanını doldurun. -->
-<!-- <img src="[Banner Görsel URL]" alt="FlashForge banner" width="800"/> -->
+<img src="documents/images/kampanya.png" alt="Kampanya sayfası: geri sayım ve indirimli ürünler" width="800"/>
 
 </div>
+
+---
+
+## ⚡ Tek komutla deneyin
+
+Docker ve `bash` (Windows'ta Git Bash) yeterlidir; Java ve Node.js gerekmez.
+
+```bash
+git clone https://github.com/beratagca24-hash/Flash-Forge.git
+cd Flash-Forge
+bash demo/demo.sh start       # ilk seferde imajlar derlenir; birkaç dakika sürer
+```
+
+Komut; veritabanını, backend'i ve arayüzü ayrı bir yığında açar, örnek ürünlerle bir kampanya hazırlar, adresi (http://localhost:4183) ve o kuruluma özel parolaları yazar. Kapatmak için: `bash demo/demo.sh down`.
+
+## 📊 Ölçülen sonuçlar
+
+| Senaryo | Sonuç |
+|---|---|
+| 2.000 müşteri aynı anda, 500 adet stok | Tam 500 rezervasyon, 1.500 "stok yetersiz"; fazla satış yok |
+| 50 alışveriş/sn, 5 dakika | 13.235 rezervasyon, p95 48 ms |
+| Veritabanı kesintisi | `503` + `Retry-After`; aynı anahtarla tekrar tek rezervasyon üretir |
+
+Tek bir dizüstü bilgisayarda ölçüldü; üretim kapasitesi olarak okunmamalıdır. Ayrıntılar: [TestReport.md](documents/TestReport.md).
+
+## 🖼️ Ekranlar
+
+| Rezervasyon | Sipariş |
+|---|---|
+| ![Rezervasyon: kalan süre ve onay](documents/images/rezervasyon.png) | ![Onaylanan sipariş](documents/images/siparis.png) |
+| **Yönetim: genel bakış** | **Yönetim: stok** |
+| ![Yönetim genel bakış](documents/images/yonetim-genel-bakis.png) | ![Yönetim stok listesi](documents/images/yonetim-stok.png) |
+
+## 🧭 Mimari
+
+```mermaid
+flowchart LR
+    B[Tarayıcı] --> W[nginx: React arayüzü]
+    W -->|/api, aynı origin| API[Spring Boot]
+    API --> DB[(PostgreSQL)]
+    WK[Worker'lar: outbox, süre dolumu, mutabakat] --> DB
+    WK --> SIM[Ödeme simülatörü]
+```
 
 ---
 
@@ -179,7 +221,8 @@ Flash-Forge/
 │   ├── e2e/                                  # Playwright: tarayıcı testleri ve ekran görüntüsü kataloğu
 │   ├── package.json, package-lock.json       # Sabitlenmiş bağımlılıklar ve script'ler
 │   ├── eslint.config.js, tsconfig*.json      # Lint ve strict TypeScript ayarları
-│   └── vite.config.ts                        # Build, test ve /api proxy ayarları
+│   ├── vite.config.ts                        # Build, test ve /api proxy ayarları
+│   └── Dockerfile, nginx.conf                # Arayüz imajı: derlenmiş dosyalar ve /api yönlendirmesi
 ├── documents/                                # Proje dokümantasyonu (Türkçe)
 │   ├── ADR/                                  # Mimari karar kayıtları (ADR-001 – ADR-013)
 │   ├── Design/                               # Tasarım sistemi, ekran tasarımları ve token'lar
@@ -197,7 +240,7 @@ Flash-Forge/
 │   ├── TestReport.md                         # Test ve benchmark sonuçları
 │   ├── PerformanceBaseline.md                # Yük testi ölçümleri ve hedefleri
 │   └── DemoScenario.md                       # Demo ve sunum akışı
-├── demo/                                     # Tek komutluk demo (izole yığın)
+├── demo/                                     # Tek komutla çalıştırma ve demo sahneleri (izole yığın)
 ├── infrastructure/observability/            # Prometheus (kurallar), Grafana (provisioning, dashboard), Tempo
 ├── tests/e2e/                                # Tarayıcı testlerinin izole yığını
 ├── tests/performance/                        # k6 benchmark senaryoları, izole perf yığını ve invariant kontrolleri
@@ -205,7 +248,7 @@ Flash-Forge/
 ├── .env.example                              # Ortam değişkeni şablonu
 ├── .gitattributes                            # Satır sonu kuralları
 ├── .gitignore                                # Git dışında tutulanlar
-├── compose.yaml                              # PostgreSQL; isteğe bağlı backend ve gözlemlenebilirlik profilleri
+├── compose.yaml                              # PostgreSQL; isteğe bağlı backend, arayüz ve gözlemlenebilirlik profilleri
 ├── Dockerfile                                # Backend imajı (çok aşamalı build)
 ├── LICENSE                                   # MIT lisansı
 └── README.md                                 # Bu dosya
@@ -214,6 +257,8 @@ Flash-Forge/
 ---
 
 ## ⚙️ Kurulum ve Devreye Alma
+
+Aşağıdaki adımlar geliştirme içindir; yalnızca denemek için yukarıdaki tek komut yeterlidir.
 
 **Gereksinimler**
 
@@ -304,7 +349,7 @@ bash demo/demo.sh all         # kurar ve bütün sahneleri çalıştırır
 bash demo/demo.sh down        # yığını kaldırır
 ```
 
-Bu yığın geliştirme veritabanına dokunmaz. Arayüzlü demo ve anlatım sırası: [`documents/DemoScenario.md`](documents/DemoScenario.md).
+Bu yığın geliştirme veritabanına dokunmaz. Arayüzü `http://localhost:4183` adresindedir. Arayüzlü demo ve anlatım sırası: [`documents/DemoScenario.md`](documents/DemoScenario.md).
 
 **Ekranlar**
 
@@ -402,7 +447,7 @@ Backend, Docker imajı olarak `ghcr.io/beratagca24-hash/flash-forge` adresine ya
 | Paket | Durum |
 |---|---|
 | `ghcr.io/beratagca24-hash/flash-forge` (backend) | ✅ Yayınlanıyor |
-| `ghcr.io/beratagca24-hash/flash-forge-frontend` (Storefront ve Admin) | Yayınlanmıyor; arayüz kaynak koddan çalıştırılır |
+| `ghcr.io/beratagca24-hash/flash-forge-frontend` (Storefront ve Admin) | Yayınlanmıyor; imaj `frontend/Dockerfile` ile yerelde derlenir |
 
 PostgreSQL için resmi `postgres:18.7` imajı kullanılır; ayrı bir veritabanı paketi yayınlanmaz.
 
@@ -416,7 +461,7 @@ curl http://localhost:8080/actuator/health
 docker compose --profile app down
 ```
 
-Kaynak koddan yeniden derlemek için `up` komutuna `--build` ekleyin. Profil verilmezse yalnızca PostgreSQL başlar.
+Arayüz http://localhost:8088 adresindedir (yalnızca bu bilgisayardan). Demo hesapları için `.env`'de `FLASHFORGE_APP_PROFILES=demo` satırını ve iki demo parolasını açın. Kaynak koddan yeniden derlemek için `up` komutuna `--build` ekleyin. Profil verilmezse yalnızca PostgreSQL başlar.
 
 ### `docker pull` / `docker run` ile
 

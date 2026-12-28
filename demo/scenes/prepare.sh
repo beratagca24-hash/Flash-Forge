@@ -30,6 +30,5 @@ PRODUCTS
 publish_campaign
 
 say ""
-say "Kampanya: http://localhost:$UI_PORT/campaigns/$CAMPAIGN_ID"
-say "Arayüzü açmak için (ikinci terminal): bash demo/demo.sh ui"
+say "Kampanya: $UI_URL/campaigns/$CAMPAIGN_ID"
 say "Giriş: $CUSTOMER_EMAIL (parola: bash demo/demo.sh credentials)"

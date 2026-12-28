@@ -8,7 +8,7 @@ Demo üç soruyu yanıtlar: Satış normal işliyor mu? Aynı anda yüzlerce ki�
 
 | Sahne | Komut | Süre |
 |---|---|---|
-| 1. Normal akış (arayüz) | `prepare`, `ui` | 3–4 dk anlatım |
+| 1. Normal akış (arayüz) | `start`, `prepare` | 3–4 dk anlatım |
 | 1. Normal akış (API, yedek) | `flow` | ~15 sn |
 | 2. Aşırı talep | `oversell` | ~25 sn |
 | 3a. Sonucu belirsiz ödeme | `unknown` | ~1 dk |
@@ -16,13 +16,13 @@ Demo üç soruyu yanıtlar: Satış normal işliyor mu? Aynı anda yüzlerce ki�
 
 ## 1. Hazırlık (sunumdan önce)
 
-Gerekenler: Docker, `bash` (Windows'ta Git Bash), `curl`; arayüz için Node.js 26 ve bir kez `cd frontend && npm ci`. Komutlar depo kökünde çalışır.
+Gerekenler: Docker, `bash` (Windows'ta Git Bash), `curl`; Komutlar depo kökünde çalışır.
 
 ```bash
 bash demo/demo.sh all           # her şeyi kurar ve bütün sahneleri bir kez dener (~2,5 dk; ilk imaj derlemesi hariç)
 bash demo/demo.sh prepare       # arayüz için yeni kampanya; adresini yazar
 bash demo/demo.sh credentials   # parolalar; ekran paylaşmadan önce çalıştırın
-bash demo/demo.sh ui            # ikinci terminal: http://localhost:4183
+bash demo/demo.sh start         # arayüzle birlikte: http://localhost:4183
 ```
 
 - Yığın ayrıdır: Compose projesi `flashforge-demo`, `127.0.0.1:18083`. Geliştirme veritabanına dokunmaz.
@@ -127,7 +127,6 @@ Yanıtların birkaç saniye sürmesi normaldir: istek, 503 dönmeden önce bağl
 | Belirti | Yapılacak |
 |---|---|
 | Arayüz açılmıyor | `bash demo/demo.sh flow` ile devam edin (§2.2) |
-| `Found another Vite preview process` | Projenin başka bir arayüz önizlemesi açık; onu kapatıp `ui`'yi yeniden çalıştırın |
 | `Başka bir demo komutu çalışıyor` | Bitmesini bekleyin; sahneler aynı anda çalışmaz |
 | Bir sahne `HATA` veya FAIL verdi | Aynı komutu yeniden çalıştırın; her sahne kendi ürününü ve kampanyasını açar |
 | `Demo yığını yanıt vermiyor` | `down`, `up`, `prepare` (yeni parolalar oluşur) |

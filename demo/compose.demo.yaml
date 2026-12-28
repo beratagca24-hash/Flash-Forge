@@ -26,6 +26,16 @@ services:
       FLASHFORGE_PAYMENT_RECONCILIATION_DEADLINE: 40s
       FLASHFORGE_PAYMENT_RECONCILIATION_INITIALDELAY: 20s
 
+  # The web interface, the production build behind nginx.
+  web:
+    build: ../../frontend
+    image: flashforge-demo-web:local
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${DEMO_UI_PORT:-4183}:8080"
+
   # Load of the overselling scene; started with `docker compose run`.
   k6:
     profiles: ["k6"]

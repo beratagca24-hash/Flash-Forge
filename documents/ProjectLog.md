@@ -1757,6 +1757,23 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-29 — v1.0.0 yayını
+
+### Görevler
+- `DOC-005` — v1.0.0 yayını — Status: IN_PROGRESS → DONE
+  - Yapılan: Arayüz için imaj (`frontend/Dockerfile`, nginx: `/api` aynı origin, güvenlik başlıkları), Compose'da `web` servisi, tek komutla çalıştırma (`bash demo/demo.sh start`; eski `ui` komutunun yerini aldı), README'de ekran görüntüleri, ölçümler ve mimari şema, sürüm `1.0.0`, CI'da arayüz imajı adımı.
+  - Gizli bilgi taraması: gitleaks (ağ kapalı), `main`'in 81 commit'i, bulgu yok.
+  - Doğrulama: CI (`AGENTS.md` uyarınca tam koşular GitHub Actions'ta); yerelde `demo.sh start` boş yığında 3 dk 20 sn, gerçek tarayıcıda giriş ve satın alma, konsol hatası yok.
+
+### Kararlar
+- İlk commit'in yazar bilgisindeki kişisel e-posta adresi olduğu gibi kalır; geçmiş yeniden yazılmaz (proje sahibi, 29.12.2026).
+- Depo gizli kalır; herkese açma ayrıca onay ister.
+
+### Engeller ve riskler
+- Arayüz imajı HTTP sunar. İnternete açmadan önce TLS, `prod` profili ve giriş denemesi sınırı gerekir.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

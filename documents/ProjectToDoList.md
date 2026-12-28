@@ -400,6 +400,10 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
   - Priority: P1 | Status: DONE (28.12.2026): `demo/demo.sh` (normal akış, aşırı talep, belirsiz ödeme, veritabanı kesintisi) ve `DemoScenario.md`; dört tam koşu, her birinde 68/68 kontrol (`ProjectLog.md` 28.12.2026) | Dependencies: DOC-001, DOC-003
   - Kabul kriterleri: Normal akış, overselling deneyi ve recovery demosu tekrarlanabilir.
 
+- [x] **DOC-005 — v1.0.0 yayını**
+  - Priority: P1 | Status: DONE (29.12.2026): tek komutla çalıştırma, arayüz imajı, README vitrini, gizli bilgi taraması, `v1.0.0` etiketi | Dependencies: DOC-001, DOC-004
+  - Kabul kriterleri: Temiz kopyada tek komutla açılır, CI yeşildir, taramada gizli bilgi yoktur.
+
 ## 13. İleri aşama / opsiyonel işler
 
 - [ ] **ADV-001 — Redis cache/rate limiting değerlendirmesi ve PoC**

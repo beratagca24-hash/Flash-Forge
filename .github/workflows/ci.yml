@@ -88,6 +88,11 @@ jobs:
         run: npm test
       - name: Production build
         run: npm run build
+      # The web image, and whether nginx accepts its configuration ("app" is the backend's name in Compose).
+      - name: Web image
+        run: |
+          docker build -t flashforge-web .
+          docker run --rm --add-host app:127.0.0.1 flashforge-web nginx -t
 
   e2e:
     runs-on: ubuntu-latest
@@ -127,3 +132,11 @@ jobs:
       - name: Remove the stack
         if: always()
         run: bash tests/e2e/stack.sh down
+
+      # The command of the README on a fresh checkout: database, backend, web interface and sample data.
+      - name: One command start
+        run: |
+          bash demo/demo.sh start | grep -vE '^(Müşteri|Admin): '
+          curl -fsS -o /dev/null http://localhost:4183/
+          curl -fsS -o /dev/null http://localhost:4183/api/v1/products
+          bash demo/demo.sh down

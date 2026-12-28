@@ -121,9 +121,9 @@ Bu kurallar geliştirme boyunca tutarlılığı, test edilebilirliği ve bakım 
 
 ## 8. Git ve branch kuralları
 
-- Geliştirme doğrudan `main` branch'i üzerinde yapılır; yeni branch açılmaz (21.12.2026, proje sahibinin kararı).
+- Geliştirme doğrudan `main` branch'i üzerinde yapılır; yeni branch açılmaz (21.12.2026, proje sahibinin kararı). Tek istisna, CI doğrulaması için geçici `ci/<konu>` dalıdır (29.12.2026, `AGENTS.md`).
 - `main` her zaman build/test aşamasından geçebilir durumda tutulur.
-- Testler başarılı olmadan commit atılmaz: backend için `./mvnw verify`, frontend eklendiğinde build, test ve lint.
+- Testler başarılı olmadan `main`'e commit girmez: backend `./mvnw verify`, frontend build, test ve lint. Bu koşular GitHub Actions'ta yapılır (29.12.2026, `AGENTS.md`).
 - Her commit imzalı olmalıdır (commit signing zorunlu).
 - Force push yapılmaz; `main` geçmişi yeniden yazılmaz. Hata, yeni bir commit ile düzeltilir.
 - Commit mesajları Conventional Commits biçiminde yazılır: `feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `build:`, `ci:`. Tür ve kapsam (`feat(campaign):`) anahtar kelime olarak İngilizce kalır; açıklama ve gövde Türkçe yazılır (22.12.2026).
