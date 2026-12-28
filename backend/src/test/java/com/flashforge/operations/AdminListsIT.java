@@ -2,7 +2,6 @@ package com.flashforge.operations;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.math.BigDecimal;
 import java.net.http.HttpResponse;
 import java.util.ArrayList;
 import java.util.List;
@@ -330,39 +329,6 @@ class AdminListsIT extends PaymentTestSupport {
     }
 
     // ---- helpers ----
-
-    /**
-     * An {@code ACTIVE} reservation as T1 leaves it: reservation, item, reserved stock, quota and its
-     * {@code ReservationCreated} event.
-     */
-    private UUID activeReservation(UUID customerId, UUID productId, UUID campaignId, int quantity) {
-        UUID reservationId = UUID.randomUUID();
-        jdbcClient.sql("""
-                        INSERT INTO reservations (id, customer_id, campaign_id, status, expires_at)
-                        VALUES (:id, :customerId, :campaignId, 'ACTIVE', clock_timestamp() + interval '10 minutes')
-                        """)
-                .param("id", reservationId).param("customerId", customerId).param("campaignId", campaignId).update();
-        jdbcClient.sql("""
-                        INSERT INTO reservation_items (id, reservation_id, product_id, quantity, unit_price, currency)
-                        VALUES (gen_random_uuid(), :reservationId, :productId, :quantity, :unitPrice, 'TRY')
-                        """)
-                .param("reservationId", reservationId).param("productId", productId).param("quantity", quantity)
-                .param("unitPrice", new BigDecimal("149.90")).update();
-        assertThat(jdbcClient.sql("""
-                        UPDATE inventory SET reserved_quantity = reserved_quantity + :quantity
-                         WHERE product_id = :productId AND on_hand_quantity - reserved_quantity >= :quantity
-                        """)
-                .param("productId", productId).param("quantity", quantity).update()).isEqualTo(1);
-        testData.holdQuota(campaignId, productId, customerId, quantity);
-        jdbcClient.sql("""
-                        INSERT INTO outbox_events (id, aggregate_type, aggregate_id, event_type, schema_version, payload,
-                                                   status, attempt_count, processed_at)
-                        VALUES (gen_random_uuid(), 'RESERVATION', :reservationId, 'ReservationCreated', 1, '{}'::jsonb,
-                                'PROCESSED', 1, clock_timestamp())
-                        """)
-                .param("reservationId", reservationId).update();
-        return reservationId;
-    }
 
     /** {@code table} is one of the fixture's tables, never input. */
     private void setCreatedAt(String table, UUID id, String instant) {

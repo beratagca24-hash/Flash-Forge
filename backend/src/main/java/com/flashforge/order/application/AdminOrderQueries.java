@@ -1,5 +1,6 @@
 package com.flashforge.order.application;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -8,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.flashforge.operations.application.StatusCounts;
 import com.flashforge.order.domain.OrderStatus;
 import com.flashforge.order.infrastructure.OrderListRepository;
 import com.flashforge.order.infrastructure.OrderListRepository.Filter;
@@ -20,7 +22,7 @@ import com.flashforge.shared.query.SortOrder;
 
 /** The Admin order list ({@code GET /admin/orders}, OPS-001). No lock is taken. */
 @Service
-public class AdminOrderQueries {
+public class AdminOrderQueries implements StatusCounts {
 
     static final String STATUS = "status";
     static final String CUSTOMER_ID = "customerId";
@@ -58,6 +60,16 @@ public class AdminOrderQueries {
                 .map(AdminOrderQueries::view)
                 .toList();
         return PageView.of(items, parameters, orders.count(filter));
+    }
+
+    @Override
+    public Subject subject() {
+        return Subject.ORDERS;
+    }
+
+    @Override
+    public Map<OrderStatus, Long> countByStatus(Instant now) {
+        return orders.countByStatus();
     }
 
     private static AdminOrderView view(ListedOrder row) {

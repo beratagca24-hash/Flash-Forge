@@ -16,8 +16,8 @@
 - **Sayılar:** Miktar alanları JSON integer'dır. Ondalıklı sayı (`1.5`, `1.0`) ve string (`"2"`) reddedilir. Jackson'ın sayı ve string dönüştürme (coercion) özellikleri kapatılır.
 - **Enum alanları** yalnızca adıyla verilir (ör. `"INACTIVE"`). Enum'un sıra numarası (`1` veya `"1"`) `400 VALIDATION_FAILED` alır (27.12.2026'ya kadar kabul ediliyordu).
 - **Liste endpoint'leri** sayfalama kullanır (§6).
-- **Kimlik doğrulama:** Tüm `POST /reservations`, `POST /orders`, `GET /reservations/*`, `GET /orders/*` ve `/admin/*` endpoint'leri oturum gerektirir (ADR-012).
-- **Principal:** Müşteri kimliği yalnızca oturumdan alınır. Request içinde `customerId` alanı yoktur; gönderilse bile yok sayılır.
+- **Kimlik doğrulama:** Tüm `POST /reservations`, `POST /orders`, `GET /reservations/*`, `GET /orders`, `GET /orders/*` ve `/admin/*` endpoint'leri oturum gerektirir (ADR-012).
+- **Principal:** Müşteri kimliği yalnızca oturumdan alınır. İstek gövdesinde `customerId` alanı yoktur; gönderilse bile yok sayılır. `GET /orders`'ta query parametresi olarak `400` alır (§4.9).
 - **Doğrulama:** Backend fiyatı, kampanya uygunluğunu ve stok miktarını kendi kayıtlarından doğrular.
 
 ### 1.1 Idempotency (ADR-007)
@@ -295,6 +295,15 @@ Yanıt: `201 Created` ve `Location: /api/v1/orders/{orderId}`.
 - `paymentStatus`, siparişin güncel ödeme denemesinin (MVP'de tek deneme) durumudur. Sipariş ve deneme salt okunur bir REPEATABLE READ transaction'ında aynı snapshot'tan okunur; yanıt bir ödeme geçişinin öncesi ile sonrasını karıştırmaz (ör. `CONFIRMED` + `PENDING` dönmez).
 - Path'teki ID bir UUID değilse `400 VALIDATION_FAILED` döner. Rol kısıtı yoktur; `ADMIN` oturumu da başkasının siparişi için `404` alır.
 
+### 4.9 Müşterinin sipariş listesi
+
+`GET /orders?page=0&size=20&sort=createdAt,desc&status=CONFIRMED` — oturum gerekir (28.12.2026).
+
+- Yalnızca oturumdaki müşterinin siparişleri döner. Müşteri kimliği her zaman oturumdan alınır; `customerId` dahil bilinmeyen her parametre `400 VALIDATION_FAILED` alır.
+- Rol kısıtı yoktur. `ADMIN` oturumunun kendi siparişi olmadığı için boş liste alır; bütün siparişler `GET /admin/orders`'tadır.
+- Sayfalama, sıralama ve allowlist kuralları §5.5'teki gibidir. Filtre: `status`. `sort`: `createdAt` (varsayılan, `desc`), `updatedAt`.
+- **Satır gövdesi:** `{ orderId, orderNumber, reservationId, status, totalAmount, currency, createdAt, updatedAt }`. `paymentStatus` ve ürünler satırda yoktur; sipariş detayındadır (§4.8).
+
 ## 5. Admin endpoint'leri
 
 Tüm Admin endpoint'leri `ADMIN` rolü gerektirir. Durum değiştiren isteklerde CSRF de gerekir. Admin yazma endpoint'leri, authentication ve Admin yetkilendirmesi (SEC-003) tamamlanmadan açılmaz.
@@ -304,6 +313,7 @@ Tüm Admin endpoint'leri `ADMIN` rolü gerektirir. Durum değiştiren isteklerde
 | `POST` | `/admin/products` | Ürün oluşturma (+ `inventory` satırı) | |
 | `PATCH` | `/admin/products/{productId}` | Ürün güncelleme veya pasifleştirme | Fiyat, sona ermemiş bir kampanyanın `salePrice` değerinin altına inerse `400 VALIDATION_FAILED` |
 | `POST` | `/admin/campaigns` | Kampanya oluşturma (`DRAFT`) | |
+| `GET` | `/admin/campaigns` | Kampanya listesi (her durumda, `DRAFT` dahil) | §5.5 |
 | `GET` | `/admin/campaigns/{campaignId}` | Kampanya detayı (her durumda, `DRAFT` dahil) | Bilinmeyen kampanya `404 CAMPAIGN_NOT_FOUND` |
 | `PATCH` | `/admin/campaigns/{campaignId}` | Kampanya güncelleme (yalnızca `DRAFT`) | |
 | `POST` | `/admin/campaigns/{campaignId}/publish` | `DRAFT → PUBLISHED` | Geçersizse `409 CAMPAIGN_INVALID_TRANSITION` |
@@ -315,7 +325,7 @@ Tüm Admin endpoint'leri `ADMIN` rolü gerektirir. Durum değiştiren isteklerde
 | `GET` | `/admin/orders` | Sipariş listesi ve filtreleri | §5.5 |
 | `GET` | `/admin/payments` | Ödeme denemeleri; filtreler: `status`, `overdue=true` | Overdue tanımı: `Architecture.md` §6.10; `overdue` OPS-005 ile geldi (§5.5) |
 | `POST` | `/admin/payments/{paymentAttemptId}/reconcile` | Mutabakatı hemen tetikler (OPS-005) | Aşağıda |
-| ~~`GET`~~ | ~~`/admin/operations/summary`~~ | ~~Operasyon özeti (overdue sayısı dahil)~~ | **Uygulanmadı** (DOC-002, 28.12.2026). Aynı sayılar listelerin `totalElements` alanından okunur (`size=1`; ör. `/admin/payments?overdue=true`); Admin genel bakış ekranı böyle çalışır |
+| `GET` | `/admin/operations/summary` | Operasyon özeti: durum başına kayıt sayıları ve gecikmiş ödemeler | §5.6 |
 | `GET` | `/admin/events` | Outbox olay geçmişi | §5.5 |
 | `POST` | `/admin/events/{eventId}/replay` | `DEAD_LETTER` olayını yeniden kuyruğa alır | Diğer durumlarda `409 EVENT_NOT_REPLAYABLE`; audit log |
 
@@ -394,6 +404,7 @@ Varsayımlar 23.12.2026; belge yanıt gövdelerini, filtre adlarını, sıralama
 
 | Endpoint | Filtreler | `sort` alanları (varsayılan) | Satır gövdesi |
 |---|---|---|---|
+| `GET /admin/campaigns` (28.12.2026) | `effectiveStatus` (`DRAFT`, `SCHEDULED`, `ACTIVE`, `ENDED`) | `createdAt` (varsayılan, `desc`), `updatedAt`, `startsAt`, `endsAt`, `name` | `{ id, name, startsAt, endsAt, status, effectiveStatus, createdAt, updatedAt }` |
 | `GET /admin/inventory` | `productId` | `updatedAt` (varsayılan, `desc`), `onHand`, `reserved`, `available` | `{ productId, sku, name, productStatus, onHand, reserved, available, updatedAt }`; `available = onHand - reserved` (INV-001) |
 | `GET /admin/reservations` | `status`, `customerId`, `campaignId`, `productId`, `createdFrom`, `createdTo` | `createdAt` (varsayılan, `desc`), `updatedAt`, `expiresAt` | `{ reservationId, customerId, campaignId, status, expiresAt, productId, quantity, unitPrice, currency, createdAt, updatedAt }` |
 | `GET /admin/orders` | `status`, `customerId`, `reservationId`, `createdFrom`, `createdTo` | `createdAt` (varsayılan, `desc`), `updatedAt` | `{ orderId, orderNumber, reservationId, customerId, status, totalAmount, currency, createdAt, updatedAt }` |
@@ -401,6 +412,7 @@ Varsayımlar 23.12.2026; belge yanıt gövdelerini, filtre adlarını, sıralama
 | `GET /admin/events` | `status`, `eventType` (katalog adı, ör. `InventoryAdjusted`), `aggregateType`, `aggregateId`, `createdFrom`, `createdTo` | `createdAt` (varsayılan, `desc`), `updatedAt`, `nextAttemptAt` | `{ eventId, aggregateType, aggregateId, eventType, schemaVersion, payload, status, attemptCount, nextAttemptAt, processedAt, lastError, correlationId, createdAt, updatedAt }` |
 
 - Rezervasyon satırı MVP'deki tek kalemi içerir. Satırda `orderId` yoktur; sipariş `GET /admin/orders?reservationId=` ile bulunur. Sipariş satırında `paymentStatus` yoktur; ödeme durumu `GET /admin/payments?orderId=` ile okunur. Böylece liste satır başına ikinci bir sorgu (N+1) çalıştırmaz.
+- Kampanya listesinde filtre, kaydedilen `status` değil `effectiveStatus`'tur: zamanı gelmemiş, süren ve süresi dolmuş kampanyaların üçü de `PUBLISHED` olarak saklanır. Filtre ve satırdaki değer aynı DB saati anıyla hesaplanır.
 - Stok listesi ürün adına göre sıralanamaz ve filtrelenemez: `products` tablosu catalog modülüne aittir, ad ve SKU sayfa okunduktan sonra eklenir.
 - ~~**`overdue=true` (OPS-005):** Henüz uygulanmadı. OPS-005 tamamlanana kadar `overdue` bilinmeyen parametre olarak `400` alır; filtresiz liste dönmez. `POST /admin/payments/{id}/reconcile` de OPS-005'tedir.~~ **Güncelleme (OPS-005, 23.12.2026):** `overdue=true` yalnızca `status = UNKNOWN` olup mutabakat deadline'ı geçmiş denemeleri döndürür (`Architecture.md` §6.10); karşılaştırma, listenin snapshot'ının başında okunan tek bir DB saati anıyla yapılır, deadline'ı tam o ana eşit olan kayıt overdue değildir. Diğer filtrelerle birleşir (`status=UNKNOWN&overdue=true` §6.10'daki overdue listesidir; `status=SUCCEEDED&overdue=true` boş döner). Tek değer `true`'dur: "overdue olmayanlar" listesi yoktur, bu yüzden `overdue=false`, `TRUE`, `1` veya tekrar `400 VALIDATION_FAILED` alır (sessizce "filtre yok" anlamına gelmez).
 - Olay payload'ı saklandığı gibi döner; §6.9'daki kurallar gereği kişisel veri, secret veya ödeme bilgisi içermez.
@@ -417,6 +429,27 @@ Varsayımlar 23.12.2026; belge yanıt gövdelerini, filtre adlarını, sıralama
 - **Hatalar:** Ürün yok → `404 PRODUCT_NOT_FOUND`; `on_hand + delta < reserved` → `409 INVENTORY_ADJUSTMENT_CONFLICT` (`reserved ≥ 0` olduğu için `on_hand` sıfırın altına da inemez); `productId` UUID değil → `400 VALIDATION_FAILED`; oturum yok → `401`; `ADMIN` değil → `403 ACCESS_DENIED`; CSRF token'ı yok → `403 CSRF_TOKEN_INVALID`. Hiçbir hata yan etki bırakmaz: stok, audit, olay ve idempotency kaydı yazılmaz; aynı anahtar sonra tekrar kullanılabilir.
 - **Tek transaction:** idempotency claim → koşullu inventory UPDATE → `InventoryAdjusted` olayı (`Architecture.md` §6.9 payload'ı) → audit `INVENTORY_ADJUSTED` (`entity_type = INVENTORY`, `entity_id = productId`, `reason`, `metadata = { delta, previousOnHand, onHand, reserved }`) → idempotency yanıtı.
 - Pasif veya arşivlenmiş ürünün stoğu da düzeltilebilir (belge bu konuda kısıt koymuyordu).
+
+### 5.6 Operasyon özeti
+
+`GET /admin/operations/summary` — `ADMIN` (28.12.2026). Parametresi yoktur.
+
+```json
+{
+  "generatedAt": "2026-12-28T19:30:00.123456Z",
+  "overduePayments": 1,
+  "products": { "ACTIVE": 12, "INACTIVE": 1, "ARCHIVED": 0 },
+  "campaigns": { "DRAFT": 2, "SCHEDULED": 1, "ACTIVE": 3, "ENDED": 4 },
+  "reservations": { "ACTIVE": 5, "PAYMENT_PENDING": 1, "CONFIRMED": 40, "EXPIRED": 7, "RELEASED": 2 },
+  "orders": { "PENDING_PAYMENT": 1, "CONFIRMED": 40, "PAYMENT_FAILED": 2 },
+  "payments": { "PENDING": 0, "UNKNOWN": 1, "SUCCEEDED": 40, "FAILED": 1, "VOIDED": 1 },
+  "events": { "PENDING": 0, "PROCESSING": 0, "PROCESSED": 130, "RETRY_SCHEDULED": 0, "DEAD_LETTER": 0 }
+}
+```
+
+- Her durum her zaman yanıttadır; kaydı olmayan durum `0`'dır. Kampanyalar `effectiveStatus`'a göre sayılır.
+- `overduePayments`, `/admin/payments?overdue=true` ile aynı tanımı kullanır (`Architecture.md` §6.10); bu ödemeler `payments.UNKNOWN` içinde de sayılır.
+- Bütün sayılar tek bir salt okunur REPEATABLE READ snapshot'ından ve tek bir DB saati anıyla (`generatedAt`) okunur; bu yüzden birbirleriyle tutarlıdır. Sorgu kilit beklemez.
 
 ## 6. Pagination ve filtreleme
 
@@ -504,8 +537,9 @@ Problem Details (RFC 9457) biçimi kullanılır. Gövdede `code` ve `correlation
   - **Drift kontrolü:** `OpenApiDocumentIT` CI'da (`./mvnw verify`) dokümanı çeker; Spring MVC'nin sunduğu her `/api` endpoint'inin belgede olduğunu (iki yönlü), erişim kurallarını, header'ları, şemaları ve liste parametrelerini doğrular.
   - Bu belge (ApiSpecification) yazılı sözleşme olarak kalır; iş kuralı açıklamaları ve varsayımlar burada tutulur.
 - **Kodla karşılaştırma (DOC-002, 28.12.2026):** Uygulama geçici bir yığında `demo,api-docs` profilleriyle çalıştırıldı; `/v3/api-docs` çıktısındaki 29 operasyonun yolu, erişim kuralı, parametreleri, gövdeleri ve hata kodları bu belgeyle karşılaştırıldı.
-  - Belgede olup kodda olmayan tek endpoint `GET /admin/operations/summary` idi (§5'te işaretlendi). Kodda olup belgede olmayan endpoint veya hata kodu yoktur.
+  - Belgede olup kodda olmayan tek endpoint `GET /admin/operations/summary` idi (aynı gün eklendi, aşağıda). Kodda olup belgede olmayan endpoint veya hata kodu yoktur.
   - OpenAPI, mutabakat yanıtının `outcome` alanında istemciye hiç dönmeyen iki iç değeri (`LEASE_LOST`, `NOT_RECORDED`) gösteriyordu. Şema düzeltildi ve `OpenApiDocumentIT`'e testi eklendi; API'nin davranışı değişmedi.
+  - **Ek (28.12.2026, MVP düzeltme turu):** `GET /orders` (§4.9), `GET /admin/campaigns` (§5.5) ve `GET /admin/operations/summary` (§5.6) eklendi; toplam 32 operasyon. `OpenApiDocumentIT` üçünün de belgede olduğunu, erişim kurallarını ve liste parametrelerini doğrular.
 
 ## 10. API kararları
 

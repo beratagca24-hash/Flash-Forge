@@ -1665,6 +1665,20 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-28 — Sipariş listesi, kampanya listesi ve operasyon özeti
+
+### Görevler
+- `ORD-002`, `OPS-001`, `DOC-002` (ek) — Status: DONE (değişmedi)
+  - Yapılan: `GET /orders` (müşterinin kendi siparişleri), `GET /admin/campaigns` (taslak ve bitmiş dahil bütün kampanyalar) ve `GET /admin/operations/summary` (durum başına sayılar). Migration yoktur.
+  - Yetki: `GET /orders` müşteriyi yalnızca oturumdan alır; başkasının siparişi ne satırda ne toplamda görünür, `customerId` parametresi `400` alır. Diğer ikisi `ADMIN` ister (`401` / `403` testli).
+  - Bağımsız inceleme yüksek veya orta bulgu vermedi. Dört düşük bulgu düzeltildi: snapshot ve sıralama testleri gerçek hatayı yakalayacak hale geldi, belgede iki satır netleşti.
+  - Doğrulama: tam `verify` 334 unit ve 2.152 integration, 0 hata. İnceleme sonrası değişen üç test sınıfı ayrıca çalıştırıldı (47 test, 0 hata). Bozulan kopyada (izolasyon kaldırıldı, iki sıralama kolonu değiştirildi) yeni testler düştü.
+
+### Kararlar
+- Özet operations modülündedir ama başka modülün tablosunu okumaz: her modül kendi sayısını `StatusCounts` arayüzüyle verir (`Architecture.md` §4). Modül döngüsü oluşmaz, ADR değişmez.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

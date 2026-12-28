@@ -5,33 +5,41 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.flashforge.order.application.OrderCreation;
 import com.flashforge.order.application.OrderDetailsView;
+import com.flashforge.order.application.OrderListItemView;
 import com.flashforge.order.application.OrderQueries;
 import com.flashforge.order.application.OrderView;
+import com.flashforge.order.domain.OrderStatus;
 import com.flashforge.shared.error.ErrorCode;
 import com.flashforge.shared.idempotency.IdempotencyKey;
 import com.flashforge.shared.idempotency.IdempotentResult;
 import com.flashforge.shared.observability.Observations;
 import com.flashforge.shared.openapi.ApiCreated;
 import com.flashforge.shared.openapi.ApiErrors;
+import com.flashforge.shared.openapi.ListQuery;
+import com.flashforge.shared.query.PageView;
 import com.flashforge.shared.transaction.TransientDbRetryExecutor;
 
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * {@code POST /orders} ({@code ApiSpecification.md} §4.7): session, CSRF and {@code Idempotency-Key}.
- * {@code GET /orders/{id}} (§4.8): session; the owner only.
+ * {@code GET /orders/{id}} (§4.8) and {@code GET /orders} (§4.9): session; the owner only.
  *
  * <p>No role rule: the reservation must belong to the logged-in user, and only customers can reserve, so any
  * other session gets {@code 404 RESERVATION_NOT_FOUND}.
@@ -87,6 +95,14 @@ class OrderController {
             response.header(IdempotentResult.REPLAYED_HEADER, "true");
         }
         return response.body(order);
+    }
+
+    /** {@code 200} with one page of the logged-in user's own orders; an administrator has none. */
+    @GetMapping
+    @ListQuery(definedBy = OrderQueries.class)
+    @Parameter(name = "status", in = ParameterIn.QUERY, schema = @Schema(implementation = OrderStatus.class))
+    PageView<OrderListItemView> list(@RequestParam MultiValueMap<String, String> query) {
+        return queries.list(query);
     }
 
     /**

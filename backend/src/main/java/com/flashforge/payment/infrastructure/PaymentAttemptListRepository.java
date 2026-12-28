@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 import com.flashforge.payment.domain.PaymentAttemptStatus;
 import com.flashforge.shared.query.SortOrder;
 import com.flashforge.shared.query.SqlConditions;
+import com.flashforge.shared.query.SqlStatusCounts;
 
 /**
  * The Admin payment attempt list ({@code GET /admin/payments}, OPS-001): reads {@code payment_attempts} without locks
@@ -68,6 +69,11 @@ public class PaymentAttemptListRepository {
                 .params(conditions.parameters())
                 .query(Long.class)
                 .single();
+    }
+
+    /** How many rows are in each status, for the operations summary. */
+    public Map<PaymentAttemptStatus, Long> countByStatus() {
+        return SqlStatusCounts.of(jdbcClient, "payment_attempts", PaymentAttemptStatus.class);
     }
 
     private static SqlConditions conditions(Filter filter) {

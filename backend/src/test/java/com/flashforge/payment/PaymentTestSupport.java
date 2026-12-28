@@ -132,7 +132,12 @@ public abstract class PaymentTestSupport extends PostgresIntegrationTest {
      * @param correlationId stored with the reservation, attempt and events; {@code null} for none
      */
     protected PendingOrder pendingOrder(UUID productId, UUID campaignId, int quantity, String correlationId) {
-        UUID customerId = testData.createUser();
+        return pendingOrder(testData.createUser(), productId, campaignId, quantity, correlationId);
+    }
+
+    /** The same for an existing customer. */
+    protected PendingOrder pendingOrder(UUID customerId, UUID productId, UUID campaignId, int quantity,
+            String correlationId) {
         UUID reservationId = UUID.randomUUID();
         UUID orderId = UUID.randomUUID();
         UUID attemptId = UUID.randomUUID();
@@ -329,6 +334,39 @@ public abstract class PaymentTestSupport extends PostgresIntegrationTest {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(interrupted);
         }
+    }
+
+    /**
+     * An {@code ACTIVE} reservation as T1 leaves it: reservation, item, reserved stock, quota and its
+     * {@code ReservationCreated} event.
+     */
+    protected UUID activeReservation(UUID customerId, UUID productId, UUID campaignId, int quantity) {
+        UUID reservationId = UUID.randomUUID();
+        jdbcClient.sql("""
+                        INSERT INTO reservations (id, customer_id, campaign_id, status, expires_at)
+                        VALUES (:id, :customerId, :campaignId, 'ACTIVE', clock_timestamp() + interval '10 minutes')
+                        """)
+                .param("id", reservationId).param("customerId", customerId).param("campaignId", campaignId).update();
+        jdbcClient.sql("""
+                        INSERT INTO reservation_items (id, reservation_id, product_id, quantity, unit_price, currency)
+                        VALUES (gen_random_uuid(), :reservationId, :productId, :quantity, :unitPrice, 'TRY')
+                        """)
+                .param("reservationId", reservationId).param("productId", productId).param("quantity", quantity)
+                .param("unitPrice", new BigDecimal("149.90")).update();
+        assertThat(jdbcClient.sql("""
+                        UPDATE inventory SET reserved_quantity = reserved_quantity + :quantity
+                         WHERE product_id = :productId AND on_hand_quantity - reserved_quantity >= :quantity
+                        """)
+                .param("productId", productId).param("quantity", quantity).update()).isEqualTo(1);
+        testData.holdQuota(campaignId, productId, customerId, quantity);
+        jdbcClient.sql("""
+                        INSERT INTO outbox_events (id, aggregate_type, aggregate_id, event_type, schema_version, payload,
+                                                   status, attempt_count, processed_at)
+                        VALUES (gen_random_uuid(), 'RESERVATION', :reservationId, 'ReservationCreated', 1, '{}'::jsonb,
+                                'PROCESSED', 1, clock_timestamp())
+                        """)
+                .param("reservationId", reservationId).update();
+        return reservationId;
     }
 
     /** A pending order as the fixture inserted it. */

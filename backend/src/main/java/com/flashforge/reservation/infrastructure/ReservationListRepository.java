@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 import com.flashforge.reservation.domain.ReservationStatus;
 import com.flashforge.shared.query.SortOrder;
 import com.flashforge.shared.query.SqlConditions;
+import com.flashforge.shared.query.SqlStatusCounts;
 
 /**
  * The Admin reservation list ({@code GET /admin/reservations}, OPS-001): reads {@code reservations} and
@@ -67,6 +68,11 @@ public class ReservationListRepository {
                 .params(conditions.parameters())
                 .query(Long.class)
                 .single();
+    }
+
+    /** How many rows are in each status, for the operations summary. */
+    public Map<ReservationStatus, Long> countByStatus() {
+        return SqlStatusCounts.of(jdbcClient, "reservations", ReservationStatus.class);
     }
 
     private static SqlConditions conditions(Filter filter) {

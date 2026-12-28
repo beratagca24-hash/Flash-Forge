@@ -2,6 +2,7 @@ package com.flashforge.catalog.infrastructure;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -14,6 +15,7 @@ import com.flashforge.catalog.domain.ProductLabel;
 import com.flashforge.catalog.domain.ProductStatus;
 import com.flashforge.catalog.domain.ProductSummary;
 import com.flashforge.catalog.domain.SkuAlreadyExistsException;
+import com.flashforge.shared.query.SqlStatusCounts;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -75,5 +77,10 @@ public class ProductRepository {
                 .query((rs, rowNum) -> new ProductLabel(rs.getObject("id", UUID.class), rs.getString("sku"),
                         rs.getString("name"), ProductStatus.valueOf(rs.getString("status"))))
                 .list();
+    }
+
+    /** How many products are in each status, without a lock. */
+    public Map<ProductStatus, Long> countByStatus() {
+        return SqlStatusCounts.of(jdbcClient, "products", ProductStatus.class);
     }
 }

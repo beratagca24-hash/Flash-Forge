@@ -13,10 +13,12 @@ import org.springframework.stereotype.Repository;
 import com.flashforge.order.domain.OrderStatus;
 import com.flashforge.shared.query.SortOrder;
 import com.flashforge.shared.query.SqlConditions;
+import com.flashforge.shared.query.SqlStatusCounts;
 
 /**
- * The Admin order list ({@code GET /admin/orders}, OPS-001): reads {@code orders} without locks and joins the
- * caller's read-only transaction. SQL is built only from the fragments below; values are bound.
+ * The order lists of the Admin ({@code GET /admin/orders}, OPS-001) and of one customer ({@code GET /orders}): reads
+ * {@code orders} without locks and joins the caller's read-only transaction. SQL is built only from the fragments
+ * below; values are bound.
  */
 @Repository
 public class OrderListRepository {
@@ -56,6 +58,11 @@ public class OrderListRepository {
                 .params(conditions.parameters())
                 .query(Long.class)
                 .single();
+    }
+
+    /** How many rows are in each status, for the operations summary. */
+    public Map<OrderStatus, Long> countByStatus() {
+        return SqlStatusCounts.of(jdbcClient, "orders", OrderStatus.class);
     }
 
     private static SqlConditions conditions(Filter filter) {

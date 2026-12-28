@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -13,18 +14,26 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.flashforge.campaign.application.AdminCampaignListItemView;
+import com.flashforge.campaign.application.AdminCampaignQueries;
 import com.flashforge.campaign.application.CampaignAdministration;
 import com.flashforge.campaign.application.CampaignAdministration.CampaignView;
 import com.flashforge.campaign.application.CampaignOfferAdministration;
 import com.flashforge.campaign.domain.CampaignOffer;
+import com.flashforge.campaign.domain.EffectiveStatus;
 import com.flashforge.shared.error.ErrorCode;
 import com.flashforge.shared.openapi.ApiCreated;
 import com.flashforge.shared.openapi.ApiErrors;
+import com.flashforge.shared.openapi.ListQuery;
+import com.flashforge.shared.query.PageView;
 import com.flashforge.shared.transaction.TransientDbRetryExecutor;
 
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /** Campaign endpoints of the admin API ({@code ApiSpecification.md} §5): lifecycle and product terms. */
@@ -34,12 +43,14 @@ class AdminCampaignController {
 
     private final CampaignAdministration administration;
     private final CampaignOfferAdministration offerAdministration;
+    private final AdminCampaignQueries queries;
     private final TransientDbRetryExecutor retryExecutor;
 
     AdminCampaignController(CampaignAdministration administration, CampaignOfferAdministration offerAdministration,
-            TransientDbRetryExecutor retryExecutor) {
+            AdminCampaignQueries queries, TransientDbRetryExecutor retryExecutor) {
         this.administration = administration;
         this.offerAdministration = offerAdministration;
+        this.queries = queries;
         this.retryExecutor = retryExecutor;
     }
 
@@ -49,6 +60,15 @@ class AdminCampaignController {
         CampaignView campaign = retryExecutor.call(
                 () -> administration.create(request.name(), request.startsAt(), request.endsAt()));
         return ResponseEntity.created(URI.create("/api/v1/admin/campaigns/" + campaign.id())).body(campaign);
+    }
+
+    /** {@code 200} with one page of the campaigns in every status, drafts and ended ones included. */
+    @GetMapping
+    @ListQuery(definedBy = AdminCampaignQueries.class)
+    @Parameter(name = "effectiveStatus", in = ParameterIn.QUERY,
+            schema = @Schema(implementation = EffectiveStatus.class))
+    PageView<AdminCampaignListItemView> list(@RequestParam MultiValueMap<String, String> query) {
+        return queries.list(query);
     }
 
     /** {@code 200} with the campaign in any status, drafts included; the target of {@code create}'s Location. */

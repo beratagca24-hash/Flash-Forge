@@ -13,6 +13,7 @@ import com.flashforge.outbox.domain.AggregateType;
 import com.flashforge.outbox.domain.OutboxEventStatus;
 import com.flashforge.shared.query.SortOrder;
 import com.flashforge.shared.query.SqlConditions;
+import com.flashforge.shared.query.SqlStatusCounts;
 
 /**
  * The Admin event history ({@code GET /admin/events}, OPS-001): reads {@code outbox_events} without locks and joins
@@ -62,6 +63,11 @@ public class OutboxEventListRepository {
                 .params(conditions.parameters())
                 .query(Long.class)
                 .single();
+    }
+
+    /** How many rows are in each status, for the operations summary. */
+    public Map<OutboxEventStatus, Long> countByStatus() {
+        return SqlStatusCounts.of(jdbcClient, "outbox_events", OutboxEventStatus.class);
     }
 
     private static SqlConditions conditions(Filter filter) {

@@ -1,5 +1,6 @@
 package com.flashforge.reservation.application;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -8,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.flashforge.operations.application.StatusCounts;
 import com.flashforge.reservation.domain.ReservationStatus;
 import com.flashforge.reservation.infrastructure.ReservationListRepository;
 import com.flashforge.reservation.infrastructure.ReservationListRepository.Filter;
@@ -20,7 +22,7 @@ import com.flashforge.shared.query.SortOrder;
 
 /** The Admin reservation list ({@code GET /admin/reservations}, OPS-001). No lock is taken. */
 @Service
-public class AdminReservationQueries {
+public class AdminReservationQueries implements StatusCounts {
 
     static final String STATUS = "status";
     static final String CUSTOMER_ID = "customerId";
@@ -59,6 +61,16 @@ public class AdminReservationQueries {
                 .map(AdminReservationQueries::view)
                 .toList();
         return PageView.of(items, parameters, reservations.count(filter));
+    }
+
+    @Override
+    public Subject subject() {
+        return Subject.RESERVATIONS;
+    }
+
+    @Override
+    public Map<ReservationStatus, Long> countByStatus(Instant now) {
+        return reservations.countByStatus();
     }
 
     private static AdminReservationView view(ListedReservation row) {

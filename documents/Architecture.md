@@ -54,10 +54,11 @@ flowchart TD
 | Payment | Ödeme denemesi, mutabakat, `PaymentGateway` arayüzü | Ödeme başlatma, mutabakat |
 | Outbox | Aynı transaction'da olay kaydı ve olay yaşam döngüsü | Olayı işleme kuyruğuna alma |
 | Identity / Access | Kullanıcı kayıtları, oturum, principal, sahiplik ve rol kontrolü (ADR-012) | Giriş yapma, Admin yetkilendirme |
-| Operations | Audit log (`AuditLog` arayüzü). Yönetim sorguları ve overdue işlemleri kendi modüllerindedir (aşağıda) | Admin işleminin audit kaydını yazma |
+| Operations | Audit log (`AuditLog` arayüzü) ve operasyon özeti. Yönetim listeleri ve overdue işlemleri kendi modüllerindedir (aşağıda) | Admin işleminin audit kaydını yazma |
 
 - **Admin liste sorgularının yeri (OPS-001, 23.12.2026):** Operations modülü "yönetim sorguları"nın sahibidir, ama listeler başka modüllerin tablolarını okur. Modül sınırını korumak için (`ProjectRules.md` §2) her liste kendi tablolarının modülündedir: `inventory`, `reservation`, `order`, `payment` ve `outbox` modüllerinin `api` paketlerinde `Admin*Controller`, `application` paketlerinde `*Queries`, `infrastructure` paketlerinde `*ListRepository`. Ortak sayfalama, allowlist ve SQL parçası kuralları `shared.query`'dedir. Stok listesi ürün adını catalog modülünün `ProductCatalog.labels` arayüzünden alır. Operations modülü audit log'u tutmaya devam eder; overdue işlemleri (OPS-005) oraya eklenecektir.
 - **Overdue işlemlerinin yeri (OPS-005, 23.12.2026):** Yukarıdaki "oraya eklenecektir" notu uygulanmadı; aynı modül sınırı ilkesi seçildi. Manuel mutabakat `payment_attempts`'a yazar ve `PaymentReconciler`'ın claim/işleme yolunu kullanır; overdue listesi ve gauge'ları aynı tabloyu okur. Bu yüzden `payment` modülündedir: `payment.api.AdminPaymentController` (`POST .../reconcile`), `payment.application.ManualReconciliation`, `payment.application.PaymentGauges`. Audit kaydı operations modülünün `AuditLog` arayüzüyle yazılır (OUT-005 ve INV-003 ile aynı).
+- **Operasyon özetinin yeri (28.12.2026):** `GET /admin/operations/summary` operations modülündedir, ama başka modülün tablosunu okumaz. Operations `StatusCounts` ve `OverduePayments` arayüzlerini tanımlar; her modül kendi tablosunu sayan uygulamayı verir. Diğer modüller audit log için zaten operations'a bağımlıdır; ters yönde bir çağrı modül döngüsü oluştururdu.
 
 **Payment simulator** (`paymentsimulator`) bir domain modülü değildir. Harici bir ödeme sağlayıcısının test amaçlı karşılığıdır (ADR-008):
 

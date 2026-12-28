@@ -370,7 +370,7 @@ class OpenApiDocumentIT extends PostgresIntegrationTest {
             assertThat(sortValues).hasSize(definition.sortFields().size() * 3);
         }
 
-        assertThat(lists).isEqualTo(7);
+        assertThat(lists).isEqualTo(9);
         assertThat(operation("get", "/api/v1/products").get("parameters").findValues("name").stream()
                 .map(JsonNode::asString)).contains("q");
     }

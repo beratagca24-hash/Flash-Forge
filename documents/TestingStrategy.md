@@ -261,7 +261,7 @@ C-01 – C-04, C-06 – C-09 ve C-13 RES-001'de; C-05 CAM-004'te; C-10 – C-12 
 | ID | Senaryo | Beklenen |
 |---|---|---|
 | A-01 | Oturum yokken korumalı endpoint | `401 AUTHENTICATION_REQUIRED` |
-| A-02 | Müşteri A, müşteri B'nin rezervasyonunu veya siparişini okur | `404` |
+| A-02 | Müşteri A, müşteri B'nin rezervasyonunu veya siparişini okur | `404`; sipariş listesinde (`GET /orders`) satır ve toplam yalnızca A'nındır (`OrderListIT`) |
 | A-03 | Müşteri A, B'nin rezervasyonuyla `POST /orders` | `404 RESERVATION_NOT_FOUND`; durum değişmez |
 | A-04 | `CUSTOMER` rolüyle `/admin/*` | `403 ACCESS_DENIED` |
 | A-05 | CSRF token'ı olmadan POST | `403 CSRF_TOKEN_INVALID` |

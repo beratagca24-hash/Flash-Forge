@@ -1,5 +1,6 @@
 package com.flashforge.outbox.application;
 
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -10,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.flashforge.operations.application.StatusCounts;
 import com.flashforge.outbox.domain.AggregateType;
 import com.flashforge.outbox.domain.OutboxEventStatus;
 import com.flashforge.outbox.domain.OutboxEventType;
@@ -26,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** The Admin event history ({@code GET /admin/events}, OPS-001). No lock is taken. */
 @Service
-public class AdminEventQueries {
+public class AdminEventQueries implements StatusCounts {
 
     static final String STATUS = "status";
     static final String EVENT_TYPE = "eventType";
@@ -73,6 +75,16 @@ public class AdminEventQueries {
                 .map(this::view)
                 .toList();
         return PageView.of(items, parameters, events.count(filter));
+    }
+
+    @Override
+    public Subject subject() {
+        return Subject.EVENTS;
+    }
+
+    @Override
+    public Map<OutboxEventStatus, Long> countByStatus(Instant now) {
+        return events.countByStatus();
     }
 
     private AdminEventView view(ListedEvent row) {

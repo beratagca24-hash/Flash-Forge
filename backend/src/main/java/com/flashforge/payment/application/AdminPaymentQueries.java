@@ -1,5 +1,6 @@
 package com.flashforge.payment.application;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -8,6 +9,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.flashforge.operations.application.OverduePayments;
+import com.flashforge.operations.application.StatusCounts;
 import com.flashforge.payment.domain.PaymentAttemptStatus;
 import com.flashforge.payment.infrastructure.PaymentAttemptListRepository;
 import com.flashforge.payment.infrastructure.PaymentAttemptListRepository.Filter;
@@ -29,7 +32,7 @@ import com.flashforge.shared.time.DatabaseClock;
  * silently meaning "no filter".
  */
 @Service
-public class AdminPaymentQueries {
+public class AdminPaymentQueries implements StatusCounts, OverduePayments {
 
     static final String STATUS = "status";
     static final String ORDER_ID = "orderId";
@@ -70,6 +73,21 @@ public class AdminPaymentQueries {
                 .map(AdminPaymentQueries::view)
                 .toList();
         return PageView.of(items, parameters, attempts.count(filter));
+    }
+
+    @Override
+    public Subject subject() {
+        return Subject.PAYMENTS;
+    }
+
+    @Override
+    public Map<PaymentAttemptStatus, Long> countByStatus(Instant now) {
+        return attempts.countByStatus();
+    }
+
+    @Override
+    public long countOverdue(Instant now) {
+        return attempts.count(new Filter(null, null, null, null, now));
     }
 
     private static AdminPaymentView view(ListedAttempt row) {
