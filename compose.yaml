@@ -68,7 +68,7 @@ services:
   web:
     profiles: ["app"]
     build: ./frontend
-    image: flashforge-web:local
+    image: ghcr.io/beratagca24-hash/flash-forge-frontend:latest
     depends_on:
       app:
         condition: service_healthy

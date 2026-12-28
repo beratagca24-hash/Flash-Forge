@@ -434,20 +434,18 @@ Veri volume'de kalır. `docker compose down -v` veritabanını da **kalıcı ola
 
 ## 📦 Paketler (GitHub Container Registry)
 
-Backend, Docker imajı olarak `ghcr.io/beratagca24-hash/flash-forge` adresine yayınlanır. [publish-package.yml](.github/workflows/publish-package.yml) önce `./mvnw verify` çalıştırır; testler geçerse imajı derleyip gönderir.
+Backend `ghcr.io/beratagca24-hash/flash-forge`, arayüz `ghcr.io/beratagca24-hash/flash-forge-frontend` adresine Docker imajı olarak yayınlanır. [publish-package.yml](.github/workflows/publish-package.yml) önce `./mvnw verify` çalıştırır; testler geçerse imajı derleyip gönderir.
 
 | Etiket | Ne zaman oluşur |
 |---|---|
-| `latest` | `main` dalındaki backend veya imaj değişikliği |
+| `latest` | `main` dalındaki backend, arayüz veya imaj değişikliği |
 | `sha-<commit>` | Workflow'un her çalışması |
 | `1.2.3` | `v1.2.3` biçiminde bir Git etiketi gönderildiğinde |
 
-**Yayınlanan paketler.** Bugün dağıtılabilir tek çıktı backend imajıdır; GitHub'daki *Packages* bölümünde bu yüzden tek paket (`flash-forge`) görünür. Her `main` push'u ve her `v*.*.*` etiketi bu pakete yeni bir sürüm (etiket) ekler; ayrı paket oluşturmaz.
-
-| Paket | Durum |
+| Paket | İçerik |
 |---|---|
-| `ghcr.io/beratagca24-hash/flash-forge` (backend) | ✅ Yayınlanıyor |
-| `ghcr.io/beratagca24-hash/flash-forge-frontend` (Storefront ve Admin) | Yayınlanmıyor; imaj `frontend/Dockerfile` ile yerelde derlenir |
+| `ghcr.io/beratagca24-hash/flash-forge` | Backend (Spring Boot) |
+| `ghcr.io/beratagca24-hash/flash-forge-frontend` | Storefront ve Admin (nginx); `/api` isteklerini `app:8080` adresine iletir |
 
 PostgreSQL için resmi `postgres:18.7` imajı kullanılır; ayrı bir veritabanı paketi yayınlanmaz.
 
