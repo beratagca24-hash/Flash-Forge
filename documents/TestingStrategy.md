@@ -496,6 +496,23 @@ Benchmark raporu ortam bilgisini her zaman içerir: CPU, RAM, OS, Docker, DB aya
 
 `DatabaseFreezeIT` kendi container'ını dondurur (`support/DatabaseFreeze.java`). Container test bitince, hata olunca ve en geç 60 sn sonra bir zamanlayıcıyla yeniden çalıştırılır.
 
+**Üç uygulama kopyası (ADV-003, 29.12.2026).** `tests/multi-instance/run.mjs` tek PostgreSQL'e bağlı üç backend container'ı açar ve ikisini iş ortasında `SIGKILL` ile öldürür. İstemciler yük dengeleyicinin arkasındaymış gibi davranır: yanıt gelmezse veya `503` dönerse aynı `Idempotency-Key` ile sıradaki kopyayı dener. CI'daki `multi-instance` job'ı her push'ta çalıştırır (yaklaşık 5 dk). Bir kaydın hangi kopyada olduğu lease token'ının başındaki host adından okunur.
+
+| Tekrarlanan senaryo | Üç kopyayla nasıl sınanır | Beklenen |
+|---|---|---|
+| Şema kurulumu | Üç kopya boş veritabanında aynı anda açılır | Her migration bir kez uygulanır |
+| Oturum (ADR-012) | Bir kopyada açılan oturum diğerlerinde kullanılır | Üçü de kabul eder |
+| Idempotency (ADR-007) | Aynı anahtar üç kopyaya aynı anda gönderilir | Tek rezervasyon; iki yanıt replay |
+| Müşteri limiti (CAM-003) | Bir müşteri, sınırı 1 olan ürünü üç kopyadan aynı anda, üç ayrı anahtarla ister | Tek rezervasyon, iki `CUSTOMER_LIMIT_EXCEEDED` |
+| Fazla satış | 300 müşteri 100 adetlik stoğa aynı anda istek gönderir | Tam 100 rezervasyon, 200 `INSUFFICIENT_STOCK` |
+| O-03 | 100 siparişin olaylarını üç dispatcher paylaşır | Ödeme başına tek sonuç olayı, sağlayıcıda tek kayıt, dead letter yok |
+| O-14 | `app-2`, elinde geçerli bir outbox lease'i varken dondurulup öldürülür | Olayı başka kopya tamamlar; 100 sipariş `CONFIRMED`, stok 0/0 |
+| R-09 | Sonucu belirsiz 24 ödemeyi mutabakat worker'ları paylaşır | Hepsi bir kez `VOIDED`; stok 24/0 |
+| R-17 | `app-3`, elinde geçerli bir mutabakat lease'i varken dondurulup öldürülür | Ödemeyi başka kopya sonuçlandırır |
+| L-11 | 84 rezervasyonun süresi, kalan iki kopyanın expiry worker'ları çalışırken dolar; 24'ünün siparişi ve sonucu belirsiz ödemesi vardır | Siparişsiz 60'ın stoğu bir kez döner, rezervasyon başına tek `ReservationExpired`; siparişli 24'ün stoğu ayrılmış kalır |
+
+Sonda bekleyen olay ve sonuçsuz ödeme kalmadığı, ardından benchmark'ın sekiz veritabanı kontrolü (`tests/performance/sql/invariants.sql`) doğrulanır. Bu test doğruluğu sınar, hızı ölçmez. Expiry sırasında ölen bir worker burada sınanmaz; o durum X-06'dadır.
+
 Rezervasyonun commit öncesi geri alınması I-05 / O-02'de, outbox yazımının iş transaction'ıyla tutarlılığı O-01 / O-02'de (`outbox/OutboxWriterIT`, 20'şer tekrar) doğrulanır. `DatabaseOutageIT` kendi Spring context'inde (kendi container'ı) çalışır: HTTP ve worker havuzlarının bağlantı zaman aşımı 250 ms (Hikari'nin kabul ettiği en küçük değer), HTTP havuzu 5 bağlantı (kesinti hızlı düşsün, havuz hızlı dolsun; sınıflandırma ve kurtarma bu değerlere bağlı değil).
 
 **Bulunan hata ve düzeltme (TEST-009).** X-01 ilk koşuda, kesinti sırasında oturumlu her isteğin (public GET dahil) Tomcat'in HTML `500` sayfasını aldığını gösterdi: oturum okuması (Spring Session JDBC) filter zincirinde, Spring MVC'den önce başarısız oluyor, hata sayfasının dispatch'i oturumu tekrar okumaya çalışıp yine düşüyordu. ADR-011 §5 "Hikari bağlantı zaman aşımı → 503" der. Düzeltme: `shared/error/FilterDatabaseFailureFilter` (correlation filter'ından hemen sonra, oturum filter'ından önce) filter zincirindeki DB hatasını aynı `ApiExceptionHandler`'a verir: erişilemeyen DB `503 SERVICE_BUSY` + `Retry-After`, diğer DB hataları `500 INTERNAL_ERROR`, ikisi de problem+json; commit edilmiş yanıta dokunmaz. Regresyon: X-01 ve `shared/error/FilterDatabaseFailureFilterTest`. Transaction ortasında kopan bağlantı (`57P01`, `08xxx`) önce sınıflandırılmamıştı ve DB erişilebilir kaldığında `500 INTERNAL_ERROR` dönüyordu (X-02). Proje sahibinin 26.12.2026 kararıyla `503 SERVICE_BUSY` döner (ADR-011 §5 Ek); regresyon: X-02 ve `DatabaseFailuresTest`.
@@ -512,14 +529,15 @@ Rezervasyonun commit öncesi geri alınması I-05 / O-02'de, outbox yazımının
 6. E2E smoke test (ortam uygun olduğunda).
 7. Dependency ve güvenlik taraması (araç ve eşikler ayrıca belirlenecek).
 
-Geliştirme doğrudan `main` üzerinde yapılır (`ProjectRules.md` §8); branch ve merge adımı yoktur.
+Kalıcı tek dal `main`'dir. Değişiklik önce geçici bir `ci/<konu>` dalında CI'dan geçer, sonra `main`'e fast-forward edilir (`ProjectRules.md` §8).
 
-- Commit'ten önce yerelde `./mvnw verify` (frontend eklendiğinde build, test ve lint) geçmelidir.
+- Tam test ve build koşuları yerelde değil, GitHub Actions'ta yapılır (`AGENTS.md`, 29.12.2026).
 - Her commit imzalıdır; force push yapılmaz.
-- CI (ENV-006) `main`'e yapılan her push'ta çalışır. Başarısız bir koşu yeni bir düzeltme commit'iyle giderilir.
+- CI (ENV-006) her push'ta çalışır. Başarısız bir koşu yeni bir düzeltme commit'iyle giderilir.
 - **Uygulama (ENV-006, 24.12.2026):** `.github/workflows/ci.yml` her `push`, `pull_request` ve elle tetiklemede çalışır; tek job `./mvnw -B clean verify` koşturur (adım 2 ve 3: Surefire unit, Failsafe + Testcontainers `postgres:18.7` integration). Yetki `contents: read`, secret gerekmez; action'lar commit SHA'sına sabitlenmiştir. Toplamlar çalışma sayfasının özetine yazılır, Surefire/Failsafe raporları 14 gün artifact olarak saklanır. İmaj yayını ayrı workflow'dadır (`publish-package.yml`). Adım 1, 4–7 o tarihte yoktu.
 - **Güncelleme (ENV-006, 27.12.2026):** ayrı `frontend` job'ı Node 26 ile `npm ci`, `typecheck`, `lint`, `test` ve production `build` çalıştırır (adım 4, adım 5'in ve adım 1'in frontend kısmı). Backend lint/format ve güvenlik taraması (adım 7) henüz yoktur.
 - **Güncelleme (TEST-007, 28.12.2026):** ayrı `e2e` job'ı backend imajını ve PostgreSQL'i izole bir Compose projesinde başlatır, `npm run test:e2e` ile 21 tarayıcı testini koşar (adım 6). Yerelde: `bash tests/e2e/stack.sh up`, `cd frontend && npx playwright install chromium && npm run test:e2e`, sonunda `bash tests/e2e/stack.sh down`.
+- **Güncelleme (ADV-003, 29.12.2026):** ayrı `multi-instance` job'ı üç uygulama kopyasını tek veritabanında sınar (§8). `e2e` job'ı ayrıca `compose.yaml`'ı `app` profiliyle açar ve arayüzün yanıt verdiğini kontrol eder.
 
 ## 10. Çıkış kriterleri
 

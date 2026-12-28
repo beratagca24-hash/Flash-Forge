@@ -56,6 +56,7 @@ Dört senaryonun hepsinde beklenmeyen yanıt, `503`, deadlock ve tutarlılık ih
 | Transaction'ın ortasında hata veya kopan bağlantı | Hiçbir yazım kalmaz; aynı anahtar sonra bir kez başarılı olur | Geçti |
 | Yanıt kaybolur, istemci tekrar gönderir | Tek rezervasyon, tek sipariş | Geçti |
 | Worker iş ortasında ölür | Başka worker devralır; ödeme ve stok bir kez işlenir | Geçti |
+| Üç uygulama kopyasından ikisi iş ortasında öldürülür | Diğerleri devralır; ödeme, stok ve olaylar bir kez işlenir (`tests/multi-instance`) | Geçti |
 | Ödeme sağlayıcısı susar | Ödeme `UNKNOWN` olur, stok kesin sonuca kadar ayrılmış kalır | Geçti |
 | Veritabanı kesilir | `503` + `Retry-After`; dönünce iş kaldığı yerden sürer | Geçti |
 | Veritabanı bağlantıları kapatmadan donar | `503` + `Retry-After`, normalde yaklaşık 13 sn içinde; aynı anahtar sonra çalışır (`chaos/DatabaseFreezeIT`) | Geçti |
@@ -98,7 +99,7 @@ Backend sayıları 29.12.2026'daki yerel `./mvnw verify` koşusundandır. `a97f7
 - Yük üreticisi, uygulama ve veritabanı aynı dizüstü bilgisayarı paylaştı. Başka bir makinede sayılar değişir.
 - Ramp-up bir kez, diğer senaryolar iki kez koşuldu; koşular arası sapma istatistiksel olarak ölçülmedi.
 - Sipariş ve ödeme akışı yük altında ölçülmedi; doğrulukları testlerle doğrulandı.
-- Saatler süren yük ve birden fazla uygulama kopyası denenmedi.
+- Saatler süren yük denenmedi. Birden fazla uygulama kopyasının doğruluğu sınandı (§4), hızı ölçülmedi.
 - Toparlanma ölçümünün başarısız koşusunda bir istek 15 sn içinde yanıt almadı. Windows olay günlüğüne göre bilgisayar koşu başladıktan 26 sn sonra uykuya geçmişti; sürenin uykuda dolduğu bundan çıkarıldı, doğrudan kaydı yok. Sonraki 109 kesinti isteğinde tekrarlamadı (`PerformanceBaseline.md` §9.3).
 - Veritabanı donduğunda yoldaki 24 istekten 2'si `503` yerine yarım yanıt aldı (ADR-011, 28.12.2026 eki). İstemci bunu ağ hatası sayar ve aynı anahtarla tekrarlar.
 - Benchmark CI'da çalıştırılmadı. `benchmark.yml` yalnızca elle başlatılır ve henüz hiç başlatılmadı.
@@ -109,6 +110,7 @@ Backend sayıları 29.12.2026'daki yerel `./mvnw verify` koşusundandır. `a97f7
 cd backend && ./mvnw verify                                  # unit + integration
 cd frontend && npm ci && npm test                            # component testleri
 bash tests/e2e/stack.sh up && (cd frontend && npx playwright install chromium && npm run test:e2e); bash tests/e2e/stack.sh down
+node tests/multi-instance/run.mjs                            # üç uygulama kopyası, ayrı yığın
 bash tests/performance/run.sh all                            # benchmark, ayrı yığın
 bash tests/performance/recovery.sh                           # toparlanma ölçümü
 bash demo/demo.sh all                                        # demo sahneleri

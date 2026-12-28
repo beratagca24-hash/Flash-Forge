@@ -825,7 +825,7 @@ Lease kullanan worker'larda batch claim yoktur (ADR-010 §3). Throughput tur ba�
 
 ## 11. Ölçekleme yaklaşımı
 
-- İlk aşamada yatay ölçekleme, tek uygulamanın birden fazla instance'ı ile test edilir. Test, PostgreSQL bağlantı ve kilit davranışını kapsar (ADV-003).
+- Yatay ölçekleme, uygulamanın birden fazla instance'ı ile yapılır. Üç instance'ın tek PostgreSQL'de doğru çalıştığı, ikisi iş ortasında öldürülerek sınandı (ADV-003, 29.12.2026; `TestingStrategy.md` §8). Hız kazancı ölçülmedi.
 - Worker'ların farklı instance'larda güvenle çalışması `SKIP LOCKED`, lease ve durum kapılarıyla sağlanır. Lider seçimi gerekmez.
 - Bağlantı bütçesi instance başına 26'dır. PostgreSQL `max_connections` buna göre ayarlanır.
 - Performans darboğazı ölçülmeden Redis veya Kafka eklenmez. PostgreSQL ana doğruluk kaynağı olarak kalır.

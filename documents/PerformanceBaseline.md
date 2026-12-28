@@ -205,5 +205,5 @@ OUTAGE_SECONDS=60 bash tests/performance/recovery.sh
 | Sipariş ve ödeme akışının gecikmesi | Yük altında ölçülmedi (§7) |
 | 50 it/sn üzerindeki gecikme | Kırılma 50–100 it/sn arasındadır (§4.2); üzerinde gecikme yükün büyüklüğüne bağlıdır, sabit bir hedef anlamlı değildir |
 | Ramp-up tepesinden sonra outbox gecikmesi | Yalnızca açık olay sayısı ölçüldü (60 sn sonra 4.575), yaş ölçülmedi |
-| Uzun süreli (saatler) yük, birden fazla uygulama kopyası | Ölçülmedi; çoklu kopya MVP kapsamında değil (ADV-003) |
+| Uzun süreli (saatler) yük, birden fazla uygulama kopyası | Ölçülmedi; çoklu kopyanın yalnızca doğruluğu sınandı (ADV-003, 29.12.2026) |
 | Giriş (`POST /auth/login`) gecikmesi | Süreyi bilerek seçilen bcrypt maliyeti belirler (§6.6) |

@@ -416,8 +416,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
 - [ ] **ADV-002 — Kafka adapter ve Outbox yayınlama PoC'si**
   - Priority: P2 | Status: TODO | Dependencies: OUT-005, TEST-008
   - Kabul kriterleri: PostgreSQL worker ile broker yaklaşımı karşılaştırılmış.
-- [ ] **ADV-003 — Multi-instance worker testleri**
-  - Priority: P2 | Status: TODO | Dependencies: OUT-002, RES-004, PAY-003
+- [x] **ADV-003 — Multi-instance worker testleri**
+  - Priority: P2 | Status: DONE (29.12.2026): `tests/multi-instance`, CI job'ı `multi-instance`; eşleme `TestingStrategy.md` §8'de | Dependencies: OUT-002, RES-004, PAY-003
   - Kabul kriterleri: Birden fazla instance altında claim/lease güvenliği doğrulanmış (O-03, O-14, R-09, R-17, L-11 çok instance'lı tekrarları).
 
 ## 14. Bağımlılık grafiği kontrolü

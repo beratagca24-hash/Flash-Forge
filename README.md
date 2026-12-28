@@ -45,8 +45,9 @@ Komut; veritabanını, backend'i ve arayüzü ayrı bir yığında açar, örnek
 | 2.000 müşteri aynı anda, 500 adet stok | Tam 500 rezervasyon, 1.500 "stok yetersiz"; fazla satış yok |
 | 50 alışveriş/sn, 5 dakika | 13.235 rezervasyon, p95 48 ms |
 | Veritabanı kesintisi | `503` + `Retry-After`; aynı anahtarla tekrar tek rezervasyon üretir |
+| Üç uygulama kopyası, ikisi iş ortasında öldürülür | 100 adet stok için tam 100 onaylı sipariş; her ödeme bir kez işlenir |
 
-Tek bir dizüstü bilgisayarda ölçüldü; üretim kapasitesi olarak okunmamalıdır. Ayrıntılar: [TestReport.md](documents/TestReport.md).
+İlk üç sonuç tek bir dizüstü bilgisayarda ölçüldü ve üretim kapasitesi olarak okunmamalıdır; son satır CI'da her push'ta sınanır. Ayrıntılar: [TestReport.md](documents/TestReport.md).
 
 ## 🖼️ Ekranlar
 
@@ -86,7 +87,7 @@ Proje, bir flaş satışın şu sorunlarını hedefler:
 
 FlashForge eğitim ve portfolyo amaçlıdır: ödeme simüle edilir; gerçek para, kart bilgisi veya kullanıcı verisi kullanılmaz.
 
-> **⚠️ Önemli Not:** MVP tamamlandı, ancak proje **production-ready değildir**: tek uygulama kopyasıyla çalışır, ödeme simüledir. Müşteri tarafında kampanya, ürün, rezervasyon ve sipariş ekranları; yönetim tarafında ürün, stok ve kampanya işlemleri, kayıt listeleri, olay replay'i ve ödeme mutabakatı vardır. API uçları: [`documents/ApiSpecification.md`](documents/ApiSpecification.md).
+> **⚠️ Önemli Not:** MVP tamamlandı, ancak proje **production-ready değildir**: ödeme simüledir, TLS ve giriş denemesi sınırı yoktur. Müşteri tarafında kampanya, ürün, rezervasyon ve sipariş ekranları; yönetim tarafında ürün, stok ve kampanya işlemleri, kayıt listeleri, olay replay'i ve ödeme mutabakatı vardır. API uçları: [`documents/ApiSpecification.md`](documents/ApiSpecification.md).
 
 ---
 
@@ -164,7 +165,8 @@ Aşağıdaki kurallar kabul edilmiştir. Rezervasyon, sipariş, ödeme ve limit 
 - ✅ **Phase 2:** Kimlik doğrulama, katalog ve kampanya yönetimi, rezervasyon, expiry worker.
 - ✅ **Phase 3:** Sipariş, simüle ödeme, Outbox dispatcher, mutabakat, müşteri kotası, operasyon uçları, gözlemlenebilirlik, yük ve kesinti testleri.
 - ✅ **Frontend:** Storefront ve Admin arayüzleri (React, TypeScript, Vite, Tailwind CSS), component ve tarayıcı testleri.
-- 🕓 **MVP dışı:** Redis, Kafka ve birden fazla uygulama kopyası (ADV-001 – ADV-003).
+- ✅ **Birden fazla uygulama kopyası:** Üç kopyanın tek veritabanında doğru çalıştığı sınandı (ADV-003).
+- 🕓 **MVP dışı:** Redis ve Kafka (ADV-001, ADV-002).
 
 Ayrıntılar: [ProjectToDoList.md](documents/ProjectToDoList.md).
 
@@ -245,6 +247,7 @@ Flash-Forge/
 ├── demo/                                     # Tek komutla çalıştırma ve demo sahneleri (izole yığın)
 ├── infrastructure/observability/            # Prometheus (kurallar), Grafana (provisioning, dashboard), Tempo
 ├── tests/e2e/                                # Tarayıcı testlerinin izole yığını
+├── tests/multi-instance/                     # Tek veritabanında üç uygulama kopyası; ikisi iş ortasında öldürülür
 ├── tests/performance/                        # k6 benchmark senaryoları, izole perf yığını ve invariant kontrolleri
 ├── .dockerignore                             # İmaj build bağlamına girecek dosyalar
 ├── .env.example                              # Ortam değişkeni şablonu

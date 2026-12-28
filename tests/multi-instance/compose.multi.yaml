@@ -8,7 +8,7 @@ x-app: &app
   depends_on:
     postgres:
       condition: service_healthy
-  environment: &app-environment
+  environment:
     # "demo" for the endpoint that sets the outcome of simulated payments.
     SPRING_PROFILES_ACTIVE: demo
     FLASHFORGE_DB_HOST: postgres
@@ -21,11 +21,13 @@ x-app: &app
     FLASHFORGE_TRACING_EXPORT_ENABLED: "false"
     # Each provider call takes a second, so that an instance can be killed while it owns a record.
     FLASHFORGE_PAYMENT_SIMULATOR_LATENCY: 1s
-    # Shorter than the defaults (10m, 30s, 15m), so that expiry and voiding happen during the test. The lease keeps
-    # its default of 30 s.
+    # Shorter than the defaults (10m, 30s, 15m, 5m), so that expiry and voiding happen during the test. The deadline
+    # is longer than the reservation time: ordered reservations outlive it while their payment has no outcome. The
+    # lease keeps its default of 30 s.
     FLASHFORGE_RESERVATION_TTL: 1m
     FLASHFORGE_PAYMENT_RECONCILIATION_INITIALDELAY: 3s
-    FLASHFORGE_PAYMENT_RECONCILIATION_DEADLINE: 25s
+    FLASHFORGE_PAYMENT_RECONCILIATION_DEADLINE: 90s
+    FLASHFORGE_PAYMENT_RECONCILIATION_VOIDRETRYINTERVAL: 5s
   healthcheck:
     # The runtime image has no curl or wget; bash can open a TCP connection on its own.
     test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]

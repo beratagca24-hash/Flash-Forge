@@ -1784,8 +1784,19 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
   - Yapılan: Windows'ta çift tıklayarak çalıştırma (`başlat.bat`): Docker Desktop kapalıysa açar, `demo.sh start` çalıştırır, arayüzü tarayıcıda gösterir; D tuşu durdurur. Git Bash'i kendisi arar, çünkü Windows'ta `bash` komutu çoğunlukla WSL'i açar.
   - Doğrulama: Docker'ın ve `demo.sh`'ın yerine geçen denemelerle 11 durum (Docker kapalı, açılmıyor, kurulu değil; Git Bash yok; boşluklu ve Türkçe karakterli klasör; başlatma ve durdurma hatası). Gerçek yığınla açma, çalışırken yeniden açma ve D ile durdurma. Kapalı bir Docker Desktop'ın gerçekten açılması denenmedi.
 
+- `ADV-003` — Multi-instance worker testleri — Status: TODO → DONE
+  - Yapılan: `tests/multi-instance`: tek PostgreSQL'de üç uygulama kopyası; ikisi elinde iş varken `SIGKILL` ile öldürülür. CI'da ayrı job (`multi-instance`). Uygulama kodu değişmedi.
+  - Bulgu: Uygulamada hata çıkmadı. Bağımsız inceleme testte iki sorun buldu ve düzeltildi: iptal süresinin sınırına denk gelen ödeme 4–6 dakika ertelendiği için test bazen haksız yere düşebilirdi (`void-retry-interval`); yeniden denenen bir olay sonda fark edilmiyordu.
+  - Doğrulama: CI, `multi-instance` job'ı; eşleme `TestingStrategy.md` §8'de.
+- `ENV-006` — CI — Status: DONE (ek)
+  - Yapılan: `e2e` job'ı `compose.yaml`'ı `app` profiliyle de açar; bu yol daha önce hiç çalıştırılmamıştı. README'deki CI rozetleri GitHub'ın kendi rozetleriyle değiştirildi, çünkü depo gizliyken shields.io "repo or workflow not found" gösteriyordu.
+
 ### Kararlar
 - `başlat.bat` v1.0.0'a değil v1.1.0'a girer (proje sahibi, 29.12.2026).
+- `ADV-003` onaylandı; v1.0.0 etiketine girmez (proje sahibi, 29.12.2026).
+
+### Engeller ve riskler
+- Çoklu kopya testi doğruluğu sınar. Kopya sayısıyla hızın nasıl değiştiği ölçülmedi.
 
 ---
 
