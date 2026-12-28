@@ -34,7 +34,9 @@ cd Flash-Forge
 bash demo/demo.sh start       # ilk seferde imajlar derlenir; birkaç dakika sürer
 ```
 
-Komut; veritabanını, backend'i ve arayüzü ayrı bir yığında açar, örnek ürünlerle bir kampanya hazırlar, adresi (http://localhost:4183) ve o kuruluma özel parolaları yazar. Kapatmak için: `bash demo/demo.sh down`.
+**Windows'ta** son komut yerine `başlat.bat` dosyasına çift tıklayabilirsiniz: Docker Desktop kapalıysa açar, sistemi başlatır ve arayüzü tarayıcıda gösterir. Aynı pencerede D tuşu sistemi durdurur.
+
+Komut; veritabanını, backend'i ve arayüzü ayrı bir yığında açar, örnek ürünlerle bir kampanya hazırlar, adresi (http://localhost:4183) ve o kuruluma özel parolaları yazar. Kapatmak için: `bash demo/demo.sh down`. Bu yığının verileri kalıcı değildir; kapatınca silinir.
 
 ## 📊 Ölçülen sonuçlar
 
@@ -248,6 +250,7 @@ Flash-Forge/
 ├── .env.example                              # Ortam değişkeni şablonu
 ├── .gitattributes                            # Satır sonu kuralları
 ├── .gitignore                                # Git dışında tutulanlar
+├── başlat.bat                                # Windows'ta çift tıklayarak çalıştırma (demo/demo.sh start)
 ├── compose.yaml                              # PostgreSQL; isteğe bağlı backend, arayüz ve gözlemlenebilirlik profilleri
 ├── Dockerfile                                # Backend imajı (çok aşamalı build)
 ├── LICENSE                                   # MIT lisansı

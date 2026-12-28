@@ -1774,6 +1774,21 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-29 — v1.0.0 etiketi ve v1.1.0 hazırlığı
+
+### Görevler
+- `DOC-005` — v1.0.0 yayını — Status: DONE (ek)
+  - Yapılan: İmzalı `v1.0.0` etiketi `9f86d8f` üzerinde; GitHub sürüm sayfası Türkçe notlarla açıldı. Arayüz imajı da GHCR'de yayınlanır (`flash-forge-frontend`).
+  - Doğrulama: `9f86d8f` için `ci` ve `publish-package` yeşil; iki imaj da `latest` ve `sha-9f86d8f` etiketleriyle gönderildi.
+- `DOC-006` — v1.1.0 yayını — Status: IN_PROGRESS
+  - Yapılan: Windows'ta çift tıklayarak çalıştırma (`başlat.bat`): Docker Desktop kapalıysa açar, `demo.sh start` çalıştırır, arayüzü tarayıcıda gösterir; D tuşu durdurur. Git Bash'i kendisi arar, çünkü Windows'ta `bash` komutu çoğunlukla WSL'i açar.
+  - Doğrulama: Docker'ın ve `demo.sh`'ın yerine geçen denemelerle 11 durum (Docker kapalı, açılmıyor, kurulu değil; Git Bash yok; boşluklu ve Türkçe karakterli klasör; başlatma ve durdurma hatası). Gerçek yığınla açma, çalışırken yeniden açma ve D ile durdurma. Kapalı bir Docker Desktop'ın gerçekten açılması denenmedi.
+
+### Kararlar
+- `başlat.bat` v1.0.0'a değil v1.1.0'a girer (proje sahibi, 29.12.2026).
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

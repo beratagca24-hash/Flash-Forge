@@ -25,6 +25,7 @@ bash demo/demo.sh credentials   # parolalar; ekran paylaşmadan önce çalışt�
 bash demo/demo.sh start         # arayüzle birlikte: http://localhost:4183
 ```
 
+- Windows'ta `start` yerine depo kökündeki `başlat.bat` dosyasına çift tıklanabilir. Docker Desktop'ı gerekirse açar; aynı pencerede D tuşu `down` çalıştırır.
 - Yığın ayrıdır: Compose projesi `flashforge-demo`, `127.0.0.1:18083`. Geliştirme veritabanına dokunmaz.
 - Veritabanı bellektedir. `down`, Docker'ın yeniden başlaması veya PostgreSQL container'ının durması veriyi siler; sonra yeniden `up` ve `prepare` gerekir.
 - Parolalar her kurulumda rastgele üretilir ve yalnızca `demo/.env.demo` dosyasındadır (git'e girmez). `credentials` dışında hiçbir komut parola yazmaz.
