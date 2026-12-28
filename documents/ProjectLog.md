@@ -1653,6 +1653,18 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-28 — Yük altında düşen giriş testi
+
+### Görevler
+- `TEST-006` (düzeltme) — Status: DONE (değişmedi)
+  - Belirti: "opens the home page of the role and shows the user" testi bilgisayar meşgulken ara sıra düşüyordu (odak `main` yerine `body`'de).
+  - Kanıt: Aynı adımı 120 kez ölçen geçici test (60 boşta, 60 işlemci yükü altında): başlık göründüğü anda odak 5 kez henüz gelmemişti; her seferinde 19–97 ms içinde geldi. Geçici test silindi.
+  - Kök neden: Odak, sayfa çizildikten sonra çalışan bir React effect'iyle verilir (`MainContent.tsx`). Test, başlığı bekleyip odağı hemen kontrol ediyordu. Ürün hatası değildir.
+  - Yapılan: Ekranın gelmesini bekleyip odağı hemen kontrol eden 22 yer, odağın gelmesini koşullu bekler (`waitFor`). Sabit süreli bekleme yoktur; odak hiç gelmezse test yine düşer.
+  - Doğrulama: üç kontrol aynı anda çalışırken 663/663.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

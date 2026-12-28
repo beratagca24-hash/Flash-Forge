@@ -177,7 +177,7 @@ describe('order list', () => {
     expect(await screen.findByText('FF-1')).toBeInTheDocument();
     expect(queryOf(address())).toEqual({ status: 'CONFIRMED', page: '2' });
     expect(lastQuery(ORDERS)).toEqual({ ...DEFAULTS, status: 'CONFIRMED', page: '1' });
-    expect(screen.getByRole('heading', { name: 'Filtreye uyan 3 sipariş' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Filtreye uyan 3 sipariş' })).toHaveFocus());
   });
 
   it('tells an empty list from a filter without a match and from a page after the end', async () => {

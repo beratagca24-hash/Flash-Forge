@@ -112,7 +112,8 @@ describe('replay of an event', () => {
     backend.always(EVENTS, () => json(pageOf([queued])));
     answer.resolve(replayed());
 
-    expect(await notice(/Durumu “Bekliyor” oldu/)).toHaveFocus();
+    const focused = await notice(/Durumu “Bekliyor” oldu/);
+    await waitFor(() => expect(focused).toHaveFocus());
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(await screen.findByRole('cell', { name: /Bekliyor/ })).toBeInTheDocument();
     expect(backend.to(REPLAY)).toHaveLength(1);
@@ -143,7 +144,7 @@ describe('replay of an event', () => {
     const message = await within(dialog()).findByRole('alert');
     await waitFor(() => expect(message).toHaveTextContent(text));
     expect(message).toHaveTextContent(code);
-    expect(message).toHaveFocus();
+    await waitFor(() => expect(message).toHaveFocus());
     expect(within(dialog()).queryByRole('button', { name: 'Yeniden işle' })).toBeNull();
     // The question and its consequences are over; the event is still named.
     expect(dialog()).toHaveAccessibleName(status < 500 ? 'İşlem yapılmadı' : 'Sonuç bilinmiyor');
@@ -315,7 +316,8 @@ describe('reconciliation of a payment', () => {
     backend.always(PAYMENTS, () => json(pageOf([done])));
     await userEvent.click(inDialog('Mutabakatı tetikle'));
 
-    expect(await notice(text)).toHaveFocus();
+    const focused = await notice(text);
+    await waitFor(() => expect(focused).toHaveFocus());
     expect(screen.queryByText(/yeniden sorar/)).not.toBeInTheDocument();
     expect(await screen.findByRole('cell', { name: new RegExp(badge) })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Mutabakatı tetikle' })).not.toBeInTheDocument();
@@ -332,7 +334,7 @@ describe('reconciliation of a payment', () => {
     await userEvent.click(inDialog('Mutabakatı tetikle'));
 
     const message = await notice(/Sonuç hâlâ belirsiz/);
-    expect(message).toHaveFocus();
+    await waitFor(() => expect(message).toHaveFocus());
     expect(message).toHaveTextContent('en erken 27 Aralık 2026 20:00 zamanında yeniden sorar');
   });
 
@@ -376,7 +378,7 @@ describe('reconciliation of a payment', () => {
     const message = within(dialog()).getByRole('alert');
     await waitFor(() => expect(message).toHaveTextContent(text));
     expect(message).toHaveTextContent(code);
-    expect(message).toHaveFocus();
+    await waitFor(() => expect(message).toHaveFocus());
     await waitFor(() => expect(backend.queriesTo(PAYMENTS)).toHaveLength(loads + 1));
     expect(within(dialog()).queryByRole('button', { name: 'Mutabakatı tetikle' })).toBeNull();
     expect(backend.to(RECONCILE)).toHaveLength(1);

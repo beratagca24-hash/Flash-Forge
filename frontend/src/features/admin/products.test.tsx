@@ -60,7 +60,7 @@ describe('new product', () => {
     await submit();
 
     const done = await screen.findByRole('group', { name: 'Ürün oluşturuldu' });
-    expect(done).toHaveFocus();
+    await waitFor(() => expect(done).toHaveFocus());
     // No description: the field is optional and an empty one is not sent.
     expect(bodies(CREATE)).toEqual([
       { sku: 'FF-9', name: 'Şarj Standı', unitPrice: '1299.90', currency: 'TRY' },
@@ -121,7 +121,7 @@ describe('new product', () => {
 
     // This request has no idempotency key.
     const message = await screen.findByText(/oluşturulup oluşturulmadığı bilinmiyor/);
-    expect(message.closest('[role=alert]')).toHaveFocus();
+    await waitFor(() => expect(message.closest('[role=alert]')).toHaveFocus());
     expect(backend.to(CREATE)).toHaveLength(1);
   });
 });
@@ -159,7 +159,7 @@ describe('product to edit', () => {
     await submit();
 
     const notice = await screen.findByText('Değişiklikler kaydedildi.');
-    expect(notice.closest('[role=status]')).toHaveFocus();
+    await waitFor(() => expect(notice.closest('[role=status]')).toHaveFocus());
     expect(bodies(PATCH)).toEqual([{ unitPrice: '1350.00', status: 'INACTIVE' }]);
     // The answer has every value, although the product is not public any more.
     expect(field('Normal fiyat')).toHaveValue('1.350,00');
@@ -260,7 +260,7 @@ describe('stock adjustment', () => {
 
     const notice = await screen.findByText(/stoğu 7 adet azaltıldı/);
     expect(notice).toHaveTextContent('Eldeki: 43, ayrılan: 5, kullanılabilir: 38.');
-    expect(notice.closest('[role=status]')).toHaveFocus();
+    await waitFor(() => expect(notice.closest('[role=status]')).toHaveFocus());
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(bodies(ADJUST)).toEqual([{ delta: -7, reason: 'Sayım farkı' }]);
     expect(keys()).toEqual([expect.stringMatching(/^[0-9a-f-]{36}$/)]);
@@ -310,7 +310,7 @@ describe('stock adjustment', () => {
 
     const message = await screen.findByText(/uygulanıp uygulanmadığı bilinmiyor/);
     expect(message).toHaveTextContent('Yeniden denemek güvenlidir');
-    expect(message.closest('[role=alert]')).toHaveFocus();
+    await waitFor(() => expect(message.closest('[role=alert]')).toHaveFocus());
     expect(keys()).toHaveLength(3);
     // Only the same action can be repeated.
     expect(field('Adet')).toHaveAttribute('readonly');

@@ -103,7 +103,7 @@ describe('login', () => {
     expect(await heading('Aktif kampanyalar')).toBeInTheDocument();
     expect(address()).toBe('/');
     expect(within(screen.getByRole('banner')).getByText('Mert Müşteri')).toBeInTheDocument();
-    expect(screen.getByRole('main')).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
   });
 
   it('returns an admin to the address that asked for the login', async () => {
@@ -240,7 +240,7 @@ describe('login', () => {
     renderAt('/login');
 
     const email = await screen.findByLabelText<HTMLInputElement>('E-posta');
-    expect(email).toHaveFocus();
+    await waitFor(() => expect(email).toHaveFocus());
     expect(email.form?.method).toBe('post');
     expect(email).toHaveAttribute('autocomplete', 'username');
     expect(passwordField()).toHaveAttribute('type', 'password');
@@ -293,7 +293,8 @@ describe('login page during the first session check', () => {
     expect(screen.queryByLabelText('E-posta')).not.toBeInTheDocument();
     answer.resolve(problem(401, 'AUTHENTICATION_REQUIRED'));
 
-    expect(await within(card).findByLabelText('E-posta')).toHaveFocus();
+    const focused = await within(card).findByLabelText('E-posta');
+    await waitFor(() => expect(focused).toHaveFocus());
     expect(within(card).queryByRole('status')).not.toBeInTheDocument();
   });
 });

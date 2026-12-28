@@ -273,7 +273,7 @@ describe('ordering', () => {
 
     const heading = await title('Rezervasyonun süresi doldu');
     expect(screen.getByText(/Sipariş oluşturulmadı, ücret alınmadı/)).toBeInTheDocument();
-    expect(heading).toHaveFocus();
+    await waitFor(() => expect(heading).toHaveFocus());
   });
 
   it('waits for the answer when the countdown ends while the order is on its way', async () => {
@@ -409,7 +409,8 @@ describe('order page', () => {
     await pass(SECOND);
 
     expect(screen.queryByRole('button', { name: /^Yenile/ })).not.toBeInTheDocument();
-    expect(await title('Ödeme işleniyor')).toHaveFocus();
+    const focused = await title('Ödeme işleniyor');
+    await waitFor(() => expect(focused).toHaveFocus());
   });
 
   it('keeps asking calmly while the payment is being verified', async () => {

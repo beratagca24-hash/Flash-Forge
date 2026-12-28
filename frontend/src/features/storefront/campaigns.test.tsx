@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -211,7 +211,7 @@ describe('home page', () => {
     expect(await screen.findByRole('region', { name: 'Birinci' })).toBeInTheDocument();
     expect(address()).toBe('/');
     expect(backend.queriesTo(LIST_ROUTE).map((query) => query.get('page'))).toEqual(['1', '0']);
-    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
   });
 
   it('keeps the old page and says so while a busy server is asked again for the next one', async () => {

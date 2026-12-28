@@ -76,7 +76,7 @@ describe('storefront', () => {
     await userEvent.click(await screen.findByRole('link', { name: 'Ana sayfaya dön' }));
 
     expect(await findPageHeading('Aktif kampanyalar')).toBeInTheDocument();
-    expect(screen.getByRole('main')).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
   });
 });
 

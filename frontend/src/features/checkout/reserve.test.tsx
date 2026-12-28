@@ -88,7 +88,8 @@ describe('who can reserve', () => {
     await user.type(screen.getByLabelText('Parola'), PASSWORD);
     await user.click(screen.getByRole('button', { name: 'Giriş yap' }));
 
-    expect(await button()).toHaveFocus();
+    const focused = await button();
+    await waitFor(() => expect(focused).toHaveFocus());
     expect(address()).toBe(PATH);
     expect(backend.to(RESERVE)).toHaveLength(0);
   });
@@ -464,7 +465,7 @@ describe('refusals', () => {
     const alert = await screen.findByText('Rezervasyon yapılmadı: Kulaklık');
     await waitFor(() => expect(screen.queryByRole('button', { name: /Rezerve et/ })).toBeNull());
     expect(alert.closest('[role="alert"]')).toHaveTextContent(message);
-    expect(alert.closest('[role="alert"]')).toHaveFocus();
+    await waitFor(() => expect(alert.closest('[role="alert"]')).toHaveFocus());
   });
 
   it('shows that the campaign is gone', async () => {

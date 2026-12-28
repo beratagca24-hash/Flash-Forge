@@ -157,7 +157,8 @@ describe('new campaign', () => {
     expect(screen.getByText(/saat dilimindedir \(Europe\/Istanbul\)/)).toBeInTheDocument();
     await submit();
 
-    expect(await screen.findByRole('group', { name: 'Taslak oluşturuldu' })).toHaveFocus();
+    const focused = await screen.findByRole('group', { name: 'Taslak oluşturuldu' });
+    await waitFor(() => expect(focused).toHaveFocus());
     expect(bodies(CREATE)).toEqual([
       {
         name: 'Yıl Sonu',
@@ -358,7 +359,7 @@ describe('draft', () => {
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Kampanyayı yayınla' }));
     expect(await within(dialog).findByText(/en az bir ürün olmalı/)).toBeInTheDocument();
-    expect(within(dialog).getByRole('alert')).toHaveFocus();
+    await waitFor(() => expect(within(dialog).getByRole('alert')).toHaveFocus());
 
     backend.always(ROUTE, () =>
       json(campaign({ status: 'PUBLISHED', effectiveStatus: 'SCHEDULED' })),
