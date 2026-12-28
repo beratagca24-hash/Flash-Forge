@@ -1,7 +1,8 @@
 # ENV-006: the test gate, on every push and pull request. The backend job runs the whole backend test suite
 # (unit tests with Surefire, integration tests with Failsafe against a real postgres:18.7 container started by
 # Testcontainers); the frontend job runs typecheck, lint, tests and the production build; the e2e job runs the
-# browser tests (TEST-007) against the backend image and a real PostgreSQL. It publishes nothing and needs no
+# browser tests (TEST-007) against the backend image and a real PostgreSQL; the multi-instance job runs three
+# application instances on one database and kills two of them (ADV-003). It publishes nothing and needs no
 # secrets; image publishing stays in publish-package.yml.
 name: ci
 
@@ -140,3 +141,14 @@ jobs:
           curl -fsS -o /dev/null http://localhost:4183/
           curl -fsS -o /dev/null http://localhost:4183/api/v1/products
           bash demo/demo.sh down
+
+  multi-instance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      - name: Three instances on one database
+        run: node tests/multi-instance/run.mjs

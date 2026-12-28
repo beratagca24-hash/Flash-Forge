@@ -1,0 +1,68 @@
+# Three application instances on one PostgreSQL (ADV-003). Own project name, database in memory, nothing shared with
+# the development stack. tests/multi-instance/run.mjs builds, starts and removes it and generates the passwords.
+name: flashforge-multi
+
+x-app: &app
+  image: flashforge-multi:local
+  pull_policy: never
+  depends_on:
+    postgres:
+      condition: service_healthy
+  environment: &app-environment
+    # "demo" for the endpoint that sets the outcome of simulated payments.
+    SPRING_PROFILES_ACTIVE: demo
+    FLASHFORGE_DB_HOST: postgres
+    FLASHFORGE_DB_PORT: 5432
+    FLASHFORGE_DB_NAME: flashforge
+    FLASHFORGE_DB_USERNAME: flashforge
+    FLASHFORGE_DB_PASSWORD: ${MULTI_DB_PASSWORD:?start this stack with tests/multi-instance/run.mjs}
+    FLASHFORGE_DEMO_CUSTOMER_PASSWORD: ${MULTI_PASSWORD:?start this stack with tests/multi-instance/run.mjs}
+    FLASHFORGE_DEMO_ADMIN_PASSWORD: ${MULTI_PASSWORD:?start this stack with tests/multi-instance/run.mjs}
+    FLASHFORGE_TRACING_EXPORT_ENABLED: "false"
+    # Each provider call takes a second, so that an instance can be killed while it owns a record.
+    FLASHFORGE_PAYMENT_SIMULATOR_LATENCY: 1s
+    # Shorter than the defaults (10m, 30s, 15m), so that expiry and voiding happen during the test. The lease keeps
+    # its default of 30 s.
+    FLASHFORGE_RESERVATION_TTL: 1m
+    FLASHFORGE_PAYMENT_RECONCILIATION_INITIALDELAY: 3s
+    FLASHFORGE_PAYMENT_RECONCILIATION_DEADLINE: 25s
+  healthcheck:
+    # The runtime image has no curl or wget; bash can open a TCP connection on its own.
+    test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+    interval: 3s
+    timeout: 5s
+    retries: 60
+    start_period: 10s
+
+services:
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: flashforge
+      POSTGRES_USER: flashforge
+      POSTGRES_PASSWORD: ${MULTI_DB_PASSWORD:?start this stack with tests/multi-instance/run.mjs}
+    # ADR-011: 26 connections per instance, three instances and some room for psql.
+    command: ["postgres", "-c", "max_connections=90"]
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flashforge -d flashforge"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # The host name is the beginning of the lease tokens (locked_by, ADR-010 §2): it tells whose record it is.
+  app-1:
+    <<: *app
+    build:
+      context: ../..
+    hostname: app-1
+    ports: ["127.0.0.1:18091:8080"]
+  app-2:
+    <<: *app
+    hostname: app-2
+    ports: ["127.0.0.1:18092:8080"]
+  app-3:
+    <<: *app
+    hostname: app-3
+    ports: ["127.0.0.1:18093:8080"]
