@@ -67,7 +67,7 @@ test('an administrator logs in and finds a purchase in every list', async ({
 
   await menu(page).getByRole('link', { name: 'Kampanyalar', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Kampanyalar' })).toBeVisible();
-  await expect(row('Aktif kampanyalar', campaign.name)).toBeVisible();
+  await expect(row('Kampanyalar', campaign.name)).toContainText('Aktif');
 });
 
 test('a list is filtered and sorted, and its address keeps both', async ({
@@ -149,7 +149,11 @@ test('an administrator brings a new product on sale and ends the campaign', asyn
   await page.getByLabel('Bitiş').fill(localTime(24));
   await page.getByRole('button', { name: 'Taslağı oluştur' }).click();
   await expect(page.getByRole('heading', { name: 'Taslak oluşturuldu' })).toBeVisible();
-  await page.getByRole('link', { name: 'Kampanyaya ürün ekle' }).click();
+  // A draft is in the list of campaigns.
+  await page.goto('/admin/campaigns?effectiveStatus=DRAFT');
+  const listed = page.getByRole('row').filter({ hasText: campaign });
+  await expect(listed).toContainText('Taslak');
+  await listed.getByRole('link', { name: `Yönet: ${campaign}` }).click();
   await expect(page.getByRole('heading', { level: 1, name: campaign })).toBeVisible();
   const campaignId = new URL(page.url()).pathname.split('/').at(-1) ?? '';
 
@@ -190,6 +194,9 @@ test('an administrator brings a new product on sale and ends the campaign', asyn
   await visitorPage.reload();
   await expect(visitorPage.getByText('Kampanya fiyatları artık geçerli değil.')).toBeVisible();
   await expect(reserveLink).toHaveCount(0);
+
+  await page.goto('/admin/campaigns?effectiveStatus=ENDED');
+  await expect(listed).toContainText('Sona erdi');
 });
 
 test('an administrator lets an event that was given up be processed again', async ({

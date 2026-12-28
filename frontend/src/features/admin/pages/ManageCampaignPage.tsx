@@ -16,7 +16,6 @@ import {
   type AdminCampaign,
   adminCampaignQuery,
   invalidateCampaigns,
-  rememberCampaign,
 } from '../api/campaigns';
 import { CAMPAIGN_STATUSES } from '../api/statuses';
 import { CampaignForm } from '../components/CampaignForm';
@@ -40,14 +39,7 @@ export function ManageCampaignPage() {
 function CampaignToManage({ campaignId }: { campaignId: string }) {
   const query = useQuery(adminCampaignQuery(campaignId));
   const { data } = query;
-  const isFound = data !== undefined;
   useDocumentTitle(data?.name ?? 'Kampanya');
-
-  useEffect(() => {
-    if (isFound) {
-      rememberCampaign(campaignId);
-    }
-  }, [campaignId, isFound]);
 
   return (
     <>

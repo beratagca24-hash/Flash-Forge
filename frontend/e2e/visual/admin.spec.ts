@@ -94,7 +94,7 @@ capture('dashboard', 'focus', () => ({
   ready: overview,
   act: (page) => page.getByRole('link', { name: 'Sonucu belirsiz ödeme' }).focus(),
 }));
-captureStates('dashboard', '/admin/dashboard', '/admin/orders', 'Sayılar');
+captureStates('dashboard', '/admin/dashboard', '/admin/operations/summary', 'Sayılar');
 
 capture('shell', 'menu-focus', () => ({
   path: '/admin/events?status=PROCESSED',
@@ -237,47 +237,27 @@ capture('product-edit', 'error', () => ({
 
 // ---------------------------------------------------------------------------------- campaigns
 
-/** Campaigns that were opened in this browser before. */
-const withRecent = (page: Page) =>
-  page.addInitScript(
-    (ids) => localStorage.setItem('flashforge:user:recent-campaigns', ids),
-    [data.draft, data.scheduledCampaign, data.endedCampaign, data.activeCampaign].join(','),
-  );
-const activeList = heading(/^\d+ aktif kampanya$/);
 capture('campaigns', 'list', () => ({
   path: '/admin/campaigns',
-  ready: activeList,
-  prepare: withRecent,
-  act: (page) => Promise.resolve(page.getByRole('link', { name: 'Kasım Akıllı Ev Haftası' })),
+  ready: heading(/^\d+ kampanya$/),
+  // Drafts and ended campaigns as well.
+  act: (page) => Promise.resolve(page.getByRole('cell', { name: 'Sona erdi' }).first()),
 }));
-capture('campaigns', 'bad-id', () => ({
-  path: '/admin/campaigns',
-  ready: activeList,
-  act: async (page) => {
-    await page.getByLabel('Kampanya kimliği').fill('2e4e47c2');
-    await page.getByRole('button', { name: 'Kampanyayı aç' }).click();
-    return page.getByText('Kimliğin tamamını girin (36 karakter).');
-  },
+capture('campaigns', 'drafts', () => ({
+  path: '/admin/campaigns?effectiveStatus=DRAFT',
+  ready: heading(/^Filtreye uyan \d+ kampanya$/),
 }));
-capture('campaigns', 'recent-error', () => ({
-  path: '/admin/campaigns',
-  ready: activeList,
-  prepare: async (page) => {
-    await withRecent(page);
-    await answerRequest(
-      `/admin/campaigns/${data.draft}`,
-      {},
-      problem(500, 'INTERNAL_ERROR'),
-    )(page);
-  },
-  act: (page) => Promise.resolve(page.getByText('Yüklenemedi')),
+capture('campaigns', 'no-match', () => ({
+  path: '/admin/campaigns?effectiveStatus=SCHEDULED',
+  ready: heading('Filtreye uyan kampanya yok'),
+  prepare: answerRequest('/admin/campaigns', {}, EMPTY),
 }));
 captureStates(
   'campaigns',
   '/admin/campaigns',
-  '/campaigns/active',
-  'Aktif kampanyalar',
-  'Şu anda aktif kampanya yok',
+  '/admin/campaigns',
+  'Kampanyalar',
+  'Henüz kampanya yok',
 );
 
 const createDraft = button('Taslağı oluştur');

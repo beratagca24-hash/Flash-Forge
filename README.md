@@ -317,9 +317,9 @@ Bu yığın geliştirme veritabanına dokunmaz. Arayüzlü demo ve anlatım sır
 | `/reservations/:reservationId` | Rezervasyon: kalan süre, toplam, siparişi onaylama (giriş gerekir) |
 | `/orders/:orderId` | Sipariş ve simüle ödemenin durumu (giriş gerekir) |
 | `/login` | Giriş |
-| `/admin/dashboard` | Yönetim (yalnızca `ADMIN`): genel bakış, listelerin sayıları |
+| `/admin/dashboard` | Yönetim (yalnızca `ADMIN`): genel bakış, durum başına kayıt sayıları |
 | `/admin/products`, `/admin/products/all` | Satıştaki ürünler, bütün ürünler; `/new` yeni ürün, `/:productId` düzenleme |
-| `/admin/campaigns` | Aktif ve son açılan kampanyalar; `/new` taslak, `/:campaignId` ürünler, yayınlama, bitirme |
+| `/admin/campaigns` | Bütün kampanyalar (taslak ve bitmiş dahil); `/new` taslak, `/:campaignId` ürünler, yayınlama, bitirme |
 | `/admin/inventory` | Stok listesi ve stok düzeltme |
 | `/admin/reservations`, `/admin/orders`, `/admin/payments`, `/admin/events` | Filtrelenebilir kayıt listeleri |
 

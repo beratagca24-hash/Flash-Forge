@@ -3,9 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   clearUserStorage,
   readTabStorage,
-  readUserStorage,
   writeTabStorage,
-  writeUserStorage,
 } from './userStorage';
 
 afterEach(() => {
@@ -15,15 +13,13 @@ afterEach(() => {
 });
 
 describe('user storage', () => {
-  it('keeps a value until the data of the user is cleared, and touches nothing else', () => {
+  it('also removes what an earlier version kept for all tabs, and touches nothing else', () => {
     localStorage.setItem('other', 'stays');
-    writeUserStorage('recent', 'a,b');
-    expect(readUserStorage('recent')).toBe('a,b');
+    localStorage.setItem('flashforge:user:recent-campaigns', 'a,b');
 
     clearUserStorage();
 
-    expect(readUserStorage('recent')).toBeUndefined();
-    expect(localStorage.getItem('other')).toBe('stays');
+    expect({ ...localStorage }).toEqual({ other: 'stays' });
   });
 
   it('keeps a value for this tab until it is removed or the data of the user is cleared', () => {
@@ -40,7 +36,6 @@ describe('user storage', () => {
   });
 
   it('gives a value of this tab to its owner only, and can keep it when the rest is cleared', () => {
-    writeUserStorage('recent', 'a');
     writeTabStorage('u1', 'a:b', '1');
     writeTabStorage('u2', 'a:b', '2');
     expect(readTabStorage('u1', 'a:b')).toBe('1');
@@ -48,7 +43,6 @@ describe('user storage', () => {
 
     clearUserStorage((owner) => owner === 'u1');
 
-    expect(readUserStorage('recent')).toBeUndefined();
     expect(readTabStorage('u1', 'a:b')).toBe('1');
     expect(readTabStorage('u2', 'a:b')).toBeUndefined();
   });
@@ -60,8 +54,6 @@ describe('user storage', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked);
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked);
 
-    expect(() => writeUserStorage('recent', 'a')).not.toThrow();
-    expect(readUserStorage('recent')).toBeUndefined();
     expect(() => writeTabStorage('u1', 'recent', 'a')).not.toThrow();
     expect(readTabStorage('u1', 'recent')).toBeUndefined();
   });

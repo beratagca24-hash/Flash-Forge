@@ -1,19 +1,19 @@
 # FlashForge — Admin Ekranları
 
 **Durum:** ACCEPTED (27.12.2026, proje sahibinin genel onayıyla)
-**Son güncelleme:** 28.12.2026 (FE-006: olay ve ödeme operasyonları)
+**Son güncelleme:** 28.12.2026 (kampanya listesi ve özet endpoint'i; önceki: FE-006)
 **Kurallar:** `DesignSystem.md` (§2.1 Admin bileşenleri, §4 durum kalıbı).
 
 ## 1. Bilgi mimarisi
 
 | Adres | Ekran | Menüde | Veri |
 |---|---|---|---|
-| `/admin/dashboard` | Genel bakış | Genel bakış | Listelerin `totalElements` değerleri (`size=1`) |
+| `/admin/dashboard` | Genel bakış | Genel bakış | `GET /admin/operations/summary` |
 | `/admin/products` | Satıştaki ürünler | Ürünler | `GET /products` |
 | `/admin/products/all` | Tüm ürünler | (Ürünler seçili) | `GET /admin/inventory` |
 | `/admin/products/new` | Yeni ürün | (Ürünler seçili) | `POST /admin/products` |
 | `/admin/products/:productId` | Ürünü düzenle | (Ürünler seçili) | `GET /products/{id}`, yoksa `GET /admin/inventory?productId=`; `PATCH /admin/products/{id}` |
-| `/admin/campaigns` | Kampanyalar | Kampanyalar | `GET /campaigns/active`, son açılanlar için `GET /admin/campaigns/{id}` |
+| `/admin/campaigns` | Kampanyalar | Kampanyalar | `GET /admin/campaigns` |
 | `/admin/campaigns/new` | Yeni kampanya | (Kampanyalar seçili) | `POST /admin/campaigns` |
 | `/admin/campaigns/:campaignId` | Kampanya yönetimi | (Kampanyalar seçili) | `GET /admin/campaigns/{id}`, `GET /campaigns/{id}`; `PATCH`, `publish`, `end`, `PUT …/products/{id}` |
 | `/admin/inventory` | Stok | Stok | `GET /admin/inventory`; `POST …/adjustments` |
@@ -49,7 +49,7 @@ API sipariş ve rezervasyon listesini kendi kimliğiyle filtrelemez; ödemeden s
 
 ## 2. Ortak liste ekranı
 
-Beş kayıt listesi ve iki ürün görünümü aynı düzendedir.
+Beş kayıt listesi, kampanya listesi ve iki ürün görünümü aynı düzendedir.
 
 **Göz sırası:** 1) kayıt sayısı ve durum rozetleri, 2) tutar / adet, 3) zaman ve bağlantılar.
 
@@ -69,6 +69,7 @@ Beş kayıt listesi ve iki ürün görünümü aynı düzendedir.
 | Siparişler | Durum, müşteri, rezervasyon, oluşturulma aralığı | Sipariş no, Durum, Tutar, Oluşturulma | Müşteri, Güncellenme |
 | Ödemeler | Durum, sipariş, "Yalnızca gecikmiş", oluşturulma aralığı | Ödeme, Durum (+ "Gecikmiş"), Tutar, Oluşturulma | Mutabakat denemesi, Güncellenme |
 | Olaylar | Durum, olay, kayıt türü, kayıt kimliği, oluşturulma aralığı | Olay (Türkçe ad + kod), Durum, Oluşturulma | Deneme, Sonraki deneme, Güncellenme |
+| Kampanyalar | Durum | Kampanya, Durum, Başlangıç, Bitiş, "Yönet" | Oluşturulma |
 | Satıştaki ürünler | Arama (ad veya kod) | Ürün, Normal fiyat, "Düzenle" | — |
 | Tüm ürünler | — | Ürün (ad, kod, durum), Kullanılabilir, Stok güncellemesi, "Düzenle" | Eldeki, Ayrılan |
 
@@ -93,7 +94,7 @@ Beş kayıt listesi ve iki ürün görünümü aynı düzendedir.
 - **Siparişler:** Ödeme bekleyen, Onaylanan, Ödemesi başarısız.
 - **Ödemeler, Olaylar:** durum başına bir satır (rozet + sayı); iki panel `lg`'den itibaren yan yana.
 - **Rezervasyonlar ve katalog:** Aktif rezervasyon, Ödeme bekleyen rezervasyon, Aktif kampanya, Satıştaki ürün.
-- Her kart ve satır, sayının geldiği filtrelenmiş listeye giden tek bağlantıdır. Sayılar 18 küçük liste isteğinden gelir: özet endpoint'i uygulanmamıştır (`ApiSpecification.md` §5). Prometheus, Grafana ve actuator'a bağlantı yoktur. Eğilim, yüzde ve grafik yoktur: API vermez.
+- Her kart ve satır, sayının geldiği filtrelenmiş listeye giden tek bağlantıdır. Bütün sayılar tek istekten ve aynı andan gelir (`ApiSpecification.md` §5.6). Prometheus, Grafana ve actuator'a bağlantı yoktur. Eğilim, yüzde ve grafik yoktur: API vermez.
 
 | 360 | 768 | 1280 |
 |---|---|---|
@@ -108,10 +109,7 @@ Beş kayıt listesi ve iki ürün görünümü aynı düzendedir.
 
 ## 5. Kampanyalar
 
-- **Liste ekranı ne içerir, ekranda yazar:** "Sistem taslak, yaklaşan ve bitmiş kampanyaları listelemez. Burada aktif kampanyalar ve bu tarayıcıda son açtıklarınız görünür; diğerlerini kimliğiyle açın."
-- **Aktif kampanyalar (en üstte):** ad, ürün sayısı, başlangıç, bitiş; sıralama ("Bitiş: önce en yakın") ve sayfalama.
-- **Son açılanlar:** en fazla 10; tarayıcıda yalnızca kimlikler saklanır, ad ve durum her seferinde API'den gelir. Çıkışta silinir.
-- **Kimlikle aç:** son açılanların yanında; tek satırda alan + "Aç".
+- **Liste:** ortak liste ekranı (§2); taslak, yaklaşan, aktif ve bitmiş bütün kampanyalar, en yeni oluşturulan üstte. Durum filtresi `effectiveStatus`'tur. Her satırda "Yönet". Kampanya yoksa "Kampanya oluştur".
 - **Yeni kampanya:** ad, başlangıç, bitiş (cihazın saat diliminde; dilimin adı yazar). Sonuç: "Taslak oluşturuldu" paneli; "Kampanyaya ürün ekle".
 - **Kampanya yönetimi:** başlıkta ad ve eylemler: "Yayınla" (taslak; sayfanın tek birincil butonu), "Kampanyayı bitir" (taslak, yakında, aktif). Altında bilgi paneli: durum ve kimlik, yayından sonra tarihler de. Taslakta tarihler yalnızca ad ve tarih formundadır.
 - **Yayınlama:** Formda kaydedilmemiş değişiklik varsa dialog açılmaz. Sayfada "Kampanya yayınlanmadı: kaydedilmemiş değişiklikler var…" ve "Değişiklikleri geri al" görünür, odak mesaja geçer. Yoksa dialog kesinleşecek ad, başlangıç ve bitişi gösterir.
@@ -174,7 +172,7 @@ Girilen veri hiçbir hatada silinmez. "Yayınla" ve "Kampanyayı bitir" geri al�
 | `products` | `on-sale`, `search`, `no-match`, `next-page`, `all`, `loading`, `busy`, `error`, `empty` |
 | `product-new` | `form`, `invalid`, `sku-taken`, `created` |
 | `product-edit` | `on-sale`, `off-sale`, `price-refused`, `outcome-unknown`, `saved`, `not-found`, `invalid`, `loading`, `error` |
-| `campaigns` | `list`, `bad-id`, `recent-error`, `loading`, `busy`, `error`, `empty` |
+| `campaigns` | `list`, `drafts`, `no-match`, `loading`, `busy`, `error`, `empty` |
 | `campaign-new` | `form`, `invalid`, `created` |
 | `campaign` | `draft`, `draft-saved`, `offer-search`, `offer-invalid`, `offer-saved`, `publish-dialog`, `publish-unsaved`, `publish-refused`, `scheduled`, `active`, `offer-change`, `end-dialog`, `ended`, `no-products`, `not-found`, `loading`, `error` |
 | `inventory` | `list`, `details`, `adjusted`, `no-match`, `loading`, `busy`, `error`, `empty` |
@@ -192,6 +190,6 @@ Olay ve ödeme operasyonları `frontend/screenshots/operations/` altındadır (`
 | `payments` | `view-unknown`, `view-overdue`, `unknown`, `overdue` |
 | `reconcile` | `dialog`, `dialog-overdue`, `pending`, `in-progress`, `outcome-unknown`, `server-error`, `still-unknown`, `succeeded`, `failed`, `voided` |
 
-Kayıtlar API üzerinden gerçek işlemlerle oluşturulur: demo müşterinin rezervasyon ve siparişleri, simülatörün `SUCCEED`, `FAIL` ve `HOLD` senaryolarıyla sonuçlanan ödemeleri (sonunda `SUCCEED`'e döner). Tarayıcı yalnızca şunları taklit eder: `loading`, `next-page` (istek bekletilir), `busy`, `error`, `recent-error`, `repeating`, `empty` ve `outcome-unknown`. Dialog görüntüleri yalnızca ekranı, diğerleri bütün sayfayı kapsar.
+Kayıtlar API üzerinden gerçek işlemlerle oluşturulur: demo müşterinin rezervasyon ve siparişleri, simülatörün `SUCCEED`, `FAIL` ve `HOLD` senaryolarıyla sonuçlanan ödemeleri (sonunda `SUCCEED`'e döner). Tarayıcı yalnızca şunları taklit eder: `loading`, `next-page` (istek bekletilir), `busy`, `error`, `repeating`, `empty` ve `outcome-unknown`. Dialog görüntüleri yalnızca ekranı, diğerleri bütün sayfayı kapsar.
 
 Operasyon görüntülerinde yanıtlar backend'indir; yalnızca `loading`, `pending`, `outcome-unknown` ve `server-error` taklittir. İzole yığının kendiliğinden veya kısa sürede gelmediği durumlar veritabanında hazırlanır (`operationsData.ts`): geciken ödemenin zamanları 40 dakika geri alınır; `HOLD` ödemesinin sağlayıcı sonucu simülatörün tablosuna yazılır; `in-progress` için kayda kısa süreli kilit konur. Hatalı olaylar gerçek dispatcher hatasıdır: gerekli tablo kilitliyken iki olay, son denemelerine yakın bir sayıyla yeniden kuyruğa konur. `replay` görüntüleri arasında olay eski hatalı durumuna döndürülür.

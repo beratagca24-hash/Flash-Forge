@@ -1,27 +1,10 @@
 /** Everything below this prefix belongs to a user. When it is removed: clearUserStorage. */
 const PREFIX = 'flashforge:user:';
 
-/** Undefined when there is nothing, or when the browser does not allow storage. */
-export function readUserStorage(name: string): string | undefined {
-  try {
-    return localStorage.getItem(PREFIX + name) ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Stores a convenience for later visits; without storage, the application works without it. */
-export function writeUserStorage(name: string, value: string): void {
-  try {
-    localStorage.setItem(PREFIX + name, value);
-  } catch {
-    // Blocked or full.
-  }
-}
-
 /**
- * The same for this tab only; it outlives a reload, but not the tab. The value belongs to the user
- * with the ID "owner", because it can also outlive the session: nobody else must ever get it.
+ * A value of this tab; it outlives a reload, but not the tab. It belongs to the user with the ID
+ * "owner", because it can also outlive the session: nobody else must ever get it. Undefined when
+ * there is nothing, or when the browser does not allow storage: the application works without it.
  */
 export function readTabStorage(owner: string, name: string): string | undefined {
   try {
@@ -49,7 +32,10 @@ function tabKey(owner: string, name: string): string {
   return `${PREFIX}${owner}:${name}`;
 }
 
-/** Removes everything, except the values of this tab whose owner is to be kept. */
+/**
+ * Removes everything, except the values of this tab whose owner is to be kept. Nothing is written
+ * to the storage that all tabs share, but an earlier version did.
+ */
 export function clearUserStorage(isKept: (owner: string) => boolean = () => false): void {
   clear(() => localStorage);
   clearTabStorage(isKept);

@@ -2,10 +2,8 @@ import { type QueryClient, queryOptions } from '@tanstack/react-query';
 
 import { apiRequest } from '../../../shared/api/client';
 import type { DecimalString } from '../../../shared/api/types';
-import { readUserStorage, writeUserStorage } from '../../../shared/lib/userStorage';
-import { isUuid } from '../../../shared/lib/uuid';
 import type { ListDefinition } from './adminList';
-import type { CampaignStatus } from './statuses';
+import { CAMPAIGN_STATUSES, type CampaignStatus, choicesOf } from './statuses';
 
 export interface AdminCampaign {
   id: string;
@@ -17,18 +15,31 @@ export interface AdminCampaign {
   effectiveStatus: CampaignStatus;
 }
 
-/** The only list of campaigns that the API has. */
-export const ACTIVE_CAMPAIGNS: ListDefinition = {
-  path: '/campaigns/active',
-  queryKey: ['campaigns', 'admin-active'],
-  filters: [],
+/** Campaigns in every state, drafts and ended ones included. */
+export const ALL_CAMPAIGNS: ListDefinition = {
+  path: '/admin/campaigns',
+  queryKey: ['campaigns', 'admin-list'],
+  filters: [
+    {
+      kind: 'choice',
+      name: 'effectiveStatus',
+      label: 'Durum',
+      choices: choicesOf(CAMPAIGN_STATUSES),
+    },
+  ],
   sorts: [
-    { field: 'endsAt', label: 'Bitiş', kind: 'deadline' },
+    { field: 'createdAt', label: 'Oluşturulma', kind: 'time' },
     { field: 'startsAt', label: 'Başlangıç', kind: 'time' },
+    { field: 'endsAt', label: 'Bitiş', kind: 'deadline' },
     { field: 'name', label: 'Kampanya', kind: 'text' },
   ],
-  defaultSort: 'endsAt,asc',
+  defaultSort: 'createdAt,desc',
 };
+
+export interface ListedCampaign extends AdminCampaign {
+  createdAt: string;
+  updatedAt: string;
+}
 
 export function adminCampaignQuery(campaignId: string) {
   return queryOptions({
@@ -88,21 +99,4 @@ export function putOffer(
 export function invalidateCampaigns(queryClient: QueryClient, campaignId: string): void {
   void queryClient.invalidateQueries({ queryKey: ['campaigns'] });
   void queryClient.invalidateQueries({ queryKey: ['admin', 'campaign', campaignId] });
-}
-
-const RECENT = 'recent-campaigns';
-const MAX_RECENT = 10;
-
-/**
- * The IDs of the campaigns opened last, newest first. Only IDs are stored: names and states come
- * from the API each time. The storage can be changed by anyone at this browser, so it is checked.
- */
-export function readRecentCampaigns(): string[] {
-  const ids = (readUserStorage(RECENT) ?? '').split(',').filter(isUuid);
-  return [...new Set(ids)].slice(0, MAX_RECENT);
-}
-
-export function rememberCampaign(campaignId: string): void {
-  const ids = [campaignId, ...readRecentCampaigns().filter((id) => id !== campaignId)];
-  writeUserStorage(RECENT, ids.slice(0, MAX_RECENT).join(','));
 }

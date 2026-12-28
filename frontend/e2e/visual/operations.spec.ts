@@ -59,7 +59,7 @@ capture('dashboard', 'focus', () => ({
 capture('dashboard', 'loading', () => ({
   path: '/admin/dashboard',
   ready: text('Sayılar yükleniyor…'),
-  prepare: answerRequest('/admin/orders', {}, NO_ANSWER),
+  prepare: answerRequest('/admin/operations/summary', {}, NO_ANSWER),
 }));
 
 // ---------------------------------------------------------------------------------- events

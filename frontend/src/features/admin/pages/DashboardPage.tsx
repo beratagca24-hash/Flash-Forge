@@ -13,13 +13,18 @@ import { PageHeading } from '../../../shared/components/PageHeading';
 import { QueryView } from '../../../shared/components/QueryView';
 import { Skeleton } from '../../../shared/components/Skeleton';
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
-import { type Counts, countsQuery, LISTS } from '../api/dashboard';
+import {
+  type FigureName,
+  FIGURES,
+  type OperationsSummary,
+  summaryQuery,
+} from '../api/dashboard';
 import { EVENT_STATUSES, PAYMENT_STATUSES, type StatusLook } from '../api/statuses';
 import { StatusBadge } from '../components/StatusBadge';
 
 export function DashboardPage() {
   useDocumentTitle('Genel bakış');
-  const query = useQuery(countsQuery);
+  const query = useQuery(summaryQuery);
 
   return (
     <>
@@ -31,29 +36,30 @@ export function DashboardPage() {
         errorTitle="Sayılar yüklenemedi"
         errorHeadingLevel={2}
       >
-        {(counts) => <Overview counts={counts} />}
+        {(summary) => <Overview summary={summary} />}
       </QueryView>
     </>
   );
 }
 
-function Overview({ counts }: { counts: Counts }) {
-  const card = (name: keyof Counts, label: string) => (
-    <CountCard to={LISTS[name]} label={label} count={counts[name]} />
+function Overview({ summary }: { summary: OperationsSummary }) {
+  const card = (name: FigureName, label: string) => (
+    <CountCard to={FIGURES[name].list} label={label} count={FIGURES[name].count(summary)} />
   );
   const attention = (
-    name: keyof Counts,
+    name: FigureName,
     label: string,
     note: string,
     Sign: ComponentType<{ className?: string }>,
     tone: 'warning' | 'danger',
   ) => {
-    const hasProblems = counts[name] > 0;
+    const count = FIGURES[name].count(summary);
+    const hasProblems = count > 0;
     return (
       <CountCard
-        to={LISTS[name]}
+        to={FIGURES[name].list}
         label={label}
-        count={counts[name]}
+        count={count}
         tone={hasProblems ? tone : 'quiet'}
         note={
           hasProblems ? (
@@ -100,8 +106,8 @@ function Overview({ counts }: { counts: Counts }) {
         {card('failedOrders', 'Ödemesi başarısız sipariş')}
       </Group>
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:gap-5">
-        <StatusPanel title="Ödemeler" statuses={PAYMENTS_BY_STATUS} counts={counts} />
-        <StatusPanel title="Olaylar" statuses={EVENTS_BY_STATUS} counts={counts} />
+        <StatusPanel title="Ödemeler" statuses={PAYMENTS_BY_STATUS} summary={summary} />
+        <StatusPanel title="Olaylar" statuses={EVENTS_BY_STATUS} summary={summary} />
       </div>
       <Group title="Rezervasyonlar ve katalog" hasFour>
         {card('activeReservations', 'Aktif rezervasyon')}
@@ -113,7 +119,7 @@ function Overview({ counts }: { counts: Counts }) {
   );
 }
 
-type StatusCounts = readonly [look: StatusLook, name: keyof Counts][];
+type StatusCounts = readonly [look: StatusLook, name: FigureName][];
 
 const PAYMENTS_BY_STATUS: StatusCounts = [
   [PAYMENT_STATUSES.PENDING, 'pendingPayments'],
@@ -133,11 +139,11 @@ const EVENTS_BY_STATUS: StatusCounts = [
 interface StatusPanelProps {
   title: string;
   statuses: StatusCounts;
-  counts: Counts;
+  summary: OperationsSummary;
 }
 
 /** How many records are in each status, in the order in which a record passes them. */
-function StatusPanel({ title, statuses, counts }: StatusPanelProps) {
+function StatusPanel({ title, statuses, summary }: StatusPanelProps) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId}>
@@ -145,22 +151,25 @@ function StatusPanel({ title, statuses, counts }: StatusPanelProps) {
         {title}
       </h2>
       <ul className={`${CARD} divide-y divide-line overflow-hidden`}>
-        {statuses.map(([look, name]) => (
-          <li key={name}>
-            <Link
-              to={LISTS[name]}
-              className="flex min-h-11 items-center gap-3 px-4 -outline-offset-2 hover:bg-canvas"
-            >
-              <StatusBadge look={look} />{' '}
-              <span
-                className={`ml-auto font-semibold tabular-nums ${counts[name] === 0 ? 'text-content-muted' : ''}`}
+        {statuses.map(([look, name]) => {
+          const count = FIGURES[name].count(summary);
+          return (
+            <li key={name}>
+              <Link
+                to={FIGURES[name].list}
+                className="flex min-h-11 items-center gap-3 px-4 -outline-offset-2 hover:bg-canvas"
               >
-                {formatCount(counts[name])}
-              </span>
-              <ChevronRightIcon className="size-4 text-content-muted" />
-            </Link>
-          </li>
-        ))}
+                <StatusBadge look={look} />{' '}
+                <span
+                  className={`ml-auto font-semibold tabular-nums ${count === 0 ? 'text-content-muted' : ''}`}
+                >
+                  {formatCount(count)}
+                </span>
+                <ChevronRightIcon className="size-4 text-content-muted" />
+              </Link>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

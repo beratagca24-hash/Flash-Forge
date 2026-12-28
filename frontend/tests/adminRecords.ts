@@ -1,4 +1,5 @@
-import type { AdminCampaign } from '../src/features/admin/api/campaigns';
+import type { AdminCampaign, ListedCampaign } from '../src/features/admin/api/campaigns';
+import type { OperationsSummary } from '../src/features/admin/api/dashboard';
 import type { AdminProduct, StockRow } from '../src/features/admin/api/products';
 import type {
   AdminEvent,
@@ -51,6 +52,25 @@ export const campaign = (overrides: Partial<AdminCampaign> = {}): AdminCampaign 
   endsAt: '2027-01-05T21:00:00Z',
   status: 'DRAFT',
   effectiveStatus: 'DRAFT',
+  ...overrides,
+});
+
+export const listedCampaign = (overrides: Partial<ListedCampaign> = {}): ListedCampaign => ({
+  ...campaign(),
+  ...TIMES,
+  ...overrides,
+});
+
+/** Without any record. */
+export const summary = (overrides: Partial<OperationsSummary> = {}): OperationsSummary => ({
+  generatedAt: TIMES.updatedAt,
+  overduePayments: 0,
+  products: { ACTIVE: 0, INACTIVE: 0, ARCHIVED: 0 },
+  campaigns: { DRAFT: 0, SCHEDULED: 0, ACTIVE: 0, ENDED: 0 },
+  reservations: { ACTIVE: 0, PAYMENT_PENDING: 0, CONFIRMED: 0, EXPIRED: 0, RELEASED: 0 },
+  orders: { PENDING_PAYMENT: 0, CONFIRMED: 0, PAYMENT_FAILED: 0 },
+  payments: { PENDING: 0, UNKNOWN: 0, SUCCEEDED: 0, FAILED: 0, VOIDED: 0 },
+  events: { PENDING: 0, PROCESSING: 0, PROCESSED: 0, RETRY_SCHEDULED: 0, DEAD_LETTER: 0 },
   ...overrides,
 });
 

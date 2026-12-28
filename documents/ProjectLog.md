@@ -1679,6 +1679,16 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-28 — Yönetim: tek istekli genel bakış ve tam kampanya listesi
+
+### Görevler
+- `FE-005`, `FE-006` (ek) — Status: DONE (değişmedi)
+  - Yapılan: Genel bakış 18 liste isteği yerine tek özet isteği gönderir; sayılar aynı ana aittir. Kampanya sayfası taslak, yaklaşan, aktif ve bitmiş bütün kampanyaları durum filtresi, sıralama ve sayfalamayla listeler.
+  - Kaldırılan: "Son açılanlar", "Kimlikle aç" ve bunların tarayıcı deposu. Liste her kampanyayı gösterdiği için gerekmez.
+  - Doğrulama: frontend 660/660, E2E 22/22 (taslak ve bitmiş kampanya filtresi dahil), tip ve lint temiz.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

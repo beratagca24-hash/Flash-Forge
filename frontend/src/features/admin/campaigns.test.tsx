@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   campaign,
   CAMPAIGN_ID,
+  listedCampaign,
   product,
   PRODUCT_ID,
   uuid,
@@ -20,7 +21,6 @@ import {
 } from '../../../tests/fakeBackend';
 import { renderApp } from '../../../tests/renderApp';
 
-const STORED = 'flashforge:user:recent-campaigns';
 const PATH = `/admin/campaigns/${CAMPAIGN_ID}`;
 const ROUTE = `GET ${PATH}`;
 const OFFER = `PUT ${PATH}/products/${PRODUCT_ID}`;
@@ -57,85 +57,74 @@ async function fill(label: string, value: string) {
 const lost = () => Promise.reject(new TypeError('connection reset'));
 
 describe('campaign list', () => {
-  it('says what it contains, and shows the active campaigns', async () => {
-    backend.always('GET /campaigns/active', () =>
-      json(pageOf([{ ...campaign({ effectiveStatus: 'ACTIVE' }), offers: [{}, {}] }])),
+  const LIST = 'GET /admin/campaigns';
+
+  it('shows the campaigns of every state, drafts and ended ones included', async () => {
+    backend.always(LIST, () =>
+      json(
+        pageOf([
+          listedCampaign(),
+          listedCampaign({ id: uuid(21), name: 'Bahar', effectiveStatus: 'SCHEDULED' }),
+          listedCampaign({ id: uuid(22), name: 'Hafta sonu', effectiveStatus: 'ACTIVE' }),
+          // Published, but its time is over: the state that counts is the effective one.
+          listedCampaign({
+            id: uuid(23),
+            name: 'Yaz',
+            status: 'PUBLISHED',
+            effectiveStatus: 'ENDED',
+          }),
+        ]),
+      ),
     );
     renderApp('/admin/campaigns');
 
-    expect(await screen.findByRole('heading', { name: '1 aktif kampanya' })).toBeVisible();
-    expect(
-      screen.getByText(/Sistem taslak, yaklaşan ve bitmiş kampanyaları listelemez/),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '4 kampanya' })).toBeVisible();
+    const rows = within(screen.getByRole('table', { name: 'Kampanyalar' })).getAllByRole('row');
+    expect(rows.slice(1).map((row) => within(row).getAllByRole('cell')[1]?.textContent)).toEqual([
+      'DurumTaslak',
+      'DurumYakında',
+      'DurumAktif',
+      'DurumSona erdi',
+    ]);
     expect(screen.getByRole('link', { name: 'Yönet: Yıl Sonu' })).toHaveAttribute('href', PATH);
-    expect(Object.fromEntries(backend.queriesTo('GET /campaigns/active').at(-1) ?? [])).toEqual({
+    expect(Object.fromEntries(backend.queriesTo(LIST).at(-1) ?? [])).toEqual({
       page: '0',
       size: '20',
-      sort: 'endsAt,asc',
+      sort: 'createdAt,desc',
     });
   });
 
-  it('opens a campaign by its ID, and only by a whole one', async () => {
-    backend.always(ROUTE, () => json(campaign()));
+  it('filters by the state and says so when nothing fits', async () => {
     const { address } = renderApp('/admin/campaigns');
-    await userEvent.type(await screen.findByLabelText('Kampanya kimliği'), 'abc{Enter}');
-    expect(field('Kampanya kimliği')).toHaveFocus();
-    expect(field('Kampanya kimliği')).toHaveAccessibleDescription(/Kimliğin tamamını girin/);
-    expect(address()).toBe('/admin/campaigns');
+    await userEvent.selectOptions(await screen.findByLabelText('Durum'), 'Taslak');
+    await userEvent.click(button('Filtrele'));
 
-    await fill('Kampanya kimliği', ` ${CAMPAIGN_ID} `);
-    await userEvent.click(button('Kampanyayı aç'));
-
-    expect(await screen.findByRole('heading', { level: 1, name: 'Yıl Sonu' })).toBeVisible();
-    expect(address()).toBe(PATH);
-  });
-});
-
-describe('recently opened campaigns', () => {
-  const recent = async () =>
-    within(await screen.findByRole('region', { name: 'Son açılanlar' }));
-
-  it('remembers an opened campaign by its ID only, the newest first and at most ten', async () => {
-    const older = Array.from({ length: 10 }, (_, index) => uuid(100 + index));
-    localStorage.setItem(STORED, older.join(','));
-    backend.always(ROUTE, () => json(campaign()));
-    renderApp(PATH);
-    await screen.findByRole('heading', { level: 1, name: 'Yıl Sonu' });
-
-    expect(localStorage.getItem(STORED)).toBe([CAMPAIGN_ID, ...older.slice(0, 9)].join(','));
+    expect(
+      await screen.findByRole('heading', { name: 'Filtreye uyan kampanya yok' }),
+    ).toBeVisible();
+    expect(address()).toBe('/admin/campaigns?effectiveStatus=DRAFT');
+    expect(backend.queriesTo(LIST).at(-1)?.get('effectiveStatus')).toBe('DRAFT');
   });
 
-  it('loads every remembered campaign and ignores what is not an ID', async () => {
-    localStorage.setItem(STORED, `../orders,${CAMPAIGN_ID},<b>,${CAMPAIGN_ID},${uuid(9)}`);
-    backend.always(ROUTE, () => json(campaign()));
-    // Of another database, for example after a reset.
-    backend.always(`GET /admin/campaigns/${uuid(9)}`, () => problem(404, 'CAMPAIGN_NOT_FOUND'));
+  it('leads to the first campaign when there is none', async () => {
     renderApp('/admin/campaigns');
 
-    const link = await (await recent()).findByRole('link', { name: 'Yıl Sonu' });
-    expect(link).toHaveAttribute('href', PATH);
-    expect((await recent()).getByText('Taslak')).toBeInTheDocument();
-    await waitFor(async () => expect((await recent()).getAllByRole('listitem')).toHaveLength(1));
-    expect(backend.to(ROUTE)).toHaveLength(1);
+    expect(await screen.findByRole('heading', { name: 'Henüz kampanya yok' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Kampanya oluştur' })).toHaveAttribute(
+      'href',
+      '/admin/campaigns/new',
+    );
   });
 
-  it('does not remember an unknown campaign', async () => {
-    backend.always(ROUTE, () => problem(404, 'CAMPAIGN_NOT_FOUND'));
-    renderApp(PATH);
-
-    expect(await screen.findByRole('heading', { name: 'Kampanya bulunamadı' })).toBeVisible();
-    expect(localStorage.getItem(STORED)).toBeNull();
-  });
-
-  it('forgets them at logout', async () => {
-    localStorage.setItem(STORED, CAMPAIGN_ID);
-    backend.always(ROUTE, () => json(campaign()));
+  it('shows an error that can be repeated', async () => {
+    backend.once(LIST, () => problem(500, 'INTERNAL_ERROR'));
     renderApp('/admin/campaigns');
-    await (await recent()).findByRole('link', { name: 'Yıl Sonu' });
+    expect(await screen.findByRole('heading', { name: 'Kampanyalar yüklenemedi' })).toBeVisible();
+    backend.always(LIST, () => json(pageOf([listedCampaign()])));
 
-    await userEvent.click(button('Çıkış yap'));
+    await userEvent.click(button('Yeniden dene'));
 
-    await waitFor(() => expect(localStorage.getItem(STORED)).toBeNull());
+    expect(await screen.findByText('Yıl Sonu')).toBeInTheDocument();
   });
 });
 
@@ -151,7 +140,7 @@ describe('new campaign', () => {
     await fill('Bitiş', '2027-01-06T00:00');
   }
 
-  it('creates a draft with the local times as instants, and remembers it', async () => {
+  it('creates a draft with the local times as instants', async () => {
     backend.once(CREATE, () => json(campaign(), 201));
     await openFilled();
     expect(screen.getByText(/saat dilimindedir \(Europe\/Istanbul\)/)).toBeInTheDocument();
@@ -170,7 +159,6 @@ describe('new campaign', () => {
       'href',
       PATH,
     );
-    expect(localStorage.getItem(STORED)).toBe(CAMPAIGN_ID);
   });
 
   it('checks the name and the order of the times', async () => {

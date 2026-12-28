@@ -100,7 +100,7 @@ Sürüm aileleri 21.12.2026 tarihinde kontrol edilmiştir. Tam patch sürümleri
 └── /admin                    Admin Dashboard
     ├── /dashboard            Operasyon özeti
     ├── /products             Satıştaki ürünler; /all bütün ürünler, /new yeni, /:productId düzenleme
-    ├── /campaigns            Aktif ve son açılan kampanyalar; /new taslak, /:campaignId yönetim
+    ├── /campaigns            Bütün kampanyalar (taslak ve bitmiş dahil); /new taslak, /:campaignId yönetim
     ├── /inventory            Stok listesi ve stok düzeltme
     ├── /reservations         Rezervasyon takibi
     ├── /orders               Sipariş takibi
@@ -194,7 +194,7 @@ Mutation sonrasında ilgili query key'leri invalidate edilir. Admin dashboard'da
 
 Modal açık/kapalı durumu, seçili filtre, geçici form değerleri ve sekme seçimi gibi state React'in yerleşik state/context API'leriyle yönetilir.
 
-**Tarayıcı deposu:** `localStorage`'da yalnızca kolaylık bilgisi ve yalnızca `shared/lib/userStorage.ts` üzerinden tutulur; her şey kullanıcı değişince silinir (§6.1). Şu an tek kullanımı Admin'in son açtığı en fazla 10 kampanyanın kimliğidir (API taslakları listelemez). Kişisel veri, ad veya token yazılmaz; okunan değer UUID olarak doğrulanır. Aynı dosya `sessionStorage`'da yalnızca sonucu bilinmeyen rezervasyon isteğini tutar (§6.2).
+**Tarayıcı deposu:** `localStorage`'da yalnızca kolaylık bilgisi ve yalnızca `shared/lib/userStorage.ts` üzerinden tutulur; her şey kullanıcı değişince silinir (§6.1). Şu an hiçbir ekran `localStorage`'a yazmaz: Admin'in son açtığı kampanyalar, `GET /admin/campaigns` eklenince kaldırıldı (28.12.2026); eski sürümün bıraktığı kayıt da kullanıcı değişince silinir. Kişisel veri, ad veya token yazılmaz. Aynı dosya `sessionStorage`'da yalnızca sonucu bilinmeyen rezervasyon isteğini tutar (§6.2).
 
 İlk sürümde Redux veya Zustand kullanılmaz. Global state ihtiyacı kanıtlanırsa ayrıca değerlendirilir.
 

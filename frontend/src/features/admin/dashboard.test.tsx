@@ -2,12 +2,12 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { summary } from '../../../tests/adminRecords';
 import {
   ADMIN,
   type FakeBackend,
   installFakeBackend,
   json,
-  pageOf,
   problem,
 } from '../../../tests/fakeBackend';
 import { renderApp } from '../../../tests/renderApp';
@@ -25,61 +25,72 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const total = (totalElements: number) => () => json({ ...pageOf([]), totalElements });
+const SUMMARY = 'GET /admin/operations/summary';
 
 describe('dashboard', () => {
-  it('shows the totals of the lists, each leading to the list with the same filter', async () => {
-    backend.always('GET /admin/payments?status=UNKNOWN&size=1', total(4));
-    backend.always('GET /admin/payments?status=UNKNOWN&overdue=true&size=1', total(1));
-    backend.always('GET /admin/events?status=DEAD_LETTER&size=1', total(0));
-    backend.always('GET /admin/orders?status=CONFIRMED&size=1', total(1234));
-    backend.always('GET /products?size=1', total(28));
+  it('shows every number of the one summary, each leading to the list with the same filter', async () => {
+    backend.always(SUMMARY, () =>
+      json(
+        summary({
+          overduePayments: 1,
+          payments: { PENDING: 2, UNKNOWN: 4, SUCCEEDED: 5, FAILED: 6, VOIDED: 7 },
+          events: { PENDING: 8, PROCESSING: 9, PROCESSED: 2150, RETRY_SCHEDULED: 11, DEAD_LETTER: 0 },
+          orders: { PENDING_PAYMENT: 12, CONFIRMED: 1234, PAYMENT_FAILED: 14 },
+          reservations: { ACTIVE: 15, PAYMENT_PENDING: 16, CONFIRMED: 0, EXPIRED: 0, RELEASED: 0 },
+          campaigns: { DRAFT: 0, SCHEDULED: 0, ACTIVE: 17, ENDED: 0 },
+          products: { ACTIVE: 28, INACTIVE: 0, ARCHIVED: 0 },
+        }),
+      ),
+    );
     renderApp('/admin/dashboard');
 
     const attention = within(await screen.findByRole('region', { name: /İlgilenilmesi/ }));
     const cards = attention.getAllByRole('link');
+    expect(cards[0]).toHaveTextContent(/^Gecikmiş ödeme\s*Mutabakat süresi geçti\s*1$/);
+    expect(cards[1]).toHaveTextContent(/^Sonucu belirsiz ödeme\s*Mutabakat bekliyor\s*4$/);
+    expect(cards[2]).toHaveTextContent(/^İşlenemeyen olay\s*Kayıt yok\s*0$/);
+
+    const rows = (region: string) =>
+      within(screen.getByRole('region', { name: region }))
+        .getAllByRole('link')
+        .map((row) => [row.textContent, row.getAttribute('href')]);
     expect(cards.map((card) => card.getAttribute('href'))).toEqual([
       '/admin/payments?status=UNKNOWN&overdue=true',
       '/admin/payments?status=UNKNOWN',
       '/admin/events?status=DEAD_LETTER',
     ]);
-    expect(cards[0]).toHaveTextContent(/^Gecikmiş ödeme\s*Mutabakat süresi geçti\s*1$/);
-    expect(cards[1]).toHaveTextContent(/^Sonucu belirsiz ödeme\s*Mutabakat bekliyor\s*4$/);
-    expect(cards[2]).toHaveTextContent(/^İşlenemeyen olay\s*Kayıt yok\s*0$/);
-    expect(screen.getByRole('link', { name: /Onaylanan sipariş/ })).toHaveTextContent('1.234');
-    expect(screen.getByRole('link', { name: /Satıştaki ürün/ })).toHaveAttribute(
-      'href',
-      '/admin/products',
-    );
-  });
-
-  it('counts the payments and the events by status, with a link to each', async () => {
-    backend.always('GET /admin/payments?status=VOIDED&size=1', total(7));
-    backend.always('GET /admin/events?status=PROCESSED&size=1', total(2150));
-    renderApp('/admin/dashboard');
-
-    const rows = async (panel: string) =>
-      within(await screen.findByRole('region', { name: panel }))
-        .getAllByRole('link')
-        .map((row) => [row.textContent, row.getAttribute('href')]);
-    expect(await rows('Ödemeler')).toEqual([
-      ['İşleniyor 0', '/admin/payments?status=PENDING'],
-      ['Sonuç belirsiz 0', '/admin/payments?status=UNKNOWN'],
-      ['Başarılı 0', '/admin/payments?status=SUCCEEDED'],
-      ['Başarısız 0', '/admin/payments?status=FAILED'],
+    expect(rows('Siparişler')).toEqual([
+      ['Ödeme bekleyen sipariş 12', '/admin/orders?status=PENDING_PAYMENT'],
+      ['Onaylanan sipariş 1.234', '/admin/orders?status=CONFIRMED'],
+      ['Ödemesi başarısız sipariş 14', '/admin/orders?status=PAYMENT_FAILED'],
+    ]);
+    expect(rows('Ödemeler')).toEqual([
+      ['İşleniyor 2', '/admin/payments?status=PENDING'],
+      ['Sonuç belirsiz 4', '/admin/payments?status=UNKNOWN'],
+      ['Başarılı 5', '/admin/payments?status=SUCCEEDED'],
+      ['Başarısız 6', '/admin/payments?status=FAILED'],
       ['İptal edildi 7', '/admin/payments?status=VOIDED'],
     ]);
-    expect(await rows('Olaylar')).toEqual([
-      ['Bekliyor 0', '/admin/events?status=PENDING'],
-      ['İşleniyor 0', '/admin/events?status=PROCESSING'],
+    expect(rows('Olaylar')).toEqual([
+      ['Bekliyor 8', '/admin/events?status=PENDING'],
+      ['İşleniyor 9', '/admin/events?status=PROCESSING'],
       ['İşlendi 2.150', '/admin/events?status=PROCESSED'],
-      ['Yeniden denenecek 0', '/admin/events?status=RETRY_SCHEDULED'],
+      ['Yeniden denenecek 11', '/admin/events?status=RETRY_SCHEDULED'],
       ['İşlenemedi 0', '/admin/events?status=DEAD_LETTER'],
     ]);
+    expect(rows('Rezervasyonlar ve katalog')).toEqual([
+      ['Aktif rezervasyon 15', '/admin/reservations?status=ACTIVE'],
+      ['Ödeme bekleyen rezervasyon 16', '/admin/reservations?status=PAYMENT_PENDING'],
+      ['Aktif kampanya 17', '/admin/campaigns?effectiveStatus=ACTIVE'],
+      ['Satıştaki ürün 28', '/admin/products'],
+    ]);
+    // One request, not one for each number.
+    expect(backend.requests.filter(({ route }) => !route.includes('/auth/'))).toHaveLength(1);
   });
 
-  it('shows no number when one is missing, and loads all again on request', async () => {
-    backend.once('GET /admin/orders', () => problem(500, 'INTERNAL_ERROR'));
+  it('shows no number when the summary is missing, and loads it again on request', async () => {
+    backend.once(SUMMARY, () => problem(500, 'INTERNAL_ERROR'));
+    backend.always(SUMMARY, () => json(summary()));
     renderApp('/admin/dashboard');
     expect(await screen.findByRole('heading', { name: 'Sayılar yüklenemedi' })).toBeVisible();
     expect(screen.queryByText('Onaylanan sipariş')).not.toBeInTheDocument();
@@ -91,6 +102,8 @@ describe('dashboard', () => {
 });
 
 describe('admin menu', () => {
+  beforeEach(() => backend.always(SUMMARY, () => json(summary())));
+
   it.each([
     ['Ürünler', '/admin/products', 'Ürünler'],
     ['Kampanyalar', '/admin/campaigns', 'Kampanyalar'],

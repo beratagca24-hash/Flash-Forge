@@ -133,6 +133,8 @@ export function installFakeBackend() {
     },
     'GET /campaigns/active': () => json(pageOf([])),
     'GET /products': () => json(pageOf([])),
+    'GET /orders': () => json(pageOf([])),
+    'GET /admin/campaigns': () => json(pageOf([])),
     'GET /admin/inventory': () => json(pageOf([])),
     'GET /admin/reservations': () => json(pageOf([])),
     'GET /admin/orders': () => json(pageOf([])),
