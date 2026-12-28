@@ -21,7 +21,6 @@ interface Action {
   path: string;
   body: unknown;
   session: number;
-  startedAt: number;
   /** A request of it had no usable answer, so the action may have been applied. */
   isUncertain: boolean;
 }
@@ -93,9 +92,7 @@ export function useIdempotentRequest<TContent, TResult>({
         setUnfinished(undefined);
         action.current = continueAction(action.current, request(content));
         if (remember) {
-          const { owner, name } = remember;
-          const { key, startedAt } = action.current;
-          writeTabStorage(owner, name, JSON.stringify({ owner, key, content, startedAt }));
+          writeRecord(remember, { key: action.current.key, content, sentAt: Date.now() });
         }
       },
       // Not request(content) again: by now the page may show another record.
@@ -104,6 +101,9 @@ export function useIdempotentRequest<TContent, TResult>({
         if (current?.session !== getCurrentSession()) {
           // Keys belong to a user: for another one, the repetition would be a new action.
           throw new RequestAbortedError('The user changed before the request was repeated');
+        }
+        if (remember) {
+          noteRepetition(remember, current.key);
         }
         try {
           const answer = await apiRequestWithHeaders<TResult>(current.path, {
@@ -174,42 +174,63 @@ function continueAction(action: Action | null, { path, body }: PostRequest): Act
   const session = getCurrentSession();
   return action?.session === session && isSameRequest(action, { path, body })
     ? action
-    : { key: crypto.randomUUID(), path, body, session, startedAt: Date.now(), isUncertain: false };
+    : { key: crypto.randomUUID(), path, body, session, isUncertain: false };
 }
 
 function isSameRequest(one: PostRequest, other: PostRequest): boolean {
   return one.path === other.path && JSON.stringify(one.body) === JSON.stringify(other.body);
 }
 
-/** The longest a reservation can last. An older action has no effect left that a new one could double. */
+/**
+ * The longest a reservation can last. It counts from the last request, because each one may be the
+ * first to arrive. After it, the action has no effect left that a new one could double.
+ */
 const REMEMBERED_MS = 30 * 60_000;
 
 interface StoredAction {
   key: string;
   content: unknown;
-  startedAt: number;
+  /** When the last request with this key was sent. */
+  sentAt: number;
 }
 
 type ActionName = Pick<Remember<unknown>, 'owner' | 'name'>;
 
-function readRecord({ owner, name }: ActionName): StoredAction | undefined {
+function writeRecord({ owner, name }: ActionName, record: StoredAction): void {
+  writeTabStorage(owner, name, JSON.stringify({ owner, ...record }));
+}
+
+/** The record stays valid from now on. One that a logout has removed does not come back. */
+function noteRepetition(action: ActionName, key: string): void {
+  const record = parseRecord(action);
+  if (record?.key === key) {
+    writeRecord(action, { ...record, sentAt: Date.now() });
+  }
+}
+
+function readRecord(action: ActionName): StoredAction | undefined {
+  const record = parseRecord(action);
+  const age = record ? Date.now() - record.sentAt : -1;
+  return age >= 0 && age < REMEMBERED_MS ? record : undefined;
+}
+
+function parseRecord({ owner, name }: ActionName): StoredAction | undefined {
   let stored: Partial<Record<string, unknown>> | null;
   try {
     stored = JSON.parse(readTabStorage(owner, name) ?? 'null') as typeof stored;
   } catch {
     return undefined;
   }
-  const { key, content, startedAt } = stored ?? {};
+  const { key, content, sentAt } = stored ?? {};
   if (
     stored?.owner !== owner ||
     typeof key !== 'string' ||
     !isUuid(key) ||
-    typeof startedAt !== 'number'
+    typeof sentAt !== 'number'
   ) {
     return undefined;
   }
-  const age = Date.now() - startedAt;
-  return age >= 0 && age < REMEMBERED_MS ? { key, content, startedAt } : undefined;
+  return { key, content, sentAt };
 }
 
 /** Whether an action of this name has no known outcome yet, in this tab. */
@@ -226,10 +247,9 @@ function readUnfinished<TContent>(
   if (!record || content === undefined) {
     return undefined;
   }
-  const { key, startedAt } = record;
   const session = getCurrentSession();
   return {
-    action: { key, ...request(content), session, startedAt, isUncertain: true },
+    action: { key: record.key, ...request(content), session, isUncertain: true },
     content,
   };
 }

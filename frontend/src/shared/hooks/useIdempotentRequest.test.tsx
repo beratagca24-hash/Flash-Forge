@@ -416,7 +416,45 @@ describe('a remembered action', () => {
     expect(renderRequest(true).current.restored).toBeUndefined();
   });
 
-  it.each(['no JSON', 'null', '{"owner":"u1","key":"x","content":{"quantity":2},"startedAt":0}'])(
+  it('stays valid for half an hour after the last request, which may be the first to arrive', async () => {
+    backend.always(ROUTE, lost);
+    const request = renderRequest(true);
+    act(() => request.current.submit({ quantity: 2 }));
+    await settle();
+    await pass(35 * 60_000);
+    act(() => request.current.submit({ quantity: 2 }));
+    await settle();
+    leavePage();
+    await pass(20 * 60_000);
+
+    expect(renderRequest(true).current.restored).toEqual({ quantity: 2 });
+    expect(new Set(keys()).size).toBe(1);
+  });
+
+  it('counts an automatic repetition as well, but does not bring back a removed record', async () => {
+    const first = deferred<undefined>();
+    backend.always(ROUTE, async () => {
+      await first.promise;
+      return lost();
+    });
+    const request = renderRequest(true);
+    act(() => request.current.submit({ quantity: 2 }));
+    await pass(100);
+    // The device slept while the request ran.
+    vi.setSystemTime(Date.now() + 40 * 60_000);
+    first.resolve(undefined);
+    await settle();
+    expect(keys()).toHaveLength(3);
+    expect(renderRequest(true).current.restored).toEqual({ quantity: 2 });
+
+    act(() => request.current.submit({ quantity: 2 }));
+    sessionStorage.clear();
+    await settle();
+    expect(keys()).toHaveLength(6);
+    expect(sessionStorage).toHaveLength(0);
+  });
+
+  it.each(['no JSON', 'null', '{"owner":"u1","key":"x","content":{"quantity":2},"sentAt":0}'])(
     'ignores the unusable record %s',
     (record) => {
       sessionStorage.setItem('flashforge:user:u1:test', record);

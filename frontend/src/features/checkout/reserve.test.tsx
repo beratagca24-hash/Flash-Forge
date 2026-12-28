@@ -608,6 +608,29 @@ describe('a reservation without an answer, when the session ends before it is re
     expect(sessionStorage).toHaveLength(0);
   });
 
+  it('does not come back when the customer tries again before the tab knows about the logout', async () => {
+    backend.always(RESERVE, lost);
+    renderApp(PATH);
+    await user.click(await button());
+    await pass(10 * SECOND);
+    const repeat = await button('Yeniden dene');
+    expect(keys()).toHaveLength(3);
+
+    backend.user = null;
+    backend.always(RESERVE, expired);
+    // Only in this case does the tab stay on the page with the old user.
+    backend.always('GET /auth/me', lost);
+    await act(async () => {
+      new BroadcastChannel('flashforge-session').postMessage('logout');
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    await user.click(repeat);
+    await waitFor(() => expect(keys()).toHaveLength(4));
+    await pass(SECOND);
+
+    expect(sessionStorage).toHaveLength(0);
+  });
+
   it('leaves nothing behind when the first request was already refused', async () => {
     backend.once(RESERVE, expired);
     renderApp(PATH);

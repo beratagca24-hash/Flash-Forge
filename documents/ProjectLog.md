@@ -1699,6 +1699,19 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-28 — Rezervasyon anahtarı: bağımsız incelemenin bulguları
+
+### Görevler
+- `FE-004` (düzeltme) — Status: DONE (değişmedi)
+  - Orta bulgu: Anahtarın 30 dakikalık süresi ilk denemeden sayılıyordu. Müşteri geç bir tekrar gönderip yanıtı kaybederse anahtar hemen geçersiz oluyor, dönüşte ikinci bir rezervasyon mümkün oluyordu. Süre artık son gönderimden sayılır.
+  - Düşük bulgu: Başka sekmedeki çıkıştan hemen sonra yapılan tekrar, silinen anahtarı geri yazabiliyordu. Çıkış mesajı artık bu sekmede de oturumu hemen kapatır.
+  - Doğrulama: yeni testlerin her biri kendi düzeltmesi çıkarılınca düştü.
+
+### Engeller ve riskler
+- Başka sekmede farklı müşteri girişi ile bu sekmenin haberi arasındaki kısa aralık bilinen sınırdır (`FrontendArchitecture.md` §6.2). Tam çözüm API sözleşmesini değiştirir, bu turda yapılmadı.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

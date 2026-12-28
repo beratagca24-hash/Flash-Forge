@@ -265,9 +265,10 @@ Arama, sıralama ve sayfa adreste tutulur (`/products?q=…&sort=unitPrice,desc&
   - `409 IDEMPOTENCY_KEY_REUSED` correlation ID ile konsola yazılır.
 - **Sayfadan ayrılıp dönme (rezervasyon):** Müşterinin rezervasyon listesi yoktur; yanıtı görülmeyen bir rezervasyon başka yoldan bulunamaz ve limitini tutar. Bu yüzden anahtar ve adet `sessionStorage`'da kullanıcı, kampanya ve ürün başına tutulur (`remember`). Kullanıcı kimliği hem depo adında hem kaydın içindedir; ikisi de o anki kullanıcıyla eşleşmezse kayıt yok sayılır; dönüşte form aynı eylemi "Yeniden dene" ile sürdürür.
   - Sekmeye özeldir: iki sekmedeki iki tıklama iki ayrı eylemdir. Sayfa yenilenince kalır, sekme kapanınca gider.
-  - 30 dakika sonra geçersizdir (rezervasyonun en uzun süresi).
+  - Son gönderimden 30 dakika sonra geçersizdir (rezervasyonun en uzun süresi). Otomatik tekrarlar da sayılır; silinmiş kaydı geri getirmezler.
   - Silinir: başarıda, kesin rette, açık çıkışta (diğer sekmelerde de) ve başka bir kullanıcı girince. Kendiliğinden biten oturumda silinmez.
   - **Bilinen sınır:** Yanıt kaybolduktan sonra sekme kapanır veya müşteri başka bir cihazdan devam ederse anahtar yoktur; yeni istek ikinci bir rezervasyon oluşturabilir. Etkisini müşteri limiti ve rezervasyon süresi sınırlar.
+  - **Bilinen sınır:** Başka bir sekmede farklı bir müşteri giriş yaparsa, bu sekme değişikliği öğrenene kadar (`/auth/me` yanıtı) yoldaki tekrar yeni müşterinin oturumuyla gidebilir. Aralık kısadır; tam çözüm backend'in beklenen kullanıcıyı doğrulamasını gerektirir.
   - Sipariş için gerekmez: `GET /reservations/{id}` siparişin oluşup oluşmadığını söyler ve sunucu ikinci siparişi reddeder.
   - Saklanan eylem dönüşteki ilk gönderimle biter: kesin ret gelirse form normale döner ve sonraki gönderim yeni anahtar alır.
 - **Başarıdan sonra:** Rezervasyon formu, sonraki sayfa açılana kadar yeni gönderimi kabul etmez. Geri dönülünce form yenidir.

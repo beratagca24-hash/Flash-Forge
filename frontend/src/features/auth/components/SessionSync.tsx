@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
-import { onSessionEnded } from '../../../shared/api/sessionEvents';
+import { onSessionEnded, startNewSession } from '../../../shared/api/sessionEvents';
 import { clearTabStorage } from '../../../shared/lib/userStorage';
 import { forgetUser, recheckCurrentUser, refreshCsrfTokenInBackground } from '../api/session';
 import { openSessionChannel } from '../api/sessionChannel';
@@ -24,6 +24,8 @@ export function SessionSync() {
     () =>
       openSessionChannel((change) => {
         if (change === 'logout') {
+          // Before the backend answers, a repetition must not write the removed record again.
+          startNewSession();
           clearTabStorage();
         }
         void recheckCurrentUser(queryClient);
