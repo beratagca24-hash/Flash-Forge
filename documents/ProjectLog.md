@@ -1632,6 +1632,13 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-28 — MVP düzeltme turu: dal kararı
+
+### Kararlar
+- **Dal istisnası:** `ProjectRules.md` §8 yeni dal açmayı yasaklar. Proje sahibi 28.12.2026'da bu düzeltme turu için istisna verdi: iş `fix/mvp-polish` dalında (`6e522f1`'den) yapılır, `main`'e push edilmez, PR açılmaz. Kural sonraki işler için geçerlidir.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.
