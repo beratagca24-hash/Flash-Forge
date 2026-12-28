@@ -11,8 +11,8 @@
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 ![Testcontainers](https://img.shields.io/badge/Testcontainers-Entegrasyon%20Testi-291A3F?style=for-the-badge)
 ![Testler](https://img.shields.io/badge/Test-2161%20IT%20%2B%20334%20unit%20%2B%20672%20frontend%20%2B%2022%20E2E-brightgreen?style=for-the-badge)
-[![CI](https://img.shields.io/github/actions/workflow/status/beratagca24-hash/Flash-Forge/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/beratagca24-hash/Flash-Forge/actions/workflows/ci.yml)
-[![Build](https://img.shields.io/github/actions/workflow/status/beratagca24-hash/Flash-Forge/publish-package.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=Build)](https://github.com/beratagca24-hash/Flash-Forge/actions/workflows/publish-package.yml)
+[![CI](https://github.com/beratagca24-hash/Flash-Forge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/beratagca24-hash/Flash-Forge/actions/workflows/ci.yml)
+[![Paket yayını](https://github.com/beratagca24-hash/Flash-Forge/actions/workflows/publish-package.yml/badge.svg?branch=main)](https://github.com/beratagca24-hash/Flash-Forge/actions/workflows/publish-package.yml)
 [![Paket](https://img.shields.io/badge/GHCR-flash--forge-2496ED?style=for-the-badge&logo=github&logoColor=white)](https://github.com/beratagca24-hash/Flash-Forge/pkgs/container/flash-forge)
 ![Lisans](https://img.shields.io/badge/Lisans-MIT-yellow?style=for-the-badge)
 
