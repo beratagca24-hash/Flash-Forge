@@ -184,7 +184,7 @@ Her komut izole `flashforge-perf` yığınını kurar, ölçer, invariant'ları 
 
 - Her koşunun sonunda invariant'ların tamamı geçti; her anahtar tam bir rezervasyon üretti.
 - Uzun kesintiden sonra toparlanma daha uzun sürer. Bunun bağlantı havuzunun yeniden bağlanma aralığından geldiği düşünülüyor, ancak ayrıca kanıtlanmadı.
-- **Açıklanamayan tek gözlem:** İlk denemede (`20261227-185853`) kesinti sırasındaki bir istek 15 sn içinde yanıt almadı ve koşu bu yüzden başarısız sayıldı. İstek süreleri kaydedilerek yapılan sonraki üç koşuda (109 kesinti isteği) tekrarlamadı; en yavaş yanıt 3,3 sn'ydi. O sırada makinenin duraklamış olması mümkündür (TEST-008'deki 368 sn'lik duraklama gibi, §3), ama kök neden kanıtlanmadı.
+- **Kesintide yanıtsız kalan tek istek (açıklama 28.12.2026'da eklendi):** Kesintiye ulaşan ilk koşuda (`20261227-185853`) bir istek 15 sn içinde yanıt almadı ve koşu başarısız sayıldı. Windows olay günlüğüne göre bilgisayar koşu başladıktan 26 sn sonra uykuya geçti (18:59:19 – 19:12:04). İsteğin süresinin uykuda dolduğu bundan çıkarılmıştır, doğrudan kaydı yoktur. Sonraki 109 kesinti isteğinde tekrarlamadı (en yavaş yanıt 3,3 sn). Script artık yanıtsız isteğin curl çıkış kodunu ve süresini yazar.
 
 ### 9.4 Kontrol
 

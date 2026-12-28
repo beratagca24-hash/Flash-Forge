@@ -1712,6 +1712,15 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-28 — Toparlanma ölçümündeki yanıtsız istek
+
+### Görevler
+- `PL-005` (düzeltme) — Status: DONE (değişmedi)
+  - Bulgu: 27.12.2026'daki başarısız toparlanma koşusu başladıktan 26 sn sonra bilgisayar uykuya geçmiş (Windows olay günlüğü: 18:59:19 – 19:12:04). 15 sn'lik istek süresinin uykuda dolduğu bundan çıkarıldı; doğrudan kaydı yok. Sonraki 109 istekte tekrarlamadı.
+  - Yapılan: `tests/performance/recovery.sh` yanıtsız kalan isteğin curl çıkış kodunu ve süresini yazar. Ölçüm sırasında uykunun kapatılması gerektiği `tests/performance/README.md`'ye eklendi, `PerformanceBaseline.md` §9.3 düzeltildi.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

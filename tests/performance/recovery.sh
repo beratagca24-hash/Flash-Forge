@@ -64,9 +64,14 @@ request() {
   fi
   if [[ -n $body ]]; then args+=(-H 'Content-Type: application/json' --data-binary "$body"); fi
   if [[ -n $key ]]; then args+=(-H "Idempotency-Key: $key"); fi
-  local start
+  local start code=0
   start=$(now_ms)
-  curl "${args[@]}" "$API$path" || true
+  curl "${args[@]}" "$API$path" || code=$?
+  # The exit code tells a timeout (28) from a refused (7), broken (52, 56) or cut-off (18) answer. While wait_for polls
+  # a service that is still starting, only the timeout is news.
+  if ((code != 0)) && [[ ${POLLING:-0} != 1 || $code == 28 || ${TRACE:-0} == 1 ]]; then
+    echo "no complete answer: $method $path, curl exit $code after $(($(now_ms) - start)) ms" >&2
+  fi
   if [[ ${TRACE:-0} == 1 ]]; then echo "trace $method $path $(($(now_ms) - start)) ms" >&2; fi
 }
 
@@ -94,7 +99,7 @@ wait_for() {
   local expected=$1 start=$2 status
   shift 2
   while true; do
-    status="$(request "$@")"
+    status="$(POLLING=1 request "$@")"
     if [[ $status == "$expected" ]]; then
       echo $(($(now_ms) - start))
       return

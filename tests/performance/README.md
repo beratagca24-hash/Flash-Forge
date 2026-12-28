@@ -59,7 +59,9 @@ Aynı izole yığında iki arızayı `ROUNDS` (5) kez üretir ve her birinden so
 1. **Veritabanı kesintisi:** PostgreSQL `OUTAGE_SECONDS` (10) boyunca durdurulur. Bu sürede gelen her yanıt `503 SERVICE_BUSY` + `Retry-After: 1` olmalıdır. Süre `docker compose start postgres` anından başlar.
 2. **Uygulama çökmesi:** Uygulama container'ı `SIGKILL` ile öldürülür. Süre `docker compose start app` anından başlar.
 
-Sonunda her anahtarın tam bir rezervasyon ürettiği ve aşağıdaki invariant'lar kontrol edilir; bir kontrol başarısız olursa çıkış kodu `1`'dir. `TRACE=1` her isteğin süresini de yazar.
+Sonunda her anahtarın tam bir rezervasyon ürettiği ve aşağıdaki invariant'lar kontrol edilir; bir kontrol başarısız olursa çıkış kodu `1`'dir. `TRACE=1` her isteğin süresini de yazar. Tam yanıt almayan istek için curl çıkış kodu ve süre yazılır (28: zaman aşımı, 7: bağlantı reddi, 52/56: kopan bağlantı, 18: yarım yanıt). Servisin dönüşü beklenirken yalnızca zaman aşımı yazılır.
+
+Ölçüm sırasında bilgisayarın uykuya geçmesini kapatın: 27.12.2026'daki başarısız koşuda makine 13 dakika uyumuştu (`documents/PerformanceBaseline.md` §9.3).
 
 ## Ayarlanabilir değişkenler
 
