@@ -404,8 +404,8 @@ Migration sırası `DatabaseDesign.md` §7'dedir (sürüm numarası kuralı: `Pr
   - Priority: P1 | Status: DONE (29.12.2026): tek komutla çalıştırma, arayüz imajı, README vitrini, gizli bilgi taraması, `v1.0.0` etiketi | Dependencies: DOC-001, DOC-004
   - Kabul kriterleri: Temiz kopyada tek komutla açılır, CI yeşildir, taramada gizli bilgi yoktur.
 
-- [ ] **DOC-006 — v1.1.0 yayını**
-  - Priority: P2 | Status: IN_PROGRESS: `başlat.bat` hazır (29.12.2026); `v1.1.0` etiketi atılmadı | Dependencies: DOC-005, ADV-003
+- [x] **DOC-006 — v1.1.0 yayını**
+  - Priority: P2 | Status: DONE (29.12.2026): `başlat.bat`, çoklu kopya testi, `v1.1.0` etiketi | Dependencies: DOC-005, ADV-003
   - Kabul kriterleri: Windows'ta çift tıklamayla açılır, çoklu kopya testi CI'da yeşildir.
 
 ## 13. İleri aşama / opsiyonel işler
