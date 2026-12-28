@@ -44,6 +44,18 @@ test('a customer logs in, reserves two of a product, orders and sees the payment
   await expect(page.getByRole('main')).toContainText(orders[0]?.orderNumber ?? '');
   expect(await paymentOf(admin, orders[0]?.orderId ?? '')).toMatchObject({ status: 'SUCCEEDED' });
   expect(await stockOf(admin, product?.id ?? '')).toEqual({ onHand: 8, reserved: 0, available: 8 });
+
+  const orderPath = new URL(page.url()).pathname;
+  await page
+    .getByRole('navigation', { name: 'Ana menü' })
+    .getByRole('link', { name: 'Siparişlerim' })
+    .click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Siparişlerim' })).toBeVisible();
+  const entry = page.getByRole('link', { name: new RegExp(`^${orders[0]?.orderNumber} `) });
+  await expect(entry).toContainText('₺1.799,80');
+  await expect(entry).toContainText('Onaylandı');
+  await entry.click();
+  await expect(page).toHaveURL(orderPath);
 });
 
 test('an anonymous visitor is sent to the login and comes back to the chosen product', async ({

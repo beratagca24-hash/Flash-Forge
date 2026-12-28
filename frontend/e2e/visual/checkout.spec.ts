@@ -46,6 +46,15 @@ async function signIn(context: BrowserContext, client: ApiClient) {
   await context.addCookies(cookies.map((cookie) => ({ ...cookie, url })));
 }
 
+/** A full page with orders in every state; this stack has only a few. */
+const LISTED_ORDERS = Array.from({ length: 10 }, (_, index) => ({
+  orderId: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+  orderNumber: `FF-2026-${String(1042 - index * 7).padStart(6, '0')}`,
+  status: ['PENDING_PAYMENT', 'CONFIRMED', 'CONFIRMED', 'PAYMENT_FAILED'][index % 4],
+  totalAmount: ['1199.90', '12499.00', '349.50'][index % 3],
+  currency: 'TRY',
+  createdAt: new Date(Date.UTC(2026, 11, 27 - index, 16, 43 - index)).toISOString(),
+}));
 const LOST = (route: Route) => route.abort('connectionreset');
 /** Changes fields of a real answer, for states that this stack does not reach at a chosen moment. */
 const withFields = (change: Record<string, unknown>) => async (route: Route) => {
@@ -356,4 +365,43 @@ capture('order', 'error', () => ({
   path: orderPath(data.succeededOrder),
   ready: heading('Sipariş yüklenemedi'),
   prepare: answerRequest(orderPath(data.succeededOrder), {}, problem(500, 'INTERNAL_ERROR')),
+}));
+
+// ------------------------------------------------------------------------------------------ orders
+
+const ORDERS = '/orders';
+capture('my-orders', 'list', () => ({ path: ORDERS, ready: heading(/^\d+ sipariş$/) }));
+capture('my-orders', 'pages', () => ({
+  path: `${ORDERS}?page=2`,
+  ready: heading('24 sipariş'),
+  prepare: answerRequest(
+    ORDERS,
+    {},
+    withFields({ items: LISTED_ORDERS, page: 1, totalElements: 24, totalPages: 3 }),
+  ),
+}));
+capture('my-orders', 'focus', () => ({
+  path: ORDERS,
+  ready: heading(/^\d+ sipariş$/),
+  act: (page) => page.getByRole('link', { name: /^FF-/ }).first().focus(),
+}));
+capture('my-orders', 'empty', () => ({
+  path: ORDERS,
+  ready: heading('Henüz siparişiniz yok'),
+  prepare: answerRequest(ORDERS, {}, withFields({ items: [], totalElements: 0, totalPages: 0 })),
+}));
+capture('my-orders', 'loading', () => ({
+  path: ORDERS,
+  ready: text('Siparişler yükleniyor…'),
+  prepare: answerRequest(ORDERS, {}, NO_ANSWER),
+}));
+capture('my-orders', 'busy', () => ({
+  path: ORDERS,
+  ready: text(BUSY_NOTICE),
+  prepare: answerRequest(ORDERS, {}, BUSY),
+}));
+capture('my-orders', 'error', () => ({
+  path: ORDERS,
+  ready: heading('Siparişler yüklenemedi'),
+  prepare: answerRequest(ORDERS, {}, problem(500, 'INTERNAL_ERROR')),
 }));

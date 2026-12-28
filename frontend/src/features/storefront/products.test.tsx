@@ -317,8 +317,8 @@ describe('product page', () => {
 
 describe('storefront header', () => {
   it.each([
-    ['a phone, where the menu is the second row', false, ['Giriş yap', 'Kampanyalar', 'Ürünler']],
-    ['a wide screen', true, ['Kampanyalar', 'Ürünler', 'Giriş yap']],
+    ['a phone, where the menu is the second row', false, ['Giriş yap', 'Kampanyalar', 'Ürünler', 'Siparişlerim']],
+    ['a wide screen', true, ['Kampanyalar', 'Ürünler', 'Siparişlerim', 'Giriş yap']],
   ])('is reached with the Tab key as it is seen on %s', async (_name, matches, expected) => {
     vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches }));
     renderApp('/products');

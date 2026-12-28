@@ -113,7 +113,7 @@ export function Total({ value }: { value: Money }) {
   );
 }
 
-/** There is no list of reservations or orders, so the address is the only way back. */
+/** There is no list of reservations, so the address is the only way back. */
 export function AddressNote({ children }: { children: string }) {
   return (
     <p className="mt-4 flex gap-2 text-body leading-normal text-content-muted">

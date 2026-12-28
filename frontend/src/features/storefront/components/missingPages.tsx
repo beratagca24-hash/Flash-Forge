@@ -6,6 +6,7 @@ import { MessagePanel } from '../../../shared/components/MessagePanel';
 /** The lists above the detail pages, for the breadcrumb. */
 export const CAMPAIGNS = { to: '/', label: 'Kampanyalar' };
 export const PRODUCTS = { to: '/products', label: 'Ürünler' };
+export const ORDERS = { to: '/orders', label: 'Siparişlerim' };
 
 export function CampaignNotFound() {
   return (
@@ -32,23 +33,25 @@ export function ProductNotFound() {
   );
 }
 
-const KINDS = { campaign: 'Kampanya', product: 'Ürün', reservation: 'Rezervasyon', order: 'Sipariş' };
+const TO_CAMPAIGNS = { parent: CAMPAIGNS, action: 'Aktif kampanyalara göz at' };
+const KINDS = {
+  campaign: { name: 'Kampanya', ...TO_CAMPAIGNS },
+  product: { name: 'Ürün', parent: PRODUCTS, action: 'Ürünlere göz at' },
+  reservation: { name: 'Rezervasyon', ...TO_CAMPAIGNS },
+  order: { name: 'Sipariş', parent: ORDERS, action: 'Siparişlerime git' },
+};
 
 /** The address holds something that cannot be the ID of a record. */
 export function InvalidLink({ kind }: { kind: keyof typeof KINDS }) {
-  const parent = kind === 'product' ? PRODUCTS : CAMPAIGNS;
+  const { name, parent, action } = KINDS[kind];
   return (
     <>
       <Breadcrumb parent={parent} />
       <MessagePanel
-        title={`${KINDS[kind]} bağlantısı geçersiz`}
+        title={`${name} bağlantısı geçersiz`}
         headingLevel={1}
         icon={<LinkIcon className="size-6" />}
-        actions={
-          <ButtonLink to={parent.to}>
-            {kind === 'product' ? 'Ürünlere göz at' : 'Aktif kampanyalara göz at'}
-          </ButtonLink>
-        }
+        actions={<ButtonLink to={parent.to}>{action}</ButtonLink>}
       >
         <p>Bağlantı eksik veya hatalı kopyalanmış olabilir. Adresi kontrol edin.</p>
       </MessagePanel>

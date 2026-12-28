@@ -9,7 +9,7 @@ import { AlertIcon, CheckIcon, ClockIcon, RefreshIcon } from '../../../shared/co
 import { QueryView } from '../../../shared/components/QueryView';
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
 import { isUuid } from '../../../shared/lib/uuid';
-import { CAMPAIGNS, InvalidLink } from '../../storefront/components/missingPages';
+import { InvalidLink, ORDERS } from '../../storefront/components/missingPages';
 import {
   type Order,
   orderQuery,
@@ -21,7 +21,6 @@ import { OrderSkeleton } from '../components/CheckoutSkeleton';
 import { RecordNotFound } from '../components/missingRecords';
 import { Announcement, StatePanel } from '../components/StatePanel';
 import {
-  AddressNote,
   ProductLines,
   SummaryCard,
   SummaryLayout,
@@ -55,7 +54,7 @@ const PAYMENT: Record<PaymentStatus, PaymentState> = {
   UNKNOWN: {
     icon: <ClockIcon className="size-6" />,
     title: 'Ödeme doğrulanıyor',
-    text: 'Bu işlem birkaç dakika sürebilir. Ürün sizin için ayrılmış durumda; yeniden sipariş vermeyin. Sonuç bu sayfada kendiliğinden görünür, isterseniz ayrılıp daha sonra dönebilirsiniz.',
+    text: 'Bu işlem birkaç dakika sürebilir. Ürün sizin için ayrılmış durumda; yeniden sipariş vermeyin. Sonuç bu sayfada kendiliğinden görünür; ayrılırsanız siparişi “Siparişlerim” sayfasında bulursunuz.',
     name: 'Doğrulanıyor',
   },
   SUCCEEDED: {
@@ -106,7 +105,7 @@ function OrderDetails({ orderId }: { orderId: string }) {
 
   return (
     <>
-      <Breadcrumb parent={CAMPAIGNS} current={order && `Sipariş ${order.orderNumber}`} />
+      <Breadcrumb parent={ORDERS} current={order && `Sipariş ${order.orderNumber}`} />
       <QueryView
         query={query}
         loadingLabel="Sipariş yükleniyor…"
@@ -182,12 +181,6 @@ function OrderView({ order, payment, isPaused, isOutdated, onCheck }: OrderViewP
           <p className="mt-4 text-body leading-normal text-content-muted">
             Ödeme simüle edilir; gerçek para çekilmez.
           </p>
-          {payment !== NOT_PAID && (
-            <AddressNote>
-              Sipariş listesi olmadığı için bu sayfanın adresini kaydedin; siparişinize onunla geri
-              dönersiniz.
-            </AddressNote>
-          )}
         </SummaryCard>
       </SummaryLayout>
     </>

@@ -12,6 +12,8 @@ const PAGE_COLUMN = 'mx-auto w-full max-w-page px-4 md:px-8';
 const SECTIONS = [
   { to: '/', label: 'Kampanyalar', details: '/campaigns/' },
   { to: '/products', label: 'Ürünler', details: '/products/' },
+  // Always there, so that the menu does not move when the user is known; it asks for the login.
+  { to: '/orders', label: 'Siparişlerim', details: '/orders/' },
 ];
 
 /** From here on (Tailwind's md) the header is a single row. */
@@ -82,7 +84,7 @@ function Menu() {
               <Link
                 to={to}
                 aria-current={isPage ? 'page' : pathname.startsWith(details) || undefined}
-                className="flex min-h-11 items-center justify-center rounded-control px-4 text-content-muted transition-colors hover:text-content motion-reduce:transition-none aria-[current]:bg-surface aria-[current]:font-semibold aria-[current]:text-content md:aria-[current]:bg-canvas"
+                className="flex min-h-11 items-center justify-center rounded-control px-2 text-content-muted md:px-4 transition-colors hover:text-content motion-reduce:transition-none aria-[current]:bg-surface aria-[current]:font-semibold aria-[current]:text-content md:aria-[current]:bg-canvas"
               >
                 {label}
               </Link>

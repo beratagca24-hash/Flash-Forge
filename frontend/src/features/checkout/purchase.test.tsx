@@ -365,7 +365,6 @@ describe('order page', () => {
     await title('Ödeme işleniyor');
     expect(screen.getByText('FF-2026-000001')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Özet' })).toHaveTextContent('Toplam₺2.699,70');
-    expect(screen.getByText(/bu sayfanın adresini kaydedin/)).toBeInTheDocument();
 
     await pass(8 * SECOND);
     const early = requests();

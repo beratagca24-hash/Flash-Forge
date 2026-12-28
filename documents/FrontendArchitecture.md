@@ -95,6 +95,7 @@ Sürüm aileleri 21.12.2026 tarihinde kontrol edilmiştir. Tam patch sürümleri
 ├── /products/:productId      Ürün detay sayfası
 ├── /campaigns/:campaignId    Flash sale kampanya sayfası
 ├── /reservations/:reservationId  Rezervasyon ve sipariş onayı (giriş gerekir)
+├── /orders                   Siparişlerim (giriş gerekir)
 ├── /orders/:orderId          Sipariş ve ödeme durumu (giriş gerekir)
 │
 └── /admin                    Admin Dashboard
@@ -108,7 +109,7 @@ Sürüm aileleri 21.12.2026 tarihinde kontrol edilmiştir. Tam patch sürümleri
     └── /events               Outbox/event işlem geçmişi; "Yeniden denenecek" ve "İşlenemeyen" görünümleri, "Yeniden işle" (replay)
 ```
 
-Admin ekranları FE-005'te kodlandı (`documents/Design/AdminScreens.md`). Rezervasyon ve sipariş FE-004'te kodlandı (`documents/Design/StorefrontScreens.md` §7 – §10): adet ve "Rezerve et" kampanya sayfasındadır, ayrı bir `/checkout` adresi yoktur. Müşterinin rezervasyon veya sipariş listesi veren endpoint olmadığı için iki kaydın adresi kalıcıdır.
+Admin ekranları FE-005'te kodlandı (`documents/Design/AdminScreens.md`). Rezervasyon ve sipariş FE-004'te kodlandı (`documents/Design/StorefrontScreens.md` §7 – §10): adet ve "Rezerve et" kampanya sayfasındadır, ayrı bir `/checkout` adresi yoktur. İki kaydın adresi kalıcıdır. Siparişler "Siparişlerim" sayfasında listelenir (28.12.2026); rezervasyon listesi veren endpoint yoktur.
 
 Route isimleri API ve ürün gereksinimleri netleşirken değiştirilebilir. Admin sayfalarının varlığı, her işlemin mutlaka MVP'de tamamlanacağı anlamına gelmez; `ProjectToDoList.md` kapsamı belirleyecektir.
 

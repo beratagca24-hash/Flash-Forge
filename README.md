@@ -315,6 +315,7 @@ Bu yığın geliştirme veritabanına dokunmaz. Arayüzlü demo ve anlatım sır
 | `/products` | Ürünler: arama, sıralama, sayfalama |
 | `/products/:productId` | Ürün detayı |
 | `/reservations/:reservationId` | Rezervasyon: kalan süre, toplam, siparişi onaylama (giriş gerekir) |
+| `/orders` | Siparişlerim: müşterinin siparişleri (giriş gerekir) |
 | `/orders/:orderId` | Sipariş ve simüle ödemenin durumu (giriş gerekir) |
 | `/login` | Giriş |
 | `/admin/dashboard` | Yönetim (yalnızca `ADMIN`): genel bakış, durum başına kayıt sayıları |

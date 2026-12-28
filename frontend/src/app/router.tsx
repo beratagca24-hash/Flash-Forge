@@ -16,6 +16,7 @@ import { RequireLogin } from '../features/auth/components/RequireLogin';
 import { RequireRole } from '../features/auth/components/RequireRole';
 import { LoginPage } from '../features/auth/pages/LoginPage';
 import { ADMIN_HOME } from '../features/auth/returnAddress';
+import { MyOrdersPage } from '../features/checkout/pages/MyOrdersPage';
 import { OrderPage } from '../features/checkout/pages/OrderPage';
 import { ReservationPage } from '../features/checkout/pages/ReservationPage';
 import { CampaignPage } from '../features/storefront/pages/CampaignPage';
@@ -50,6 +51,7 @@ export const routes: RouteObject[] = [
             element: <RequireLogin />,
             children: [
               { path: 'reservations/:reservationId', element: <ReservationPage /> },
+              { path: 'orders', element: <MyOrdersPage /> },
               { path: 'orders/:orderId', element: <OrderPage /> },
             ],
           },

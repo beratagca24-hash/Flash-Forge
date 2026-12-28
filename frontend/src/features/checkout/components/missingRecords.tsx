@@ -9,7 +9,13 @@ export function RecordNotFound({ kind }: { kind: 'Rezervasyon' | 'Sipariş' }) {
       title={`${kind} bulunamadı`}
       headingLevel={1}
       icon={<SearchIcon className="size-6" />}
-      actions={<ButtonLink to="/">Aktif kampanyalara göz at</ButtonLink>}
+      actions={
+        kind === 'Sipariş' ? (
+          <ButtonLink to="/orders">Siparişlerime git</ButtonLink>
+        ) : (
+          <ButtonLink to="/">Aktif kampanyalara göz at</ButtonLink>
+        )
+      }
     >
       <p>
         Bağlantı hatalı olabilir veya kayıt başka bir hesaba ait olabilir.{' '}

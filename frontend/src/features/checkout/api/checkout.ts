@@ -1,8 +1,8 @@
-import { queryOptions } from '@tanstack/react-query';
+import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 
 import { apiRequest } from '../../../shared/api/client';
 import { serverClock } from '../../../shared/api/serverClock';
-import type { DecimalString } from '../../../shared/api/types';
+import type { DecimalString, Page } from '../../../shared/api/types';
 
 /** The API's limit per reservation, besides the limit of the campaign (ApiSpecification.md §4.5). */
 export const MAX_QUANTITY = 5;
@@ -42,6 +42,16 @@ export interface Order {
   items: (Omit<ReservationItem, 'currency'> & { lineTotal: DecimalString })[];
 }
 
+/** A row of the customer's list of orders. */
+export interface OrderSummary {
+  orderId: string;
+  orderNumber: string;
+  status: 'PENDING_PAYMENT' | 'CONFIRMED' | 'PAYMENT_FAILED';
+  totalAmount: DecimalString;
+  currency: string;
+  createdAt: string;
+}
+
 export const reservationPath = (reservationId: string) => `/reservations/${reservationId}`;
 export const orderPath = (orderId: string) => `/orders/${orderId}`;
 
@@ -74,6 +84,18 @@ export function orderQuery(orderId: string) {
     queryKey: ['orders', orderId],
     queryFn: ({ signal }) =>
       apiRequest<Order>(orderPath(encodeURIComponent(orderId)), { signal }),
+  });
+}
+
+const ORDERS_PER_PAGE = 10;
+
+/** The orders of the user who is logged in, the newest first. */
+export function ordersQuery(page: number) {
+  return queryOptions({
+    queryKey: ['orders', 'list', page],
+    queryFn: ({ signal }) =>
+      apiRequest<Page<OrderSummary>>(`/orders?page=${page}&size=${ORDERS_PER_PAGE}`, { signal }),
+    placeholderData: keepPreviousData,
   });
 }
 

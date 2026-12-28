@@ -1,7 +1,7 @@
 # FlashForge — Storefront Ekranları
 
 **Durum:** ACCEPTED (27.12.2026, proje sahibinin genel onayıyla)
-**Son güncelleme:** 28.12.2026 (FE-004: rezervasyon ve sipariş, §7 – §10; önceki: FE-003)
+**Son güncelleme:** 28.12.2026 (Siparişlerim, §11; önceki: FE-004)
 **Kurallar:** `DesignSystem.md`.
 
 ## 1. Bilgi mimarisi
@@ -13,11 +13,12 @@
 | `/products` | Ürünler | Ürünler | `GET /products` |
 | `/products/:productId` | Ürün detayı | (Ürünler seçili) | `GET /products/{id}` |
 | `/reservations/:reservationId` | Rezervasyon (giriş gerekir) | — | `GET /reservations/{id}`, ürün adı için `GET /products/{id}`; `POST /orders` |
-| `/orders/:orderId` | Sipariş ve ödeme durumu (giriş gerekir) | — | `GET /orders/{id}`, `GET /products/{id}` |
+| `/orders` | Siparişlerim (giriş gerekir) | Siparişlerim | `GET /orders` |
+| `/orders/:orderId` | Sipariş ve ödeme durumu (giriş gerekir) | (Siparişlerim seçili) | `GET /orders/{id}`, `GET /products/{id}` |
 
 **Ana akış:** Ana sayfa → kampanya → adet → rezervasyon → siparişi onayla → sipariş ve ödeme durumu. **Yan akış:** Ürünler → arama/sıralama → ürün detayı.
 
-**Kabuk:** Üst barda marka, iki menü öğesi, hesap (Giriş yap / ad + Çıkış yap). 768 ve 1280'de tek satır; 360'ta marka ile hesap birinci, menü ikinci satırda; klavye sırası her genişlikte görünen sıradır. Kullanıcı adı 360'ta yalnızca ekran okuyucuya verilir. Oturum bilgisi alınamazsa hesabın yerinde uyarı ikonlu "Oturumu yenile" butonu durur (1280'de yanında "Oturum bilgisi alınamadı."); üst bar yükselmez. Alt bilgide marka, tek cümle açıklama ve aynı iki bağlantı.
+**Kabuk:** Üst barda marka, üç menü öğesi ("Siparişlerim" oturum yokken de görünür ve girişe götürür), hesap (Giriş yap / ad + Çıkış yap). 768 ve 1280'de tek satır; 360'ta marka ile hesap birinci, menü ikinci satırda; klavye sırası her genişlikte görünen sıradır. Kullanıcı adı 360'ta yalnızca ekran okuyucuya verilir. Oturum bilgisi alınamazsa hesabın yerinde uyarı ikonlu "Oturumu yenile" butonu durur (1280'de yanında "Oturum bilgisi alınamadı."); üst bar yükselmez. Alt bilgide marka, tek cümle açıklama ve aynı üç bağlantı.
 
 **Giriş:** Oturum kontrol edilirken giriş kartı iskeletle görünür, form aynı yerde açılır. Yönetim alanı kontrol sırasında içeriğinden hiçbir şey göstermez, yalnızca "Oturum kontrol ediliyor…" paneli.
 
@@ -167,7 +168,7 @@ Tarayıcı bir yanıtı yalnızca hata ve yoğunluk için taklit eder (`error`, 
 
 - Panel hep açıktır (geri sayım yoktur). İkon yalnızca başarıda mordur, diğer durumlarda nötrdür. Durum değişimi ekran okuyucuya bildirilir ve sekme başlığında görünür.
 - Gizli sekme sormaz; dönünce hemen sorar. Kontrol başarısız olursa sipariş ekranda kalır, üstünde uyarı satırı ("Yeniden dene") çıkar ve paneldeki "Yenile" gizlenir; kontrol 15 sn arayla sürer.
-- Özet kartında sipariş numarası, ödeme durumu (simülasyon), API'nin `totalAmount` değeri ve "bu sayfanın adresini kaydedin" notu vardır: sipariş listesi veren bir endpoint yoktur. Ödeme tamamlanamadıysa not gösterilmez.
+- Özet kartında sipariş numarası, ödeme durumu (simülasyon), API'nin `totalAmount` değeri vardır. Siparişe "Siparişlerim"den yeniden ulaşılır.
 - `404 ORDER_NOT_FOUND` olmayan ve başkasına ait sipariş için aynıdır: "Sipariş bulunamadı" + siparişi veren hesapla giriş önerisi.
 
 **Rezervasyon ve sipariş yerleşimi:**
@@ -184,6 +185,16 @@ Tarayıcı bir yanıtı yalnızca hata ve yoğunluk için taklit eder (`error`, 
 |---|---|
 | `offers` | `customer`, `anonymous`, `admin`, `session-error`, `login-return`, `invalid`, `focus`, `sending`, `busy`, `unknown`, `come-back`, `limit`, `sold-out`, `unexpected`, `campaign-over` |
 | `reservation` | `active`, `focus`, `last-minute`, `time-over`, `sending`, `busy`, `unknown`, `refused`, `expired`, `ordered`, `confirmed`, `released`, `without-product`, `not-found`, `invalid`, `loading`, `error` |
+| `my-orders` | `list`, `pages`, `focus`, `empty`, `loading`, `busy`, `error` |
 | `order` | `pending`, `still-pending`, `unknown`, `succeeded`, `failed`, `voided`, `stale`, `not-found`, `invalid`, `loading`, `busy`, `error` |
 
-Gerçek backend'den gelenler: müşteri sınırı, tükenen stok, aktif, siparişe dönüşmüş, onaylanmış ve serbest bırakılmış rezervasyon, `SUCCEEDED`, `FAILED`, `UNKNOWN` siparişler. Taklit edilenler: yükleme, yoğunluk, hata ve kopan bağlantı; bir alanı değiştirilen gerçek yanıtlar (`expired`, `voided`, `pending`, `still-pending`, `campaign-over`); `last-minute`, `time-over` ve `still-pending` tarayıcı saatini ileri alır.
+Gerçek backend'den gelenler: müşteri sınırı, tükenen stok, aktif, siparişe dönüşmüş, onaylanmış ve serbest bırakılmış rezervasyon, `SUCCEEDED`, `FAILED`, `UNKNOWN` siparişler. Taklit edilenler: yükleme, yoğunluk, hata ve kopan bağlantı; bir alanı değiştirilen gerçek yanıtlar (`expired`, `voided`, `pending`, `still-pending`, `campaign-over`); `last-minute`, `time-over` ve `still-pending` tarayıcı saatini ileri alır. `my-orders` ekranında `pages` ve `empty` de taklittir.
+
+## 11. Siparişlerim (`/orders`)
+
+**Göz sırası:** 1) sipariş numarası ve tutar, 2) durum, 3) tarih.
+
+- **Liste:** "24 sipariş" başlığı ve en yeni sipariş üstte; satır başına numara, tarih, durum, toplam. Satırın tamamı siparişe gider. `md` altında iki satır: numara ve tutar, sonra tarih ve durum.
+- **Durumlar:** "Ödeme işleniyor", "Onaylandı", "Ödeme tamamlanamadı". Ödemenin doğrulanıp doğrulanmadığı yalnızca sipariş sayfasında görünür: liste `paymentStatus` vermez.
+- **Sayfalama:** sayfa başına 10; adreste `?page=2`. Yeni sayfada odak liste başlığına geçer.
+- **Boş:** "Henüz siparişiniz yok" + "Aktif kampanyalara göz at". Yükleniyor (satır biçiminde iskelet), sayfa sonrası, hata ve yoğunluk tekrarı diğer sayfalardaki gibidir.
