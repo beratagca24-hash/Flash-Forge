@@ -15,7 +15,7 @@ interface OfferCardProps {
 
 /** A product with its price and limit in a campaign; after the campaign the limit means nothing. */
 export function OfferCard({ offer, campaignStatus, action }: OfferCardProps) {
-  const { productId, sku, name, maxQuantityPerCustomer } = offer;
+  const { productId, sku, name, unitPrice, salePrice, maxQuantityPerCustomer } = offer;
   const hasEnded = campaignStatus === 'ENDED';
   return (
     <CatalogCard
@@ -28,7 +28,13 @@ export function OfferCard({ offer, campaignStatus, action }: OfferCardProps) {
       ) : (
         <>
           <OfferPrice offer={offer} />
-          {/* In the grid always two lines high, so that the prices of a row stay level. */}
+          {/* In the grid, the line of the regular price and both lines of the limit are always there,
+              so that the prices of a row stay level. */}
+          {unitPrice === salePrice && (
+            <div aria-hidden className="mt-0.5 text-body max-sm:hidden">
+              &nbsp;
+            </div>
+          )}
           <div className="mt-2.5 text-body-sm text-content-muted sm:min-h-8.5">
             <p className="flex items-center gap-1.5">
               <PersonIcon className="size-4" />

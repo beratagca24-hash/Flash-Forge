@@ -89,7 +89,7 @@ function Menu() {
     // The padding of nav and link together equals that of the header, so the texts align.
     <nav
       aria-label="Yönetim menüsü"
-      className="border-b border-line bg-surface md:w-56 md:shrink-0 md:border-r md:border-b-0"
+      className="border-b border-line bg-surface md:w-46 md:shrink-0 lg:w-56 md:border-r md:border-b-0"
     >
       {/* The ends fade to show that the row goes on; the padding keeps the last item out of it. */}
       <ul

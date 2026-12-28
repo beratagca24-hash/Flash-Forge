@@ -149,6 +149,10 @@ export function CampaignOffers({ campaign }: { campaign: AdminCampaign }) {
   );
 }
 
+export function OffersSkeleton() {
+  return <TableSkeleton rows={3} columns={COLUMNS} secondLine="text" hasAction />;
+}
+
 interface PublishedOffersProps {
   campaignId: string;
   children: (offers: Offer[]) => ReactNode;
@@ -160,7 +164,7 @@ function PublishedOffers({ campaignId, children }: PublishedOffersProps) {
     <QueryView
       query={query}
       loadingLabel="Kampanya ürünleri yükleniyor…"
-      skeleton={<TableSkeleton rows={3} columns={COLUMNS} secondLine="text" hasAction />}
+      skeleton={<OffersSkeleton />}
       errorTitle="Kampanya ürünleri yüklenemedi"
       errorHeadingLevel={2}
     >

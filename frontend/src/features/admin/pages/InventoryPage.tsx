@@ -21,7 +21,13 @@ const COLUMNS: Column<StockRow>[] = [
       <ProductCell name={name} sku={sku} status={productStatus} />
     ),
   },
-  { header: 'Eldeki', cell: ({ onHand }) => onHand, sortField: 'onHand', isNumeric: true },
+  {
+    header: 'Eldeki',
+    cell: ({ onHand }) => onHand,
+    sortField: 'onHand',
+    isNumeric: true,
+    isSecondary: true,
+  },
   {
     header: 'Ayrılan',
     cell: ({ reserved }) => reserved,
@@ -94,7 +100,7 @@ export function InventoryPage() {
             variant="secondary"
             size="sm"
             aria-label={`Stok düzelt: ${stock.name}`}
-            className="whitespace-nowrap max-md:min-h-11 max-md:flex-1"
+            className="whitespace-nowrap max-md:min-h-11"
             onClick={() => setSelected(stock)}
           >
             Stok düzelt
@@ -112,11 +118,13 @@ export function InventoryPage() {
   );
 }
 
-function StockDetails({ stock: { productId, reserved, updatedAt } }: { stock: StockRow }) {
+function StockDetails({ stock }: { stock: StockRow }) {
+  const { productId, onHand, reserved, updatedAt } = stock;
   return (
     <Details
       items={[
         { label: 'Ürün kimliği', value: <FullId id={productId} />, isId: true },
+        { label: 'Eldeki', value: onHand },
         { label: 'Ayrılan', value: reserved },
         { label: 'Güncellenme', value: <DateTime instant={updatedAt} /> },
       ]}

@@ -54,7 +54,7 @@ function EditLink({ id, name }: { id: string; name: string }) {
       variant="secondary"
       size="sm"
       aria-label={`Düzenle: ${name}`}
-      className="max-md:min-h-11 max-md:flex-1"
+      className="max-md:min-h-11"
     >
       Düzenle
     </ButtonLink>
@@ -122,7 +122,7 @@ const ALL_COLUMNS: Column<StockRow>[] = [
   },
   {
     header: 'Kullanılabilir',
-    cell: ({ available }) => available,
+    cell: ({ available }) => <span className="font-semibold">{available}</span>,
     sortField: 'available',
     isNumeric: true,
   },
@@ -130,6 +130,7 @@ const ALL_COLUMNS: Column<StockRow>[] = [
     header: 'Stok güncellemesi',
     cell: ({ updatedAt }) => <DateTime instant={updatedAt} isShort />,
     sortField: 'updatedAt',
+    isSecondary: true,
   },
 ];
 

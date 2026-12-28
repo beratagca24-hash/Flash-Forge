@@ -34,7 +34,7 @@ export function StorefrontLayout() {
       <SkipLink />
       <header className="border-b border-line bg-surface">
         <div
-          className={`${PAGE_COLUMN} flex flex-wrap items-center gap-x-4 gap-y-2 py-3 md:gap-x-8 md:py-4`}
+          className={`${PAGE_COLUMN} flex flex-wrap items-center gap-x-4 gap-y-2 py-3 md:gap-x-5 md:py-4 lg:gap-x-8`}
         >
           <Link to="/" className="inline-flex min-h-11 items-center rounded-8">
             <Brand className="text-heading" />
@@ -84,7 +84,9 @@ function Menu() {
               <Link
                 to={to}
                 aria-current={isPage ? 'page' : pathname.startsWith(details) || undefined}
-                className="flex min-h-11 items-center justify-center rounded-control px-2 text-content-muted md:px-4 transition-colors hover:text-content motion-reduce:transition-none aria-[current]:bg-surface aria-[current]:font-semibold aria-[current]:text-content md:aria-[current]:bg-canvas"
+                data-label={label}
+                // The hidden bold copy keeps the width, so that the other sections do not move.
+                className="flex min-h-11 flex-col items-center justify-center rounded-control after:invisible after:h-0 after:overflow-hidden after:font-semibold after:content-[attr(data-label)] px-2 text-content-muted transition-colors hover:text-content motion-reduce:transition-none aria-[current]:bg-surface aria-[current]:font-semibold aria-[current]:text-content md:px-3 md:aria-[current]:bg-canvas lg:px-4"
               >
                 {label}
               </Link>

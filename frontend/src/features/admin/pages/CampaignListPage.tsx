@@ -12,7 +12,17 @@ import { StatusBadge } from '../components/StatusBadge';
 const COLUMNS: Column<ListedCampaign>[] = [
   {
     header: 'Kampanya',
-    cell: ({ name }) => <span className="font-semibold wrap-anywhere">{name}</span>,
+    cell: ({ name, effectiveStatus, startsAt }) => (
+      <>
+        <span className="font-semibold wrap-anywhere">{name}</span>
+        {/* Where the column of the start has no room, it is shown where it matters. */}
+        {effectiveStatus === 'SCHEDULED' && (
+          <span className="mt-1 block text-body-sm text-content-muted xl:hidden">
+            Başlangıç: <DateTime instant={startsAt} isShort />
+          </span>
+        )}
+      </>
+    ),
     sortField: 'name',
   },
   {
@@ -24,9 +34,11 @@ const COLUMNS: Column<ListedCampaign>[] = [
     header: 'Başlangıç',
     cell: ({ startsAt }) => <DateTime instant={startsAt} isShort />,
     sortField: 'startsAt',
+    isSecondary: true,
   },
   {
-    header: 'Bitiş',
+    // Also of an ended campaign: it may have been ended earlier, and the API does not tell when.
+    header: 'Planlanan bitiş',
     cell: ({ endsAt }) => <DateTime instant={endsAt} isShort />,
     sortField: 'endsAt',
   },
@@ -68,13 +80,14 @@ export function CampaignListPage() {
         columns={COLUMNS}
         rowKey={({ id }) => id}
         rowName={({ name }) => name}
-        action={({ id, name }) => (
+        action={({ id, name, status }) => (
           <ButtonLink
             to={`/admin/campaigns/${id}`}
+            state={{ isDraft: status === 'DRAFT' }}
             variant="secondary"
             size="sm"
             aria-label={`Yönet: ${name}`}
-            className="max-md:min-h-11 max-md:flex-1"
+            className="max-md:min-h-11"
           >
             Yönet
           </ButtonLink>

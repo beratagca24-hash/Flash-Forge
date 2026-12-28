@@ -17,7 +17,7 @@ export interface Column<T> {
   isNumeric?: boolean;
   /** A badge: on a phone it stands beside the first column instead of on a line of its own. */
   isStatus?: boolean;
-  /** Only where a table has the room; the details of the row show the value everywhere. */
+  /** Only where a table has the room (from xl on). Below, the details of the row show it, if any. */
   isSecondary?: boolean;
 }
 
@@ -39,7 +39,10 @@ interface DataTableProps<T> {
 }
 
 const HEAD = 'px-2 py-3 text-body-sm font-normal text-content-muted first:pl-4 last:pr-4 lg:px-3';
-const CELL = 'px-4 md:px-2 md:py-1.5 md:align-middle md:first:pl-4 md:last:pr-4 lg:px-3';
+const CELL =
+  'px-4 md:px-2 md:py-1.5 md:align-middle md:first:pl-4 md:last:pr-4 lg:px-3 ' +
+  // Room for a date and its time on one line, before a long name gets more than it needs.
+  'md:not-first:has-[time]:w-33 lg:not-first:has-[time]:w-35';
 
 /**
  * A table from md on. Below, every row is a card of labels and values. The roles are written out,
@@ -74,7 +77,18 @@ export function DataTable<T>(props: DataTableProps<T>) {
 
 /** The cells of a card on a phone, which are those of a table row from md on. */
 const LINE = 'flex basis-full items-center justify-between gap-4 py-1 md:table-cell';
-const BESIDE_TITLE = 'mr-10 py-1 max-md:pl-4 max-md:pr-0 md:table-cell';
+const BESIDE_TITLE = 'py-1 md:table-cell';
+/** The label is above the value: a date and its time stay on one line however long the label is. */
+const BESIDE_ACTION = 'flex flex-col py-1 max-md:pr-0 md:table-cell';
+
+const CARD = 'flex flex-wrap items-center';
+/** With one line only: the title and its badge, below them that line and the action. */
+const SHORT_CARD = 'grid grid-cols-[minmax(0,1fr)_auto] items-center';
+
+/** The columns that are lines of a card on a phone. */
+function cardLines<T>(columns: Column<T>[]): Column<T>[] {
+  return columns.slice(1).filter(({ isStatus, isSecondary }) => !isStatus && !isSecondary);
+}
 
 function visibility(isSecondary: boolean | undefined, display: string): string {
   return isSecondary ? 'hidden xl:table-cell' : display;
@@ -110,7 +124,7 @@ function HeaderCell<T>({ column, sort, onSort }: HeaderCellProps<T>) {
         type="button"
         // The latest or largest first is what one looks for in a list of records.
         onClick={() => onSort(`${sortField},${direction === 'desc' ? 'asc' : 'desc'}`)}
-        className={`-mx-1.5 -my-2 inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-4 px-1.5 text-left hover:text-content ${direction === null ? '' : 'font-semibold text-content'}`}
+        className={`-mx-1.5 -my-2 inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-4 px-1.5 text-left whitespace-nowrap hover:text-content ${direction === null ? '' : 'font-semibold text-content'}`}
       >
         {header}
         <Sign className="size-3.5" />
@@ -123,17 +137,19 @@ function Row<T>({ row, columns, rowName, details, action }: DataTableProps<T> & 
   const [isOpen, setIsOpen] = useState(false);
   const detailsId = useId();
   const [title, ...others] = columns;
+  const isShortCard = action !== undefined && cardLines(columns).length === 1;
+  const hasTitleLine = !columns.some(({ isStatus }) => isStatus);
   return (
     <>
       <tr
         role="row"
-        className={`relative flex flex-wrap items-center py-1.5 md:table-row md:hover:bg-canvas ${isOpen ? 'border-b-0' : ''}`}
+        className={`relative ${isShortCard ? SHORT_CARD : CARD} py-1.5 md:table-row md:hover:bg-canvas ${isOpen ? 'border-b-0' : ''}`}
       >
         {title !== undefined && (
           // On a phone, the button for the details is at the right end of this line.
           <td
             role="cell"
-            className={`${CELL} py-1.5 max-md:pr-2 md:table-cell ${details === undefined ? '' : 'max-md:min-h-11 max-md:max-w-[calc(100%-3.5rem)] max-md:content-center'}`}
+            className={`${CELL} py-1.5 max-md:pr-2 md:table-cell ${hasTitleLine ? 'col-span-full' : ''} ${details === undefined ? '' : 'max-md:min-h-11 max-md:max-w-[calc(100%-3.5rem)] max-md:content-center'}`}
           >
             {title.cell(row)}
           </td>
@@ -142,20 +158,22 @@ function Row<T>({ row, columns, rowName, details, action }: DataTableProps<T> & 
           <td
             key={header}
             role="cell"
-            className={`${CELL} ${isNumeric ? 'tabular-nums md:text-right' : ''} ${visibility(isSecondary, isStatus ? BESIDE_TITLE : LINE)}`}
+            className={`${CELL} ${isNumeric ? 'tabular-nums md:text-right' : ''} ${visibility(isSecondary, isStatus ? BESIDE_TITLE : isShortCard ? BESIDE_ACTION : LINE)} ${isStatus ? (isShortCard ? 'max-md:text-right' : 'mr-10 max-md:pr-0') : ''}`}
           >
-            <span className={isStatus ? 'sr-only md:hidden' : 'shrink-0 text-content-muted md:hidden'}>
+            <span
+              className={`md:hidden ${isStatus ? 'sr-only' : 'shrink-0 text-content-muted'} ${isShortCard ? 'text-body-sm' : ''}`}
+            >
               {header}
             </span>
-            <span className="text-right md:text-inherit">{cell(row)}</span>
+            <span className={isShortCard ? '' : 'text-right md:text-inherit'}>{cell(row)}</span>
           </td>
         ))}
         {(details ?? action) !== undefined && (
           <td
             role="cell"
-            className={`${CELL} block basis-full md:table-cell md:text-right ${action === undefined ? '' : 'max-md:pt-2 max-md:pb-1.5'}`}
+            className={`${CELL} block md:table-cell md:text-right ${isShortCard ? 'max-md:py-1' : 'basis-full'} ${action === undefined || isShortCard ? '' : 'max-md:pt-2 max-md:pb-1.5'}`}
           >
-            <span className="flex items-center gap-2 md:justify-end">
+            <span className="flex items-center justify-end gap-2">
               {action?.(row)}
               {details !== undefined && (
                 <button
@@ -200,7 +218,8 @@ interface TableSkeletonProps<T> {
 /** Loading rows with the measures of the real ones. */
 export function TableSkeleton<T>(props: TableSkeletonProps<T>) {
   const { rows, columns, secondLine, hasAction = false } = props;
-  const lines = columns.slice(1).filter(({ isStatus, isSecondary }) => !isStatus && !isSecondary);
+  const lines = cardLines(columns);
+  const isShortCard = hasAction && lines.length === 1;
   return (
     <div className="overflow-hidden rounded-panel bg-surface shadow-card">
       <div className="hidden h-11.25 border-b border-line-strong md:block" />
@@ -208,18 +227,27 @@ export function TableSkeleton<T>(props: TableSkeletonProps<T>) {
         {Array.from({ length: rows }, (_, row) => (
           <div
             key={row}
-            className={`flex flex-col px-4 py-1.5 md:flex-row md:items-center md:gap-8 md:py-0 ${ROW_HEIGHTS[secondLine ?? 'none']}`}
+            className={`px-4 py-1.5 md:flex md:flex-row md:items-center md:gap-8 md:py-0 ${isShortCard ? SHORT_CARD : 'flex flex-col'} ${ROW_HEIGHTS[secondLine ?? 'none']}`}
           >
-            <div className={`flex flex-col justify-center gap-2 py-1.5 md:min-h-0 md:flex-2 ${hasAction ? 'min-h-8' : 'min-h-11'}`}>
+            <div
+              className={`flex flex-col justify-center gap-2 py-1.5 md:min-h-0 md:flex-2 ${isShortCard ? 'col-span-full' : ''} ${hasAction ? 'min-h-8' : 'min-h-11'}`}
+            >
               <Skeleton className="h-4 w-3/5" />
-              {secondLine !== undefined && <Skeleton className="h-3 w-2/5" />}
+              {secondLine !== undefined && (
+                <Skeleton className={`w-2/5 ${secondLine === 'badge' ? 'h-5' : 'h-3'}`} />
+              )}
             </div>
             {lines.map(({ header }) => (
-              <div key={header} className="flex h-6.75 items-center md:flex-1">
-                <Skeleton className="h-4 w-full md:w-4/5" />
+              <div key={header} className="flex h-6.75 flex-col justify-center gap-2 md:flex-1">
+                {isShortCard && <Skeleton className="h-3 w-2/5 md:hidden" />}
+                <Skeleton className={`h-4 md:w-4/5 ${isShortCard ? 'w-3/5' : 'w-full'}`} />
               </div>
             ))}
-            {hasAction && <Skeleton className="my-2 h-11 md:my-0 md:h-9 md:w-24" />}
+            {hasAction && (
+              <Skeleton
+                className={`h-11 md:my-0 md:h-9 md:w-24 ${isShortCard ? 'my-1 w-24' : 'my-2'}`}
+              />
+            )}
           </div>
         ))}
       </div>

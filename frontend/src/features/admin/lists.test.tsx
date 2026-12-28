@@ -276,6 +276,8 @@ describe('record details', () => {
       'Stok olayları': `/admin/events?aggregateId=${PRODUCT_ID}`,
       'Ürünü düzenle': `/admin/products/${PRODUCT_ID}`,
     });
+    // Narrow screens have no column for these two.
+    expect(valueOf('Eldeki')).toBe('50');
     expect(valueOf('Ayrılan')).toBe('5');
   });
 

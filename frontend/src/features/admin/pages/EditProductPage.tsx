@@ -18,6 +18,7 @@ import {
   productToEditQuery,
 } from '../api/products';
 import { FactsPanel } from '../components/Details';
+import { FieldSkeleton } from '../components/FieldSkeleton';
 import { SuccessNotice } from '../components/forms';
 import { InvalidRecordLink, PRODUCTS, RecordNotFound } from '../components/missingRecords';
 import { EditProductForm } from '../components/ProductForm';
@@ -39,20 +40,18 @@ function ProductToEdit({ productId }: { productId: string }) {
   return (
     <>
       <Breadcrumb parent={PRODUCTS} current={query.data?.name} />
-      <div className="mt-8">
-        <QueryView
-          query={query}
-          loadingLabel="Ürün yükleniyor…"
-          skeleton={<FormSkeleton fields={4} />}
-          errorTitle="Ürün yüklenemedi"
-          errorHeadingLevel={1}
-          renderExpectedError={(error) =>
-            hasErrorCode(error, 'PRODUCT_NOT_FOUND') ? <RecordNotFound kind="product" /> : null
-          }
-        >
-          {(product) => <Editor loaded={product} />}
-        </QueryView>
-      </div>
+      <QueryView
+        query={query}
+        loadingLabel="Ürün yükleniyor…"
+        skeleton={<ProductSkeleton />}
+        errorTitle="Ürün yüklenemedi"
+        errorHeadingLevel={1}
+        renderExpectedError={(error) =>
+          hasErrorCode(error, 'PRODUCT_NOT_FOUND') ? <RecordNotFound kind="product" /> : null
+        }
+      >
+        {(product) => <Editor loaded={product} />}
+      </QueryView>
     </>
   );
 }
@@ -93,23 +92,23 @@ function Editor({ loaded }: { loaded: KnownProduct }) {
   );
 }
 
-export function FormSkeleton({ fields }: { fields: number }) {
+function ProductSkeleton() {
   return (
     <>
       <Skeleton className="h-6 w-64 max-w-full" />
-      <div className="mt-8 flex max-w-160 flex-col gap-4 rounded-panel bg-surface p-4 shadow-card md:p-5">
+      <div className="mt-8 flex max-w-160 flex-col gap-4 rounded-panel bg-surface p-4 shadow-card md:p-6">
         <Skeleton className="h-9 w-48" />
         <Skeleton className="h-9 w-80 max-w-full" />
         <Skeleton className="h-5 w-24" />
       </div>
       <div className="mt-6 flex max-w-160 flex-col gap-5 rounded-panel bg-surface p-4 shadow-card md:p-6">
-        {Array.from({ length: fields }, (_, field) => (
-          <div key={field}>
-            <Skeleton className="h-4 w-24" />
-            <Skeleton className="mt-1.5 h-11" />
-          </div>
-        ))}
-        <Skeleton className="h-11 w-44" />
+        <FieldSkeleton />
+        <FieldSkeleton className="h-26.5" />
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <FieldSkeleton hasHint />
+          <FieldSkeleton hasHint />
+        </div>
+        <Skeleton className="h-11 w-44 max-sm:w-full" />
       </div>
     </>
   );

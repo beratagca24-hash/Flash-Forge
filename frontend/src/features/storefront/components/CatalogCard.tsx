@@ -24,6 +24,8 @@ const CARD =
 /** Higher where three cards share a tablet: the badge and the initials need the room. */
 const TILE = 'w-26 rounded-20 sm:h-30 sm:w-full md:max-lg:h-33';
 const CONTENT = 'flex min-w-0 flex-1 flex-col px-3 py-2 sm:pt-4 sm:pb-3';
+/** Over the full width of the card, also on a phone, where the content is a narrow column. */
+const ACTION = 'relative basis-full px-3 pt-2 pb-3 sm:basis-auto';
 
 /** The cards of products and campaign offers: rows on a phone, a grid from sm on. */
 export function CatalogGrid({ children }: { children: ReactNode }) {
@@ -53,16 +55,20 @@ export function CatalogCard({ product, badge, children, action }: CatalogCardPro
         <p className="mt-1 text-body-sm text-content-muted wrap-anywhere">{product.sku}</p>
         <div className="mt-auto pt-3">{children}</div>
       </div>
-      {/* Over the full width of the card, also on a phone, where the content is a narrow column. */}
-      {action !== undefined && (
-        <div className="relative basis-full px-3 pt-2 pb-3 sm:basis-auto">{action}</div>
-      )}
+      {action !== undefined && <div className={ACTION}>{action}</div>}
     </li>
   );
 }
 
-/** Loading cards of the same size; lines is the number of text lines below the price. */
-export function CatalogSkeleton({ cards, lines }: { cards: number; lines: number }) {
+interface CatalogSkeletonProps {
+  cards: number;
+  /** Text lines below the price. */
+  lines: number;
+  hasAction?: boolean;
+}
+
+/** Loading cards of the same size. */
+export function CatalogSkeleton({ cards, lines, hasAction = false }: CatalogSkeletonProps) {
   return (
     <CatalogGrid>
       {Array.from({ length: cards }, (_, card) => (
@@ -76,6 +82,11 @@ export function CatalogSkeleton({ cards, lines }: { cards: number; lines: number
               <Skeleton key={line} className="mt-1.5 h-4 w-3/4" />
             ))}
           </div>
+          {hasAction && (
+            <div className={ACTION}>
+              <Skeleton className="h-11 rounded-control" />
+            </div>
+          )}
         </li>
       ))}
     </CatalogGrid>

@@ -131,7 +131,7 @@ function CampaignSkeleton() {
           <Skeleton className="h-6.25 w-52" />
           <Skeleton className="h-4.5 w-60" />
         </div>
-        <CatalogSkeleton cards={4} lines={3} />
+        <CatalogSkeleton cards={4} lines={3} hasAction />
       </div>
     </>
   );

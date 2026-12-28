@@ -201,6 +201,9 @@ function Group({ title, children, hasFour = false }: GroupProps) {
 const GRID = 'grid grid-cols-1 gap-3 lg:grid-cols-3 lg:gap-5';
 const GRID_OF_FOUR = 'grid grid-cols-1 gap-3 lg:grid-cols-4 lg:gap-5';
 const CARD = 'rounded-panel bg-surface shadow-card';
+/** The number at the right end, from lg on below the name. */
+const CARD_LAYOUT =
+  'flex items-center gap-3 border p-4 lg:flex-col lg:items-start lg:gap-2 lg:p-5';
 
 /** Records with a problem are marked; without one, the card steps back behind the others. */
 const TONES = {
@@ -224,7 +227,7 @@ function CountCard({ to, label, count, note, tone = 'normal' }: CountCardProps) 
     <li>
       <Link
         to={to}
-        className={`${CARD} ${look.card} flex h-full min-h-11 items-center gap-3 border p-4 transition-shadow hover:shadow-floating motion-reduce:transition-none lg:flex-col lg:items-start lg:gap-2 lg:p-5`}
+        className={`${CARD} ${CARD_LAYOUT} ${look.card} h-full transition-shadow hover:shadow-floating motion-reduce:transition-none`}
       >
         <span className="flex min-w-0 flex-1 flex-col gap-1 lg:contents">
           <span className="flex items-start justify-between gap-2 text-content-muted lg:w-full">
@@ -249,14 +252,18 @@ function CountCard({ to, label, count, note, tone = 'normal' }: CountCardProps) 
 }
 
 function DashboardSkeleton() {
-  const cards = (count: 3 | 4) => (
+  const cards = (count: 3 | 4, hasNotes = false) => (
     <div>
       <Skeleton className="mb-3 h-5 w-48" />
       <div className={count === 4 ? GRID_OF_FOUR : GRID}>
         {Array.from({ length: count }, (_, card) => (
-          <div key={card} className={`${CARD} flex justify-between p-4 lg:block lg:p-5`}>
-            <Skeleton className="h-4 w-2/5 lg:w-3/5" />
-            <Skeleton className="h-8 w-12 lg:mt-4" />
+          <div key={card} className={`${CARD} ${CARD_LAYOUT} border-transparent`}>
+            <div className="flex flex-1 flex-col gap-1 lg:contents">
+              {/* The longest name of the four takes two lines. */}
+              <Skeleton className={`h-4.75 w-2/5 lg:w-3/5 ${count === 4 ? 'lg:h-9.5' : ''}`} />
+              {hasNotes && <Skeleton className="h-4 w-1/2 lg:order-last" />}
+            </div>
+            <Skeleton className="h-7.75 w-12" />
           </div>
         ))}
       </div>
@@ -267,9 +274,11 @@ function DashboardSkeleton() {
       <Skeleton className="mb-3 h-5 w-24" />
       <div className={`${CARD} divide-y divide-line`}>
         {Array.from({ length: PAYMENTS_BY_STATUS.length }, (_, row) => (
-          <div key={row} className="flex h-11 items-center justify-between px-4">
-            <Skeleton className="h-5 w-28" />
-            <Skeleton className="h-4 w-8" />
+          <div key={row}>
+            <div className="flex h-11 items-center justify-between px-4">
+              <Skeleton className="h-5 w-28" />
+              <Skeleton className="h-4 w-8" />
+            </div>
           </div>
         ))}
       </div>
@@ -277,7 +286,7 @@ function DashboardSkeleton() {
   );
   return (
     <div className="flex flex-col gap-8">
-      {cards(3)}
+      {cards(3, true)}
       {cards(3)}
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:gap-5">
         {panel}

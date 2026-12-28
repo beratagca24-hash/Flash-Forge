@@ -18,7 +18,7 @@
 
 **Ana akış:** Ana sayfa → kampanya → adet → rezervasyon → siparişi onayla → sipariş ve ödeme durumu. **Yan akış:** Ürünler → arama/sıralama → ürün detayı.
 
-**Kabuk:** Üst barda marka, üç menü öğesi ("Siparişlerim" oturum yokken de görünür ve girişe götürür), hesap (Giriş yap / ad + Çıkış yap). 768 ve 1280'de tek satır; 360'ta marka ile hesap birinci, menü ikinci satırda; klavye sırası her genişlikte görünen sıradır. Kullanıcı adı 360'ta yalnızca ekran okuyucuya verilir. Oturum bilgisi alınamazsa hesabın yerinde uyarı ikonlu "Oturumu yenile" butonu durur (1280'de yanında "Oturum bilgisi alınamadı."); üst bar yükselmez. Alt bilgide marka, tek cümle açıklama ve aynı üç bağlantı.
+**Kabuk:** Üst barda marka, üç menü öğesi ("Siparişlerim" oturum yokken de görünür ve girişe götürür), hesap (Giriş yap / ad + Çıkış yap). 768 ve 1280'de tek satır; 360'ta marka ile hesap birinci, menü ikinci satırda; klavye sırası her genişlikte görünen sıradır. Kullanıcı adı 360'ta yalnızca ekran okuyucuya verilir, 768'de 112 px'ten uzunsa kısalır. Sayfa içi gezinmede yeni sayfa en üstten görünür; odak içeriğe geçer ama sayfayı kaydırmaz. Oturum bilgisi alınamazsa hesabın yerinde uyarı ikonlu "Oturumu yenile" butonu durur (1280'de yanında "Oturum bilgisi alınamadı."); üst bar yükselmez. Alt bilgide marka, tek cümle açıklama ve aynı üç bağlantı.
 
 **Giriş:** Oturum kontrol edilirken giriş kartı iskeletle görünür, form aynı yerde açılır. Yönetim alanı kontrol sırasında içeriğinden hiçbir şey göstermez, yalnızca "Oturum kontrol ediliyor…" paneli.
 
@@ -195,6 +195,6 @@ Gerçek backend'den gelenler: müşteri sınırı, tükenen stok, aktif, sipari�
 **Göz sırası:** 1) sipariş numarası ve tutar, 2) durum, 3) tarih.
 
 - **Liste:** "24 sipariş" başlığı ve en yeni sipariş üstte; satır başına numara, tarih, durum, toplam. Satırın tamamı siparişe gider. `md` altında iki satır: numara ve tutar, sonra tarih ve durum.
-- **Durumlar:** "Ödeme işleniyor", "Onaylandı", "Ödeme tamamlanamadı". Ödemenin doğrulanıp doğrulanmadığı yalnızca sipariş sayfasında görünür: liste `paymentStatus` vermez.
+- **Durumlar:** "Ödeme işleniyor", "Onaylandı", "Tamamlanamadı". Ödemenin doğrulanıp doğrulanmadığı yalnızca sipariş sayfasında görünür: liste `paymentStatus` vermez.
 - **Sayfalama:** sayfa başına 10; adreste `?page=2`. Yeni sayfada odak liste başlığına geçer.
 - **Boş:** "Henüz siparişiniz yok" + "Aktif kampanyalara göz at". Yükleniyor (satır biçiminde iskelet), sayfa sonrası, hata ve yoğunluk tekrarı diğer sayfalardaki gibidir.

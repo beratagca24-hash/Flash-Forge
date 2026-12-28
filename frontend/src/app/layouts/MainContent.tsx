@@ -19,7 +19,8 @@ export function MainContent({ className }: { className: string }) {
       focusedPathname.current = pathname;
       const main = mainRef.current;
       if (!main?.contains(document.activeElement)) {
-        main?.focus();
+        // Otherwise the browser would scroll the header, with the menu, out of the view.
+        main?.focus({ preventScroll: true });
       }
     }
   }, [pathname]);

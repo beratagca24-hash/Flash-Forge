@@ -31,7 +31,7 @@
 
 **Olay ve ödeme detay sayfası yoktur:** API tek olay veya ödeme döndürmez ve bu listeleri kendi kimlikleriyle filtrelemez. Bir detay adresi yenilendiğinde kaydı bulamazdı. Satır ayrıntısı, listenin verdiği bütün alanları gösterir; paylaşılabilir adres filtreli listedir.
 
-**Kabuk:** Üst barda marka + "Yönetim" ve hesap. `md`'den itibaren solda 224 px menü (ikon + ad), içerik en fazla 1200 px. 360'ta menü, üst barın altında yatay kayan tek satırdır; seçili bölüm görünür alana kayar, iki yanda devamı olduğunu kenardaki solma gösterir. Sayfanın kendisi yatay kaymaz. Sayfa değişince odak içeriğe geçer, sekme başlığı sayfanın adını taşır.
+**Kabuk:** Üst barda marka + "Yönetim" ve hesap. `md`'de 184 px, `lg`'den itibaren 224 px solda menü (ikon + ad), içerik en fazla 1200 px. 360'ta menü, üst barın altında yatay kayan tek satırdır; seçili bölüm görünür alana kayar, iki yanda devamı olduğunu kenardaki solma gösterir. Sayfanın kendisi yatay kaymaz. Sayfa değişince odak içeriğe geçer, sekme başlığı sayfanın adını taşır.
 
 **Yetkisiz kullanıcı:** Yönetim menüsü yerine storefront görünümünde marka ve hesap menüsü; mesaj hesabın adını söyler ve başka hesapla girmek için çıkış yapılacağını yazar.
 
@@ -57,21 +57,21 @@ Beş kayıt listesi, kampanya listesi ve iki ürün görünümü aynı düzended
 - **Filtre paneli:** görünür etiketli alanlar ve "Filtrele". `xl` altında "Filtreler" butonuyla açılır (açık panel 768'de listeyi ilk ekranın dışına iter); buton etkin filtre sayısını söyler. Alanlar tek ızgaradadır (`md` 2, `xl` 3 sütun; kimlik alanı `md`–`lg` arasında tam satır), iki tarih yan yana kalır. Tek alanlı panel (ürün arama, stok) gizlenmez.
 - **Görünüm sekmeleri (Ödemeler, Olaylar):** başlığın altında, hazır filtrelere giden bağlantılar: Ödemeler'de "Tümü", "Sonucu belirsiz", "Gecikmiş"; Olaylar'da "Tümü", "Yeniden denenecek", "İşlenemeyen". Seçili sekme `aria-current` taşır. Başka bir filtre etkinken hiçbiri seçili değildir.
 - **Sonuç başlığı (h2):** "24 sipariş" + (filtre varsa) "Filtreleri temizle". `xl` altında yanında "Sıralama" seçimi vardır, çünkü orada her sıralanabilir sütun görünmez; `xl`'de sıralama yalnızca tablo başlıklarındadır. Seçim `md`'den itibaren her zaman sağdadır; seçeneklerin adı sütun başlığıyla aynıdır.
-- **Tablo:** `md`'den itibaren tablo; `md` altında etiket–değer kartı; rozet kartın başlık satırında, ayrıntı butonu (44 px) sağ üsttedir. Tek satırlı kayıt `md`'den itibaren yaklaşık 50 px'tir. 768'de menüden kalan 496 px'e yalnızca ana sütunlar sığar; ikincil sütunlar `xl`'de (1280 px) eklenir. Kayıt listelerinde bilgi kaybolmaz: "Ayrıntılar" ikincil sütunların değerlerini de gösterir.
+- **Tablo:** `md`'den itibaren tablo; `md` altında etiket–değer kartı; rozet kartın başlık satırında, ayrıntı butonu (44 px) sağ üsttedir. Tek satırlı kayıt `md`'den itibaren yaklaşık 50 px'tir. Tarih ve saat tek satırda kalır; tarih sütunu uzun bir addan önce yer alır. 360'ta tek bilgi satırı ve eylemi olan kayıt kısa karttır: etiket değerin üstünde, buton ikisinin yanındadır. 768'de menüden kalan 536 px'e yalnızca ana sütunlar sığar; ikincil sütunlar `xl`'de (1280 px) eklenir. Kayıt listelerinde bilgi kaybolmaz: "Ayrıntılar" ikincil sütunların değerlerini de gösterir. Ayrıntısı olmayan listelerde (kampanyalar, tüm ürünler) ikincil sütun dar ekranda görünmez.
 - **Satır ayrıntısı:** satırın altında açılır: tam kimlikler, bütün zamanlar, hata metni, olay içeriği (JSON) ve ilgili kayıt bağlantıları. Olayda "Sonraki deneme" yalnızca `PENDING` ve `RETRY_SCHEDULED`, ödemede "Sonraki mutabakat" yalnızca `UNKNOWN` durumunda görünür: API, son planlanan zamanı sonra da saklar. Müdahale gerektirebilecek durum en üstte açıklanır, eylem yanındadır (§8).
 - **Sayfalama:** sayfa başına 20.
 - **Adres:** API'nin filtre adları, `sort`, `page` (1 tabanlı). Zaman filtresi adreste ISO anıdır, alanda kullanıcının saat dilimindedir. Bitiş hariçtir ve etiketinde yazar. Geçersiz değer yok sayılır ve alanda görünmez.
 
 | Liste | Filtreler | Ana sütunlar | `xl`'de eklenen |
 |---|---|---|---|
-| Stok | Ürün kimliği | Ürün (ad, kod, durum), Eldeki, Kullanılabilir, "Stok düzelt" | Ayrılan, Güncellenme |
+| Stok | Ürün kimliği | Ürün (ad, kod, durum), Kullanılabilir, "Stok düzelt" | Eldeki, Ayrılan, Güncellenme |
 | Rezervasyonlar | Durum, müşteri, kampanya, ürün, oluşturulma aralığı | Rezervasyon, Durum, Adet × fiyat, Oluşturulma | Ürün, Geçerlilik sonu, Güncellenme |
 | Siparişler | Durum, müşteri, rezervasyon, oluşturulma aralığı | Sipariş no, Durum, Tutar, Oluşturulma | Müşteri, Güncellenme |
 | Ödemeler | Durum, sipariş, "Yalnızca gecikmiş", oluşturulma aralığı | Ödeme, Durum (+ "Gecikmiş"), Tutar, Oluşturulma | Mutabakat denemesi, Güncellenme |
 | Olaylar | Durum, olay, kayıt türü, kayıt kimliği, oluşturulma aralığı | Olay (Türkçe ad + kod), Durum, Oluşturulma | Deneme, Sonraki deneme, Güncellenme |
-| Kampanyalar | Durum | Kampanya, Durum, Başlangıç, Bitiş, "Yönet" | Oluşturulma |
+| Kampanyalar | Durum | Kampanya (yakında olanda altında başlangıcı), Durum, Planlanan bitiş, "Yönet" | Başlangıç, Oluşturulma |
 | Satıştaki ürünler | Arama (ad veya kod) | Ürün, Normal fiyat, "Düzenle" | — |
-| Tüm ürünler | — | Ürün (ad, kod, durum), Kullanılabilir, Stok güncellemesi, "Düzenle" | Eldeki, Ayrılan |
+| Tüm ürünler | — | Ürün (ad, kod, durum), Kullanılabilir, "Düzenle" | Eldeki, Ayrılan, Stok güncellemesi |
 
 **Durum rozetleri:**
 
@@ -109,7 +109,7 @@ Beş kayıt listesi, kampanya listesi ve iki ürün görünümü aynı düzended
 
 ## 5. Kampanyalar
 
-- **Liste:** ortak liste ekranı (§2); taslak, yaklaşan, aktif ve bitmiş bütün kampanyalar, en yeni oluşturulan üstte. Durum filtresi `effectiveStatus`'tur. Her satırda "Yönet". Kampanya yoksa "Kampanya oluştur".
+- **Liste:** ortak liste ekranı (§2); taslak, yaklaşan, aktif ve bitmiş bütün kampanyalar, en yeni oluşturulan üstte. Durum filtresi `effectiveStatus`'tur. Her satırda "Yönet". Kampanya yoksa "Kampanya oluştur". Listeden açılan taslak, taslak biçiminde iskeletle yüklenir (form ve ürün mesajı).
 - **Yeni kampanya:** ad, başlangıç, bitiş (cihazın saat diliminde; dilimin adı yazar). Sonuç: "Taslak oluşturuldu" paneli; "Kampanyaya ürün ekle".
 - **Kampanya yönetimi:** başlıkta ad ve eylemler: "Yayınla" (taslak; sayfanın tek birincil butonu), "Kampanyayı bitir" (taslak, yakında, aktif). Altında bilgi paneli: durum ve kimlik, yayından sonra tarihler de. Taslakta tarihler yalnızca ad ve tarih formundadır.
 - **Yayınlama:** Formda kaydedilmemiş değişiklik varsa dialog açılmaz. Sayfada "Kampanya yayınlanmadı: kaydedilmemiş değişiklikler var…" ve "Değişiklikleri geri al" görünür, odak mesaja geçer. Yoksa dialog kesinleşecek ad, başlangıç ve bitişi gösterir.
@@ -174,7 +174,7 @@ Girilen veri hiçbir hatada silinmez. "Yayınla" ve "Kampanyayı bitir" geri al�
 | `product-edit` | `on-sale`, `off-sale`, `price-refused`, `outcome-unknown`, `saved`, `not-found`, `invalid`, `loading`, `error` |
 | `campaigns` | `list`, `drafts`, `no-match`, `loading`, `busy`, `error`, `empty` |
 | `campaign-new` | `form`, `invalid`, `created` |
-| `campaign` | `draft`, `draft-saved`, `offer-search`, `offer-invalid`, `offer-saved`, `publish-dialog`, `publish-unsaved`, `publish-refused`, `scheduled`, `active`, `offer-change`, `end-dialog`, `ended`, `no-products`, `not-found`, `loading`, `error` |
+| `campaign` | `draft`, `draft-saved`, `offer-search`, `offer-invalid`, `offer-saved`, `publish-dialog`, `publish-unsaved`, `publish-refused`, `scheduled`, `active`, `offer-change`, `end-dialog`, `ended`, `no-products`, `not-found`, `loading`, `draft-loading`, `error` |
 | `inventory` | `list`, `details`, `adjusted`, `no-match`, `loading`, `busy`, `error`, `empty` |
 | `stock-dialog` | `open`, `invalid`, `conflict`, `repeating`, `outcome-unknown` |
 | `reservations`, `orders`, `payments`, `events` | `list`, `filtered`, `details`, `no-match`, `loading`, `busy`, `error`, `empty` |

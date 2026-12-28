@@ -88,7 +88,7 @@ describe('my orders', () => {
     expect(await screen.findByRole('heading', { name: '3 sipariş' })).toBeVisible();
     expect(rows()).toEqual([
       'FF-3 ₺2.699,70 27 Ara 2026 19:43 Ödeme işleniyor',
-      'FF-2 ₺2.699,70 27 Ara 2026 19:43 Ödeme tamamlanamadı',
+      'FF-2 ₺2.699,70 27 Ara 2026 19:43 Tamamlanamadı',
       'FF-1 ₺99,90 27 Ara 2026 19:43 Onaylandı',
     ]);
     // Whose orders is decided by the session alone.

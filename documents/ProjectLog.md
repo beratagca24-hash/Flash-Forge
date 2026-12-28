@@ -1721,6 +1721,23 @@ Bu dosyadaki eski kayıtlar eski SHA'ları anar; karşılıkları:
 
 ---
 
+## 2026-12-29 — Görsel QA düzeltmeleri
+
+### Görevler
+- `FE-003` – `FE-006` (düzeltme) — Status: DONE (değişmedi)
+  - Yapılan: 768 px'te tarih ve saat tek satırda kalır; telefonda kayıt kartları kısaldı (stok sayfası 4.220 → 3.035 px); yükleniyor görünümleri gelen sayfanın biçimindedir; üst menü seçili sayfaya göre kaymaz; kampanya listesinde "Planlanan bitiş" ve yaklaşan kampanyanın başlangıcı görünür.
+  - Bağımsız görsel QA iki turda yapıldı. İlk turdaki 6 orta ve 10 düşük bulgudan ikisi bilinçli olarak değiştirilmedi. İkinci tur iki orta bulgu verdi (telefonda bölünen tarih, taslak iskeletindeki ürün bölümü); ikisi de düzeltildi.
+  - Puanlar: vitrin 4,33; teklifler, rezervasyon, sipariş, Siparişlerim 4,44; genel bakış 4,50; ürünler ve kampanyalar 4,33; stok ve kayıt listeleri 4,44; işlem pencereleri 4,67 (ilk turdan). Her boyutta en az 4; geçme koşulu (ortalama 4,2, her boyut 4) sağlandı.
+  - Doğrulama: frontend 672/672, E2E 22/22 (yeni ağ sınırlarıyla kurulan backend imajına karşı), tip ve lint temiz. 232 ekran durumu 360, 768 ve 1280 px'te yakalandı; görüntüler Git dışındadır.
+
+### Kararlar
+- "Siparişlerim" iskeleti 5 satır kalır: müşterilerin çoğunun az siparişi vardır.
+
+### Engeller ve riskler
+- Açık düşük bulgular: liste iskeletleri telefonda satır başına birkaç px farklıdır; "yeniden deneniyor…" satırı altındaki panele yakın durur; teklif kartları komşu kart uzayınca altta boşluk bırakır.
+
+---
+
 ## Yeni kayıt şablonu
 
 Her yeni kayıt bu bölümün üstüne veya sonuna tarih başlığıyla eklenebilir. Eski kayıtların içeriği silinmez.

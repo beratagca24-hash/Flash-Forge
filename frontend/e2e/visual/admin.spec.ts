@@ -387,6 +387,16 @@ capture('campaign', 'not-found', () => ({
   path: manage(UNKNOWN_ID),
   ready: heading('Kampanya bulunamadı'),
 }));
+capture('campaign', 'draft-loading', () => ({
+  // From the list, which knows that it is a draft.
+  path: '/admin/campaigns?effectiveStatus=DRAFT',
+  ready: heading(/^Filtreye uyan \d+ kampanya$/),
+  prepare: answerRequest(`/admin/campaigns/${data.draft}`, {}, NO_ANSWER),
+  act: async (page) => {
+    await page.locator(`a[href="/admin/campaigns/${data.draft}"]`).click();
+    return page.getByText('Kampanya yükleniyor…');
+  },
+}));
 capture('campaign', 'loading', () => ({
   path: manage(data.draft),
   ready: text('Kampanya yükleniyor…'),

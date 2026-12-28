@@ -72,7 +72,8 @@ function LoggedIn({ displayName }: { displayName: string }) {
 
   return (
     <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-element gap-y-1 text-body">
-      <span className="max-w-40 truncate max-sm:sr-only lg:max-w-60" title={displayName}>
+      {/* Short at md, where it shares the row with the menu of the storefront. */}
+      <span className="max-w-40 truncate max-sm:sr-only md:max-w-28 lg:max-w-60" title={displayName}>
         {displayName}
       </span>
       <Button

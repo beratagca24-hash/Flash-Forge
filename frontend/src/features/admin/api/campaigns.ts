@@ -30,7 +30,7 @@ export const ALL_CAMPAIGNS: ListDefinition = {
   sorts: [
     { field: 'createdAt', label: 'Oluşturulma', kind: 'time' },
     { field: 'startsAt', label: 'Başlangıç', kind: 'time' },
-    { field: 'endsAt', label: 'Bitiş', kind: 'deadline' },
+    { field: 'endsAt', label: 'Planlanan bitiş', kind: 'deadline' },
     { field: 'name', label: 'Kampanya', kind: 'text' },
   ],
   defaultSort: 'createdAt,desc',

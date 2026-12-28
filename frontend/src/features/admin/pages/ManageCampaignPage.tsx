@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 
 import { hasErrorCode } from '../../../shared/api/errors';
 import { Breadcrumb } from '../../../shared/components/Breadcrumb';
@@ -19,9 +19,10 @@ import {
 } from '../api/campaigns';
 import { CAMPAIGN_STATUSES } from '../api/statuses';
 import { CampaignForm } from '../components/CampaignForm';
-import { CampaignOffers } from '../components/CampaignOffers';
+import { CampaignOffers, OffersSkeleton } from '../components/CampaignOffers';
 import { type CampaignStep, CampaignStepDialog } from '../components/CampaignStepDialog';
 import { FactsPanel } from '../components/Details';
+import { FieldSkeleton } from '../components/FieldSkeleton';
 import { MESSAGE_BOX, SuccessNotice } from '../components/forms';
 import { CAMPAIGNS, InvalidRecordLink, RecordNotFound } from '../components/missingRecords';
 import { FullId } from '../components/RecordId';
@@ -39,25 +40,26 @@ export function ManageCampaignPage() {
 function CampaignToManage({ campaignId }: { campaignId: string }) {
   const query = useQuery(adminCampaignQuery(campaignId));
   const { data } = query;
+  // The list knows it; without it, a published campaign is more likely. A reload after publishing still says
+  // draft: that changes only the skeleton.
+  const { isDraft } = (useLocation().state ?? {}) as { isDraft?: boolean };
   useDocumentTitle(data?.name ?? 'Kampanya');
 
   return (
     <>
       <Breadcrumb parent={CAMPAIGNS} current={data?.name} />
-      <div className="mt-8">
-        <QueryView
-          query={query}
-          loadingLabel="Kampanya yükleniyor…"
-          skeleton={<CampaignSkeleton />}
-          errorTitle="Kampanya yüklenemedi"
-          errorHeadingLevel={1}
-          renderExpectedError={(error) =>
-            hasErrorCode(error, 'CAMPAIGN_NOT_FOUND') ? <RecordNotFound kind="campaign" /> : null
-          }
-        >
-          {(campaign) => <Campaign campaign={campaign} />}
-        </QueryView>
-      </div>
+      <QueryView
+        query={query}
+        loadingLabel="Kampanya yükleniyor…"
+        skeleton={<CampaignSkeleton isDraft={isDraft === true} />}
+        errorTitle="Kampanya yüklenemedi"
+        errorHeadingLevel={1}
+        renderExpectedError={(error) =>
+          hasErrorCode(error, 'CAMPAIGN_NOT_FOUND') ? <RecordNotFound kind="campaign" /> : null
+        }
+      >
+        {(campaign) => <Campaign campaign={campaign} />}
+      </QueryView>
     </>
   );
 }
@@ -198,18 +200,57 @@ function UnsavedNotice({ onUndo }: { onUndo: () => void }) {
   );
 }
 
-/** What every campaign has, in whatever state: its name, its facts and its products. */
-function CampaignSkeleton() {
+/** A draft has a second button, a form in place of its times, and no list of products yet. */
+function CampaignSkeleton({ isDraft }: { isDraft: boolean }) {
+  const facts = isDraft
+    ? ['Durum', 'Kampanya kimliği']
+    : ['Durum', 'Başlangıç', 'Planlanan bitiş', 'Kampanya kimliği'];
   return (
     <>
-      <Skeleton className="h-6 w-64 max-w-full" />
-      <div className="mt-8 flex max-w-160 flex-col gap-4 rounded-panel bg-surface p-4 shadow-card md:p-6">
-        <Skeleton className="h-9 w-32" />
-        <Skeleton className="h-9 w-80 max-w-full" />
+      <div className="mb-8 flex flex-col items-start justify-between gap-x-6 gap-y-4 md:flex-row">
+        <Skeleton className="h-6 w-64 max-w-full" />
+        <div className="flex gap-element">
+          <Skeleton className="h-11 w-37" />
+          {isDraft && <Skeleton className="h-11 w-24" />}
+        </div>
       </div>
-      <Skeleton className="mt-10 h-5 w-40" />
-      <Skeleton className="mt-3 h-4 max-w-prose" />
-      <div className="mt-8 h-48 rounded-panel bg-surface shadow-card" />
+      <FactsPanel
+        items={facts.map((label) => ({
+          label,
+          value: <Skeleton className="h-5 w-4/5" />,
+          isWide: label === 'Kampanya kimliği',
+        }))}
+      />
+      {isDraft ? (
+        <div className="flex max-w-160 flex-col gap-5 rounded-panel bg-surface p-4 shadow-card md:p-6">
+          <FieldSkeleton />
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <FieldSkeleton />
+            <FieldSkeleton />
+          </div>
+          <Skeleton className="h-4 w-4/5" />
+          <Skeleton className="h-11 w-44 max-sm:w-full" />
+        </div>
+      ) : (
+        <Skeleton className="h-5 max-w-120" />
+      )}
+      <div className="mt-10 mb-8 flex flex-col items-start justify-between gap-x-6 gap-y-3 md:flex-row">
+        <div className="w-full max-w-prose">
+          <Skeleton className="h-5 w-40" />
+          <Skeleton className={`mt-1 max-w-full ${isDraft ? 'h-16 max-sm:h-21' : 'h-5 w-72'}`} />
+        </div>
+        {!isDraft && <Skeleton className="h-11 w-33 shrink-0" />}
+      </div>
+      {isDraft ? (
+        <div className="flex flex-col items-center rounded-panel bg-surface px-6 py-10 shadow-card md:py-14">
+          <Skeleton className="size-14 rounded-pill" />
+          <Skeleton className="mt-5 h-6 w-64 max-w-full" />
+          <Skeleton className="mt-2 h-5 w-80 max-w-full max-sm:h-10.5" />
+          <Skeleton className="mt-6 h-11 w-33" />
+        </div>
+      ) : (
+        <OffersSkeleton />
+      )}
     </>
   );
 }

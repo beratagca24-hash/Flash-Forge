@@ -57,7 +57,6 @@ export function OrderSkeleton() {
           ))}
           <TotalSkeleton />
           <TextLines className="mt-5" count={1} />
-          <TextLines className="mt-5" count={3} />
         </SummarySkeleton>
       </SummaryLayout>
     </>

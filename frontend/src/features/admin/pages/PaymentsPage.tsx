@@ -177,7 +177,12 @@ function UnknownNote({ payment, onReconcile }: PaymentDetailsProps) {
     <StateNote
       action={
         <>
-          <Button variant="secondary" onClick={onReconcile}>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="max-md:min-h-11"
+            onClick={onReconcile}
+          >
             Mutabakatı tetikle
           </Button>
           <RefreshButton definition={PAYMENTS} />

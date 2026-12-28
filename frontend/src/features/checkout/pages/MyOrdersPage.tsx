@@ -22,14 +22,17 @@ import { formatMoney } from '../../../shared/lib/money';
 import { readPage } from '../../../shared/lib/pageAddress';
 import { orderPath, ordersQuery, type OrderSummary } from '../api/checkout';
 
-/** As on the page of the order; whether a payment is being verified is only shown there. */
+/**
+ * Shorter than on the page of the order, so that a row keeps its lines. Whether a payment is being
+ * verified is only shown there.
+ */
 const STATUSES: Record<
   OrderSummary['status'],
   { label: string; icon: ComponentType<{ className?: string }>; color: string }
 > = {
   PENDING_PAYMENT: { label: 'Ödeme işleniyor', icon: RefreshIcon, color: '' },
   CONFIRMED: { label: 'Onaylandı', icon: CheckIcon, color: 'text-accent' },
-  PAYMENT_FAILED: { label: 'Ödeme tamamlanamadı', icon: AlertIcon, color: 'text-content-muted' },
+  PAYMENT_FAILED: { label: 'Tamamlanamadı', icon: AlertIcon, color: 'text-content-muted' },
 };
 
 export function MyOrdersPage() {
@@ -108,7 +111,8 @@ function OrderRow({ order }: { order: OrderSummary }) {
   const { orderId, orderNumber, status, totalAmount, currency, createdAt } = order;
   const { label, icon: Icon, color } = STATUSES[status];
   return (
-    <li>
+    // Rounded like the panel, so that its corners do not cut the focus ring.
+    <li className="first:*:rounded-t-panel last:*:rounded-b-panel">
       <Link to={orderPath(orderId)} className={`${ROW} -outline-offset-2 hover:bg-canvas`}>
         <span className="font-semibold">{orderNumber}</span>{' '}
         <span className="text-right font-semibold tabular-nums md:order-4">

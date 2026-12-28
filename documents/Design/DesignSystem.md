@@ -84,7 +84,7 @@ Ortak bileşenler `frontend/src/shared/components/`, alana özel olanlar `featur
 
 `features/admin/components/` altındadır.
 
-- **Kabuk (`AdminLayout`):** Solda 224 px menü (ikon + ad), üstte bar. Seçili bölüm `accent-soft` zeminli ve kalındır (`aria-current`); alt sayfalarda da seçili kalır. `md` altında menü üstte yatay kayan satır olur: seçili öğe ortaya kayar, kenarlardaki solma devamını gösterir.
+- **Kabuk (`AdminLayout`):** Solda menü (ikon + ad; `md`'de 184 px, `lg`'den itibaren 224 px), üstte bar. Seçili bölüm `accent-soft` zeminli ve kalındır (`aria-current`); alt sayfalarda da seçili kalır. `md` altında menü üstte yatay kayan satır olur: seçili öğe ortaya kayar, kenarlardaki solma devamını gösterir.
 - **Sayfa başlığı:** Solda h1, sağda tek birincil eylem; `md` altında eylem başlığın altındadır. Kayıt sayısı başlıkta değil, sonucun üstündeki h2'dedir ("24 sipariş", filtrede "Filtreye uyan 3 sipariş"): her zaman ekrandaki sonuca aittir.
 - **Liste (`AdminList`):** Filtre paneli, sonuç başlığı, tablo ve sayfalama. Filtre, sıralama ve sayfa **adreste** tutulur. Liste bir tanımla (`ListDefinition`: yol, filtreler, izinli sıralamalar) ve sütunlarla kurulur.
 - **Filtre paneli (`FilterPanel`):** Tablonun üstünde, beyaz panelde; görünür etiketler, "Filtrele" ile birlikte uygulanır, "Filtreleri temizle" sonuç başlığının yanındadır. Tarih aralığı birlikte kalır. `md` altında "Filtreler (2 etkin)" butonuyla açılır, alanlar alt alta gelir; tek alanlı panel her zaman açıktır.

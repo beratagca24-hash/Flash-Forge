@@ -167,7 +167,7 @@ function FailureNote({ event, onReplay }: EventDetailsProps) {
   return event.status === 'DEAD_LETTER' ? (
     <StateNote
       action={
-        <Button variant="secondary" onClick={onReplay}>
+        <Button variant="secondary" size="sm" className="max-md:min-h-11" onClick={onReplay}>
           Yeniden işle
         </Button>
       }

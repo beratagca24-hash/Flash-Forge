@@ -206,8 +206,7 @@ capture('reservation', 'focus', () => ({
   ready: confirm,
   act: async (page) => {
     await reserved(page);
-    await page.getByRole('link', { name: WATCH }).focus();
-    await page.keyboard.press('Tab');
+    await confirm(page).focus();
   },
 }));
 const afterTime = (left: number, reached: string) => () => ({
@@ -234,7 +233,21 @@ capture('reservation', 'unknown', ordering(LOST, 'Siparişin oluşup oluşmadı�
 capture(
   'reservation',
   'refused',
-  ordering(problem(409, 'RESERVATION_EXPIRED'), 'süresi doldu, sipariş oluşturulmadı'),
+  () => ({
+    path: reservationPath(),
+    ready: confirm,
+    prepare: answerRequest('/orders', {}, problem(409, 'RESERVATION_EXPIRED')),
+    act: async (page) => {
+      await reserved(page);
+      // The page reads the reservation again after the refusal.
+      const api = `**/api/v1${reservationPath()}`;
+      await page.route(api, withFields({ status: 'EXPIRED' }));
+      await confirm(page).click();
+      await heading('Rezervasyonun süresi doldu')(page).waitFor();
+      await page.unroute(api);
+      return page.getByText('sipariş oluşturulmadı').first();
+    },
+  }),
 );
 capture('reservation', 'expired', () => ({
   path: reservationPath(),
